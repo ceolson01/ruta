@@ -42,8 +42,18 @@ struct GroupEditorView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             Form {
                 TextField("Name", text: $nameDraft)
-                    .onChange(of: nameDraft) { _, name in
-                        onChange { $0.name = name }
+                    .onChange(of: nameDraft) { _, draft in
+                        guard draftDiffersFromStoredName(draft) else { return }
+                        onChange { $0.name = draft }
+                    }
+                    // The stored name can change without the field: a hand
+                    // edit of the config file, say. The draft would then
+                    // still show the old name, and the next keystroke would
+                    // write it back over the new one.
+                    .onChange(of: group.name) { _, storedName in
+                        if draftDiffersFromStoredName(nameDraft) {
+                            nameDraft = storedName
+                        }
                     }
                 if let hotkey {
                     LabeledContent("Shortcut") {
@@ -100,6 +110,16 @@ struct GroupEditorView: View {
             }
             .onDeleteCommand { removeSelected() }
         }
+    }
+
+    /// Whether `draft` says something other than the stored name.
+    ///
+    /// The config stores names trimmed (``AppGroup/cleanedName(_:)``), so a
+    /// draft that differs only by surrounding spaces, such as one ending in
+    /// the space typed before the next word, says the same thing: writing it
+    /// would change nothing, and replacing it would swallow the space.
+    private func draftDiffersFromStoredName(_ draft: String) -> Bool {
+        AppGroup.cleanedName(draft) != group.name
     }
 
     /// Removes the apps selected in the list.
