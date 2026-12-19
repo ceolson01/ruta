@@ -28,7 +28,7 @@
         /// Writes the debug dump. Injected at the root of every scene by
         /// `rutaEnvironment(_:)`; the default only reports that it wasn't.
         @Entry var dumpWindows = DumpWindowsAction {
-            EnvironmentPlaceholder.reportMissing("dumpWindows")
+            MissingEnvironmentAction.reportMissing("dumpWindows")
         }
     }
 #endif

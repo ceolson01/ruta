@@ -7,7 +7,7 @@ import SwiftUI
 /// Launch at login is not here yet; it arrives with the system login-item
 /// support.
 struct GeneralSettingsView: View {
-    @Environment(\.configController) private var configController
+    @Environment(ConfigController.self) private var configController
 
     var body: some View {
         Form {
@@ -50,7 +50,7 @@ struct GeneralSettingsView: View {
 
 #Preview("General") {
     GeneralSettingsView()
-        .environment(\.configController, .preview(RutaConfig(ignoredBundleIDs: ["com.apple.finder"])))
+        .previewEnvironment(config: RutaConfig(ignoredBundleIDs: ["com.apple.finder"]))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

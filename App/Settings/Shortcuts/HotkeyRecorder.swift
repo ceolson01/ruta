@@ -12,7 +12,7 @@ import SwiftUI
 /// recorder in Settings is one of these: the Shortcuts tab's rows and the
 /// Groups editor's.
 struct HotkeyRecorder: View {
-    @Environment(\.hotkeyCatalog) private var catalog
+    @Environment(HotkeyCatalog.self) private var catalog
 
     /// The hotkey to record.
     let entry: HotkeyEntry
@@ -39,4 +39,5 @@ struct HotkeyRecorder: View {
     }
     .formStyle(.grouped)
     .frame(width: Theme.settingsWidth)
+    .previewEnvironment()
 }

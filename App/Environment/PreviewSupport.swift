@@ -1,16 +1,39 @@
 import RutaCore
 import RutaFeatures
+import SwiftUI
 
-// Stand-ins for the system, so previews and the environment's defaults can
-// create the real use-case types without touching Accessibility, the config
-// file or the event monitors. Nothing here should be used in the running
-// app: `AppEnvironment` injects the real instances into every scene, and
-// `EnvironmentPlaceholder` logs a fault if a view reads a default anyway.
+// Stand-ins for the system, so previews can create the real use-case types
+// without touching Accessibility, the config file or the event monitors.
+// Nothing here is used in the running app: `AppEnvironment` injects the real
+// instances into every scene.
+
+extension View {
+    /// Injects preview instances of every model views read, so a preview
+    /// never stops for a model it forgot. Pass only what the preview is about.
+    ///
+    /// The config and the hotkey catalog share one controller, as in the app:
+    /// deleting a group through the catalog changes the config the view shows.
+    ///
+    /// - Parameters:
+    ///   - config: The config to show. Changes stay in memory.
+    ///   - marked: The marked windows, in mark order.
+    ///   - access: The Accessibility access level.
+    func previewEnvironment(
+        config: RutaConfig = .default,
+        marked: [WindowID] = [],
+        access: AccessibilityAccess = .allApps
+    ) -> some View {
+        let configuration = ConfigController.preview(config)
+        return
+            self
+            .environment(configuration)
+            .environment(HotkeyCatalog(configuration: configuration))
+            .environment(MarkedWindows.preview(marked))
+            .environment(AccessibilityStatus.preview(access))
+    }
+}
 
 extension ConfigController {
-    /// The environment's default: the default config, kept in memory.
-    static let placeholder = preview()
-
     /// A controller holding `config`, for previews. Changes stay in memory.
     static func preview(_ config: RutaConfig = .default) -> ConfigController {
         let controller = ConfigController(store: PreviewConfigStore())
@@ -20,9 +43,6 @@ extension ConfigController {
 }
 
 extension MarkedWindows {
-    /// The environment's default: nothing marked.
-    static let placeholder = preview()
-
     /// Marks with `ids` marked, in that order, for previews.
     static func preview(_ ids: [WindowID] = []) -> MarkedWindows {
         let marks = MarkedWindows(events: PreviewEventSource())
@@ -34,25 +54,9 @@ extension MarkedWindows {
 }
 
 extension AccessibilityStatus {
-    /// The environment's default: access for every app.
-    static let placeholder = preview()
-
     /// A status fixed at `access`, for previews.
     static func preview(_ access: AccessibilityAccess = .allApps) -> AccessibilityStatus {
         AccessibilityStatus(permissions: PreviewPermissions(access: access))
-    }
-}
-
-extension HotkeyCatalog {
-    /// The environment's default: the built-in hotkeys and no groups.
-    static let placeholder = preview()
-
-    /// A catalog over `configuration`, for previews. It's never started, so
-    /// it lists only the built-in hotkeys, but deleting a group through it
-    /// (``deleteGroup(_:)``) changes `configuration`: inject the same
-    /// controller as `\.configController` so a preview sees the change.
-    static func preview(_ configuration: ConfigController = .placeholder) -> HotkeyCatalog {
-        HotkeyCatalog(configuration: configuration)
     }
 }
 

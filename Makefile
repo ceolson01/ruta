@@ -29,7 +29,10 @@ XCODEBUILD = xcodebuild -quiet -project $(PROJECT) -scheme $(SCHEME) -configurat
 	-derivedDataPath $(DERIVED_DATA) -clonedSourcePackagesDirPath $(SPM_CACHE) $(SIGNING)
 
 # Quits a running app by bundle ID without launching it if it isn't running.
-quit_app = osascript -e 'if application id "$(1)" is running then tell application id "$(1)" to quit'
+# Quits the app with bundle ID $(1) if it's running. The try block covers an
+# app macOS has never seen (Release before the first `make install`), whose
+# bundle ID AppleScript can't resolve.
+quit_app = osascript -e 'try' -e 'if application id "$(1)" is running then tell application id "$(1)" to quit' -e 'end try'
 
 .DEFAULT_GOAL := help
 .PHONY: help gen build test run install e2e format lint clean

@@ -5,8 +5,8 @@ import SwiftUI
 /// The tiling items: tile the frontmost app, everything visible, picked apps
 /// or the marked windows, and the commands that manage marks.
 struct TilingMenuSection: View {
-    @Environment(\.markedWindows) private var markedWindows
-    @Environment(\.hotkeyCatalog) private var hotkeyCatalog
+    @Environment(MarkedWindows.self) private var markedWindows
+    @Environment(HotkeyCatalog.self) private var hotkeyCatalog
     @Environment(\.showAppPicker) private var showAppPicker
 
     var body: some View {
@@ -32,13 +32,11 @@ struct TilingMenuSection: View {
 }
 
 #Preview("Nothing marked") {
-    TilingMenuSection().padding()
+    TilingMenuSection().padding().previewEnvironment()
 }
 
 #Preview("Three marked") {
     TilingMenuSection()
-        .environment(
-            \.markedWindows, .preview([WindowID(rawValue: (1)), WindowID(rawValue: (2)), WindowID(rawValue: (3))])
-        )
+        .previewEnvironment(marked: [WindowID(rawValue: (1)), WindowID(rawValue: (2)), WindowID(rawValue: (3))])
         .padding()
 }

@@ -5,7 +5,7 @@ import SwiftUI
 /// The Groups submenu: one item per saved group, in the config's order, and
 /// a way into the Groups settings tab.
 struct GroupsMenu: View {
-    @Environment(\.configController) private var configController
+    @Environment(ConfigController.self) private var configController
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -29,7 +29,7 @@ struct GroupsMenu: View {
 /// One group in the Groups submenu: tiles the group, showing its hotkey.
 private struct GroupMenuItem: View {
     @Environment(\.performCommand) private var performCommand
-    @Environment(\.hotkeyCatalog) private var hotkeyCatalog
+    @Environment(HotkeyCatalog.self) private var hotkeyCatalog
 
     let group: AppGroup
 
@@ -45,22 +45,20 @@ private struct GroupMenuItem: View {
 }
 
 #Preview("No groups") {
-    GroupsMenu().padding()
+    GroupsMenu().padding().previewEnvironment()
 }
 
 #Preview("Two groups") {
     GroupsMenu()
-        .environment(
-            \.configController,
-            .preview(
-                {
-                    var config = RutaConfig.default
-                    config.groups = [
-                        AppGroup(name: "Writing", apps: []),
-                        AppGroup(name: "", apps: []),
-                    ]
-                    return config
-                }())
+        .previewEnvironment(
+            config: {
+                var config = RutaConfig.default
+                config.groups = [
+                    AppGroup(name: "Writing", apps: []),
+                    AppGroup(name: "", apps: []),
+                ]
+                return config
+            }()
         )
         .padding()
 }

@@ -23,4 +23,5 @@ struct ShortcutRow: View {
     }
     .formStyle(.grouped)
     .frame(width: Theme.settingsWidth)
+    .previewEnvironment()
 }

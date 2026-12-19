@@ -136,6 +136,7 @@ struct GroupEditorView: View {
     )
     .frame(width: 380, height: 420)
     .background(Theme.background)
+    .previewEnvironment()
 }
 
 private extension AppGroup {

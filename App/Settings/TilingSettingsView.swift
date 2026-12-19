@@ -6,7 +6,7 @@ import SwiftUI
 /// The Tiling tab: how the smart grid picks its shape and fills it, with a
 /// live preview of the result.
 struct TilingSettingsView: View {
-    @Environment(\.configController) private var configController
+    @Environment(ConfigController.self) private var configController
 
     var body: some View {
         let config = configController.config
@@ -80,17 +80,14 @@ struct TilingSettingsView: View {
 
 #Preview("Tiling") {
     TilingSettingsView()
-        .environment(\.configController, .preview())
+        .previewEnvironment()
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }
 
 #Preview("Tiling, even cells") {
     TilingSettingsView()
-        .environment(
-            \.configController,
-            .preview(RutaConfig(grid: GridOptions(unevenStrategy: .uniform, ordering: .readingOrder)))
-        )
+        .previewEnvironment(config: RutaConfig(grid: GridOptions(unevenStrategy: .uniform, ordering: .readingOrder)))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

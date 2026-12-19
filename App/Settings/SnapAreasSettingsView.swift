@@ -5,7 +5,7 @@ import SwiftUI
 /// The Snap Areas tab: drag-to-snap on or off, and which screen edges and
 /// corners snap a window dropped there.
 struct SnapAreasSettingsView: View {
-    @Environment(\.configController) private var configController
+    @Environment(ConfigController.self) private var configController
 
     var body: some View {
         let isEnabled = configController.config.snap.snapAreas.isEnabled
@@ -48,17 +48,14 @@ struct SnapAreasSettingsView: View {
 
 #Preview("Snap Areas") {
     SnapAreasSettingsView()
-        .environment(\.configController, .preview())
+        .previewEnvironment()
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }
 
 #Preview("Snap Areas, off") {
     SnapAreasSettingsView()
-        .environment(
-            \.configController,
-            .preview(RutaConfig(snap: SnapOptions(snapAreas: SnapAreaOptions(isEnabled: false))))
-        )
+        .previewEnvironment(config: RutaConfig(snap: SnapOptions(snapAreas: SnapAreaOptions(isEnabled: false))))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

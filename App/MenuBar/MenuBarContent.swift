@@ -44,13 +44,13 @@ struct MenuBarContent: View {
 
 #Preview("Menu bar menu") {
     MenuBarContent()
-        .environment(\.markedWindows, .preview([WindowID(rawValue: (1)), WindowID(rawValue: (2))]))
+        .previewEnvironment(marked: [WindowID(rawValue: (1)), WindowID(rawValue: (2))])
 }
 
 #Preview("No access") {
-    MenuBarContent().environment(\.accessibilityStatus, .preview(.none))
+    MenuBarContent().previewEnvironment(access: .none)
 }
 
 #Preview("Some apps") {
-    MenuBarContent().environment(\.accessibilityStatus, .preview(.someApps))
+    MenuBarContent().previewEnvironment(access: .someApps)
 }

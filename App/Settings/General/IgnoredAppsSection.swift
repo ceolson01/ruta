@@ -8,7 +8,7 @@ import SwiftUI
 /// Edits the config's `ignoredBundleIDs`. Apps are added from the apps that
 /// are running now, because a bundle identifier isn't something to type.
 struct IgnoredAppsSection: View {
-    @Environment(\.configController) private var configController
+    @Environment(ConfigController.self) private var configController
     /// Whether the list of running apps is showing.
     @State private var isPickingApp = false
     /// The ignored apps' names and icons, looked up once each.
@@ -89,9 +89,6 @@ private struct IgnoredAppRow: View {
         IgnoredAppsSection()
     }
     .formStyle(.grouped)
-    .environment(
-        \.configController,
-        .preview(RutaConfig(ignoredBundleIDs: ["com.apple.finder", "com.example.NotInstalled"]))
-    )
+    .previewEnvironment(config: RutaConfig(ignoredBundleIDs: ["com.apple.finder", "com.example.NotInstalled"]))
     .frame(width: Theme.settingsWidth, height: 360)
 }

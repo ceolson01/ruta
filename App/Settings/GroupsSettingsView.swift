@@ -8,8 +8,8 @@ import SwiftUI
 /// selected group's editor on the right. Every edit is saved at once through
 /// ``ConfigController/update(_:)``.
 struct GroupsSettingsView: View {
-    @Environment(\.configController) private var configController
-    @Environment(\.hotkeyCatalog) private var catalog
+    @Environment(ConfigController.self) private var configController
+    @Environment(HotkeyCatalog.self) private var catalog
 
     @State private var selection: AppGroup.ID?
     @State private var isConfirmingDelete = false
@@ -115,29 +115,25 @@ struct GroupsSettingsView: View {
 }
 
 #Preview("Groups") {
-    let configuration = ConfigController.preview(
-        RutaConfig(groups: [
-            AppGroup(
-                name: "Coding",
-                apps: [
-                    AppIdentity(bundleID: "com.apple.dt.Xcode", name: "Xcode"),
-                    AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal"),
-                ]),
-            AppGroup(name: "Reading", apps: []),
-        ]))
     GroupsSettingsView()
-        .environment(\.configController, configuration)
-        // Deleting goes through the catalog, so it must share the config.
-        .environment(\.hotkeyCatalog, .preview(configuration))
+        .previewEnvironment(
+            config: RutaConfig(groups: [
+                AppGroup(
+                    name: "Coding",
+                    apps: [
+                        AppIdentity(bundleID: "com.apple.dt.Xcode", name: "Xcode"),
+                        AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal"),
+                    ]),
+                AppGroup(name: "Reading", apps: []),
+            ])
+        )
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }
 
 #Preview("Groups, empty") {
-    let configuration = ConfigController.preview(RutaConfig(groups: []))
     GroupsSettingsView()
-        .environment(\.configController, configuration)
-        .environment(\.hotkeyCatalog, .preview(configuration))
+        .previewEnvironment(config: RutaConfig(groups: []))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

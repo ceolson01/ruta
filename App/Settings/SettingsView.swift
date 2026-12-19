@@ -29,5 +29,5 @@ struct SettingsView: View {
 }
 
 #Preview("Settings") {
-    SettingsView()
+    SettingsView().previewEnvironment()
 }

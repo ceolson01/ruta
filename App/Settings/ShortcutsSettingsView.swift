@@ -5,7 +5,7 @@ import SwiftUI
 /// Group hotkeys are recorded in the Groups tab, next to the group they
 /// start, so the ``HotkeySection/groups`` section is skipped here.
 struct ShortcutsSettingsView: View {
-    @Environment(\.hotkeyCatalog) private var catalog
+    @Environment(HotkeyCatalog.self) private var catalog
     /// Whether the "Restore Defaults" confirmation is showing.
     @State private var isConfirmingRestore = false
 
@@ -59,6 +59,7 @@ struct ShortcutsSettingsView: View {
 
 #Preview("Shortcuts") {
     ShortcutsSettingsView()
+        .previewEnvironment()
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

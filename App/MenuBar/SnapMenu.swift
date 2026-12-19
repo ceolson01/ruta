@@ -15,5 +15,5 @@ struct SnapMenu: View {
 }
 
 #Preview("Snap") {
-    SnapMenu().padding()
+    SnapMenu().padding().previewEnvironment()
 }

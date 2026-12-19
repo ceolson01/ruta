@@ -42,15 +42,15 @@ extension EnvironmentValues {
     /// `rutaEnvironment(_:)`.
     ///
     /// The default does nothing but report the missing wiring when it's
-    /// used (``EnvironmentPlaceholder``), so a button that silently does
+    /// used (``MissingEnvironmentAction``), so a button that silently does
     /// nothing is easy to trace.
     @Entry var performCommand = PerformCommandAction { _ in
-        EnvironmentPlaceholder.reportMissing("performCommand")
+        MissingEnvironmentAction.reportMissing("performCommand")
     }
 
     /// Opens the app picker. Injected at the root of every scene by
     /// `rutaEnvironment(_:)`; the default only reports that it wasn't.
     @Entry var showAppPicker = ShowAppPickerAction {
-        EnvironmentPlaceholder.reportMissing("showAppPicker")
+        MissingEnvironmentAction.reportMissing("showAppPicker")
     }
 }

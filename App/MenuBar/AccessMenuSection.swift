@@ -8,7 +8,7 @@ import SwiftUI
 /// Shows nothing when Ruta can control every app. The status is observable,
 /// so the item disappears the moment access is granted.
 struct AccessMenuSection: View {
-    @Environment(\.accessibilityStatus) private var accessibilityStatus
+    @Environment(AccessibilityStatus.self) private var accessibilityStatus
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -34,13 +34,13 @@ struct AccessMenuSection: View {
 }
 
 #Preview("No access") {
-    AccessMenuSection().environment(\.accessibilityStatus, .preview(.none)).padding()
+    AccessMenuSection().previewEnvironment(access: .none).padding()
 }
 
 #Preview("Some apps") {
-    AccessMenuSection().environment(\.accessibilityStatus, .preview(.someApps)).padding()
+    AccessMenuSection().previewEnvironment(access: .someApps).padding()
 }
 
 #Preview("All apps (nothing shown)") {
-    AccessMenuSection().environment(\.accessibilityStatus, .preview(.allApps)).padding()
+    AccessMenuSection().previewEnvironment(access: .allApps).padding()
 }

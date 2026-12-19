@@ -7,7 +7,7 @@ import SwiftUI
 /// only says which command it wants.
 struct CommandMenuItem: View {
     @Environment(\.performCommand) private var performCommand
-    @Environment(\.hotkeyCatalog) private var hotkeyCatalog
+    @Environment(HotkeyCatalog.self) private var hotkeyCatalog
 
     /// The command to perform.
     let command: RutaCommand

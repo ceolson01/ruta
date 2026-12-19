@@ -13,7 +13,7 @@ struct OnboardingWindow: View {
     /// The ID of the `Window` scene that shows this view.
     static let sceneID = "onboarding"
 
-    @Environment(\.accessibilityStatus) private var status
+    @Environment(AccessibilityStatus.self) private var status
     @Environment(\.openURL) private var openURL
     @Environment(\.dismissWindow) private var dismissWindow
 
@@ -36,10 +36,10 @@ struct OnboardingWindow: View {
 
 #Preview("No access") {
     OnboardingWindow()
-        .environment(\.accessibilityStatus, .preview(.none))
+        .previewEnvironment(access: .none)
 }
 
 #Preview("Some apps") {
     OnboardingWindow()
-        .environment(\.accessibilityStatus, .preview(.someApps))
+        .previewEnvironment(access: .someApps)
 }
