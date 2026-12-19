@@ -168,6 +168,24 @@ struct ConfigValidationTests {
         #expect(config.validated().groups[0].apps == [AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal")])
     }
 
+    @Test("A group keeps the first of any repeated app, after trimming, and other groups may share it")
+    func dropsRepeatedGroupApps() {
+        let terminal = AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal")
+        let xcode = AppIdentity(bundleID: "com.apple.dt.Xcode", name: "Xcode")
+        var config = RutaConfig.default
+        config.groups = [
+            AppGroup(
+                name: "Dev",
+                apps: [
+                    terminal, xcode, AppIdentity(bundleID: " com.apple.Terminal ", name: "Second Terminal"), terminal,
+                ]),
+            AppGroup(name: "Shell", apps: [terminal]),
+        ]
+        let groups = config.validated().groups
+        #expect(groups[0].apps == [terminal, xcode])
+        #expect(groups[1].apps == [terminal])
+    }
+
     @Test("Ignored bundle identifiers are trimmed, empty ones dropped, and duplicates removed keeping the first")
     func cleansIgnoredBundleIDs() {
         var config = RutaConfig.default

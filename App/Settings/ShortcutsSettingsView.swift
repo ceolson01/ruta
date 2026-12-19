@@ -1,4 +1,3 @@
-import KeyboardShortcuts
 import SwiftUI
 
 /// The Shortcuts tab: a recorder for every built-in hotkey, by section.
@@ -29,20 +28,32 @@ struct ShortcutsSettingsView: View {
         .confirmationDialog(
             "Restore all shortcuts to their defaults?", isPresented: $isConfirmingRestore
         ) {
-            Button("Restore Defaults", role: .destructive, action: restoreDefaults)
+            Button("Restore Defaults", role: .destructive, action: catalog.restoreDefaults)
         } message: {
-            Text("Shortcuts you recorded are replaced. Group shortcuts are not affected.")
+            Text(restoreMessage)
         }
     }
 
     /// The sections listed here: all but groups.
     private static let sections = HotkeySection.allCases.filter { $0 != .groups }
 
-    /// Puts every built-in hotkey back to its default. `reset` (not
-    /// `resetAll`, which clears to nothing) applies each name's initial
-    /// shortcut, and group names are left alone on purpose.
-    private func restoreDefaults() {
-        KeyboardShortcuts.reset(HotkeyCatalog.standardEntries.map(\.name))
+    /// What restoring changes: every built-in shortcut, and any group
+    /// shortcut that one of the defaults would clash with, named so the
+    /// user knows which groups lose theirs. Worked out when the dialog
+    /// shows, from the shortcuts stored then.
+    private var restoreMessage: String {
+        let replaced = "Shortcuts you recorded are replaced."
+        let titles = catalog.entriesClearedByRestoringDefaults().map { "\u{201C}\($0.title)\u{201D}" }
+        switch titles.count {
+        case 0:
+            return "\(replaced) Group shortcuts are not affected."
+        case 1:
+            return "\(replaced) The group \(titles.formatted(.list(type: .and))) uses one of the defaults,"
+                + " so its shortcut is removed."
+        default:
+            return "\(replaced) The groups \(titles.formatted(.list(type: .and))) use defaults,"
+                + " so their shortcuts are removed."
+        }
     }
 }
 

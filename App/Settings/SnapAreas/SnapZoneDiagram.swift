@@ -6,9 +6,17 @@ import SwiftUI
 /// The zones sit where they are on the screen, so "top-left corner" needs no
 /// explanation. The middle is the screen itself, and the bottom edge has no
 /// zone.
+///
+/// A toggle reports the one zone it changed (``onToggle``) rather than
+/// writing back the whole set. The config may make a change again on top of
+/// the file once it has loaded, and "turn the left edge off" stays right
+/// whatever the file holds, where "the zones are now X" would put back the
+/// zones as they were before it loaded.
 struct SnapZoneDiagram: View {
-    /// The zones that snap. Toggling a zone adds it to or removes it from the set.
-    @Binding var enabledZones: Set<SnapZone>
+    /// The zones that snap.
+    let enabledZones: Set<SnapZone>
+    /// Called with a zone and whether it should now snap, when it's toggled.
+    let onToggle: (SnapZone, _ isEnabled: Bool) -> Void
 
     var body: some View {
         Grid(horizontalSpacing: Theme.Spacing.xxs, verticalSpacing: Theme.Spacing.xxs) {
@@ -38,9 +46,7 @@ struct SnapZoneDiagram: View {
     private func isEnabled(_ zone: SnapZone) -> Binding<Bool> {
         Binding(
             get: { enabledZones.contains(zone) },
-            set: { isOn in
-                if isOn { enabledZones.insert(zone) } else { enabledZones.remove(zone) }
-            })
+            set: { isOn in onToggle(zone, isOn) })
     }
 }
 
@@ -72,7 +78,9 @@ private struct ZoneToggleStyle: ToggleStyle {
 
 #Preview("Snap zone diagram") {
     @Previewable @State var zones: Set<SnapZone> = [.leftEdge, .topEdge, .topLeftCorner]
-    SnapZoneDiagram(enabledZones: $zones)
-        .padding()
-        .frame(width: Theme.settingsWidth)
+    SnapZoneDiagram(enabledZones: zones) { zone, isOn in
+        if isOn { zones.insert(zone) } else { zones.remove(zone) }
+    }
+    .padding()
+    .frame(width: Theme.settingsWidth)
 }

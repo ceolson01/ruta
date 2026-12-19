@@ -13,7 +13,7 @@ struct TilingMenuSection: View {
         CommandMenuItem(command: .tile(.frontmostApp))
         CommandMenuItem(command: .tile(.allVisible))
         HotkeyHintButton(
-            title: "Pick Apps…", symbolName: TileScope.apps(bundleIDs: []).symbolName,
+            title: "Pick Apps…", symbolName: TileScope.pickedAppsSymbolName,
             hotkey: hotkeyCatalog.entry(for: .showAppPicker)?.name
         ) {
             showAppPicker()

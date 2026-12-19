@@ -27,6 +27,16 @@ import RutaFeatures
 /// shortcut is erased only by ``deleteGroup(_:)``. A group that merely
 /// vanishes from the config (a hand edit with a typo, say) loses its entry,
 /// so its hotkey stops firing, but keeps its shortcut for when it's back.
+///
+/// ## One combination, one hotkey
+/// KeyboardShortcuts runs every name that stores the pressed combination, so
+/// two entries sharing one would both run. The catalog keeps them apart with
+/// the tested `HotkeyClashes` rule, over every entry including those of
+/// groups missing from the config (their shortcuts are only waiting):
+/// recorders refuse a combination in use (``entry(using:except:)``), a new
+/// group is offered a default only when it's free, and
+/// ``restoreDefaults()`` first clears any group shortcut a default would
+/// take back.
 @Observable
 final class HotkeyCatalog {
     /// Every entry: the built-in ones, then one per group in the config's order.
@@ -34,6 +44,12 @@ final class HotkeyCatalog {
 
     /// One entry per saved group, in the config's order.
     private(set) var groupEntries: [HotkeyEntry] = []
+
+    /// The latest entry of every group seen this launch and not deleted: the
+    /// current groups', and those of groups missing from the config right
+    /// now, which keep their stored shortcuts for when they come back. A
+    /// combination any of them stores is taken.
+    @ObservationIgnored private var entryByGroup: [AppGroup.ID: HotkeyEntry] = [:]
 
     @ObservationIgnored private let configuration: ConfigController
     /// Each group's shortcut name, made once per group per launch.
@@ -61,6 +77,53 @@ final class HotkeyCatalog {
     /// The entries in `section`, in display order.
     func entries(in section: HotkeySection) -> [HotkeyEntry] {
         entries.filter { $0.section == section }
+    }
+
+    // MARK: Clashes
+
+    /// The entry, other than the one named `name`, whose stored shortcut is
+    /// already `shortcut`, or nil when the combination is free.
+    ///
+    /// Includes the entries of groups missing from the config right now, so
+    /// a combination waiting for a group to come back isn't handed out. A
+    /// recorder asks this before storing what the user pressed.
+    func entry(using shortcut: KeyboardShortcuts.Shortcut, except name: KeyboardShortcuts.Name) -> HotkeyEntry? {
+        clashes().hotkey(using: shortcut, except: name.rawValue)
+    }
+
+    /// The group entries that ``restoreDefaults()`` would clear: those whose
+    /// stored shortcut is one of the built-in defaults.
+    func entriesClearedByRestoringDefaults() -> [HotkeyEntry] {
+        clashes().hotkeysClashing(afterRestoring: Self.standardEntries.map { ($0.id, $0.name.initialShortcut) })
+    }
+
+    /// Puts every built-in hotkey back to its default, after clearing each
+    /// group shortcut a default would clash with
+    /// (``entriesClearedByRestoringDefaults()``).
+    ///
+    /// The groups go first, so no two names ever share a combination. Each
+    /// is cleared through its own name, the very one the listener registered
+    /// (see ``deleteGroup(_:)`` for why that matters). `reset` (not
+    /// `resetAll`, which clears to nothing) applies each built-in name's
+    /// initial shortcut.
+    func restoreDefaults() {
+        for entry in entriesClearedByRestoringDefaults() {
+            KeyboardShortcuts.setShortcut(nil, for: entry.name)
+        }
+        KeyboardShortcuts.reset(Self.standardEntries.map(\.name))
+    }
+
+    /// The clash rule over every entry that holds a combination, each with
+    /// its stored shortcut as it is now: the built-in entries, the current
+    /// groups' in the config's order, then those of groups missing from the
+    /// config, by title.
+    private func clashes() -> HotkeyClashes<HotkeyEntry, KeyboardShortcuts.Shortcut> {
+        let current = Set(groupEntries.map(\.id))
+        let missing = entryByGroup.values
+            .filter { !current.contains($0.id) }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        let known = entries + missing
+        return HotkeyClashes(known.map { ($0, KeyboardShortcuts.getShortcut(for: $0.name)) })
     }
 
     // MARK: Lifecycle
@@ -100,6 +163,7 @@ final class HotkeyCatalog {
     /// other way keeps its shortcut, in case it comes back.
     func deleteGroup(_ id: AppGroup.ID) {
         configuration.update { $0.groups.removeAll { $0.id == id } }
+        entryByGroup[id] = nil
         guard let name = groupShortcuts.delete(id) else { return }
         // Clear through the very name the listener registered. KeyboardShortcuts
         // unregisters the system hotkey only when no *other* name still uses
@@ -118,22 +182,23 @@ final class HotkeyCatalog {
     /// Rebuilds the group entries for `groups`, in order, with each group's
     /// name from ``groupShortcuts``.
     private func update(for groups: [AppGroup]) {
-        // Every combination stored before this update: the built-in entries'
-        // and every group's, including groups missing from the config.
-        let knownNames = Self.standardEntries.map(\.name) + groupShortcuts.allNames
         let names = groupShortcuts.names(for: groups.map(\.id)) { id, digit in
             let identifier = "\(RutaCommand.tile(.group(id)).identifier)-\(id.uuidString)"
             return KeyboardShortcuts.Name(identifier, initial: digit.flatMap(Self.digitShortcut))
         } isDigitTaken: { digit in
+            // Asked only for a new group, so the stored shortcuts are read
+            // only then, not on every keystroke in a group's name field.
             guard let shortcut = Self.digitShortcut(digit) else { return true }
-            return knownNames.contains { KeyboardShortcuts.getShortcut(for: $0) == shortcut }
+            return clashes().hotkey(using: shortcut) != nil
         }
 
         let entries = zip(groups, names).map { group, name in
             HotkeyEntry(
-                name: name, title: group.name.isEmpty ? "Untitled Group" : group.name,
-                symbolName: TileScope.group(group.id).symbolName, section: .groups,
+                name: name, title: group.displayName, symbolName: TileScope.groupSymbolName, section: .groups,
                 action: .command(.tile(.group(group.id))))
+        }
+        for (group, entry) in zip(groups, entries) {
+            entryByGroup[group.id] = entry
         }
         if entries != groupEntries {
             groupEntries = entries
@@ -190,7 +255,8 @@ final class HotkeyCatalog {
         HotkeyEntry(
             name: KeyboardShortcuts.Name(
                 "pick-apps", initial: KeyboardShortcuts.Shortcut(.p, modifiers: controlOption)),
-            title: "Pick Apps to Tile…", symbolName: "checklist", section: .tiling, action: .showAppPicker),
+            title: "Pick Apps to Tile…", symbolName: TileScope.pickedAppsSymbolName, section: .tiling,
+            action: .showAppPicker),
         entry(.toggleMark, .tiling, default: .m),
         entry(.tile(.marked), .tiling, default: .m, plus: .shift),
         entry(.clearMarks, .tiling, default: nil),

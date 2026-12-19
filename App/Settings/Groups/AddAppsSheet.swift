@@ -13,18 +13,33 @@ struct AddAppsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     /// Nil until the folders have been read.
-    @State private var apps: [InstalledApp]?
+    @State private var apps: [AppIdentity]?
     @State private var searchText = ""
-    @State private var selection = Set<InstalledApp.ID>()
+    /// The bundle identifiers of the selected apps. A search can hide some of
+    /// them without unselecting them.
+    @State private var selection = Set<String>()
+    /// The icons of the listed apps, looked up once each.
+    @State private var icons = AppIconProvider()
 
-    /// The apps matching the search that the group doesn't have yet.
-    private var visibleApps: [InstalledApp] {
-        let available = (apps ?? []).filter { !existingBundleIDs.contains($0.id) }
-        guard !searchText.isEmpty else { return available }
-        return available.filter { $0.identity.name.localizedStandardContains(searchText) }
+    /// The apps the group doesn't have yet, in the list's order.
+    private var availableApps: [AppIdentity] {
+        (apps ?? []).filter { !existingBundleIDs.contains($0.bundleID) }
+    }
+
+    /// The available apps matching the search.
+    private var visibleApps: [AppIdentity] {
+        guard !searchText.isEmpty else { return availableApps }
+        return availableApps.filter { $0.name.localizedStandardContains(searchText) }
+    }
+
+    /// The apps "Add" adds: every selected app, including any the search
+    /// hides right now, so the button's count and what it adds always agree.
+    private var chosenApps: [AppIdentity] {
+        availableApps.filter { selection.contains($0.bundleID) }
     }
 
     var body: some View {
+        let chosen = chosenApps
         VStack(spacing: 0) {
             TextField("Search apps", text: $searchText)
                 .textFieldStyle(.roundedBorder)
@@ -36,13 +51,12 @@ struct AddAppsSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Add \(selection.count) App\(selection.count == 1 ? "" : "s")") {
-                    let chosen = visibleApps.filter { selection.contains($0.id) }
-                    onAdd(chosen.map(\.identity))
+                Button("Add \(chosen.count) App\(chosen.count == 1 ? "" : "s")") {
+                    onAdd(chosen)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(selection.isEmpty)
+                .disabled(chosen.isEmpty)
             }
             .padding(Theme.Spacing.sm)
         }
@@ -63,11 +77,11 @@ struct AddAppsSheet: View {
                         ? "Every app Ruta found is already in this group."
                         : "No app matches \u{201C}\(searchText)\u{201D}."))
         } else {
-            List(visibleApps, selection: $selection) { app in
+            List(visibleApps, id: \.bundleID, selection: $selection) { app in
                 Label {
-                    Text(app.identity.name)
+                    Text(app.name)
                 } icon: {
-                    AppIconView(url: app.url)
+                    AppIconView(icon: icons.icon(forBundleID: app.bundleID))
                 }
             }
         }

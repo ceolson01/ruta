@@ -1,4 +1,3 @@
-import KeyboardShortcuts
 import RutaCore
 import SwiftUI
 
@@ -25,6 +24,8 @@ struct GroupEditorView: View {
     @State private var nameDraft: String
     @State private var selectedApps = Set<String>()
     @State private var isAddingApps = false
+    /// The icons of the group's apps, looked up once each.
+    @State private var icons = AppIconProvider()
 
     /// An editor starting from `group`'s current name.
     init(
@@ -41,11 +42,23 @@ struct GroupEditorView: View {
         VStack(alignment: .leading, spacing: Theme.Spacing.md) {
             Form {
                 TextField("Name", text: $nameDraft)
-                    .onChange(of: nameDraft) { _, name in
-                        onChange { $0.name = name }
+                    .onChange(of: nameDraft) { _, draft in
+                        guard draftDiffersFromStoredName(draft) else { return }
+                        onChange { $0.name = draft }
+                    }
+                    // The stored name can change without the field: a hand
+                    // edit of the config file, say. The draft would then
+                    // still show the old name, and the next keystroke would
+                    // write it back over the new one.
+                    .onChange(of: group.name) { _, storedName in
+                        if draftDiffersFromStoredName(nameDraft) {
+                            nameDraft = storedName
+                        }
                     }
                 if let hotkey {
-                    KeyboardShortcuts.Recorder("Shortcut", name: hotkey.name)
+                    LabeledContent("Shortcut") {
+                        HotkeyRecorder(entry: hotkey)
+                    }
                 }
             }
             .formStyle(.columns)
@@ -84,7 +97,7 @@ struct GroupEditorView: View {
                     Label {
                         Text(app.name)
                     } icon: {
-                        AppIconView(bundleID: app.bundleID)
+                        AppIconView(icon: icons.icon(forBundleID: app.bundleID))
                     }
                 }
                 .onMove { source, destination in
@@ -97,6 +110,16 @@ struct GroupEditorView: View {
             }
             .onDeleteCommand { removeSelected() }
         }
+    }
+
+    /// Whether `draft` says something other than the stored name.
+    ///
+    /// The config stores names trimmed (``AppGroup/cleanedName(_:)``), so a
+    /// draft that differs only by surrounding spaces, such as one ending in
+    /// the space typed before the next word, says the same thing: writing it
+    /// would change nothing, and replacing it would swallow the space.
+    private func draftDiffersFromStoredName(_ draft: String) -> Bool {
+        AppGroup.cleanedName(draft) != group.name
     }
 
     /// Removes the apps selected in the list.
