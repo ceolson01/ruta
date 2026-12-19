@@ -1,0 +1,192 @@
+import AppKit
+import Foundation
+import RutaCore
+import os
+
+private let logger = Logger.ruta(.events)
+
+/// Ruta's ``SystemEventSource``: turns AppKit notifications and per-app
+/// `AXObserver` callbacks into one stream of ``SystemEvent``s.
+///
+/// ## Where events come from
+/// | Source | Thread | Events |
+/// |---|---|---|
+/// | `NSWorkspace.shared.notificationCenter` | main | `.application*`, `.activeSpaceChanged` |
+/// | `NotificationCenter.default` | main | `.displaysChanged` |
+/// | One `AXObserver` per regular app (``ApplicationObserver``) | AX thread | `.window*`, `.focusedWindowChanged` |
+///
+/// All three feed one `AsyncBroadcaster`. Its lock makes each `yield` reach
+/// every listener before the next one starts, so all listeners see events in
+/// the same order. Events from the same source arrive in the order they
+/// happened; between the main thread and the AX thread there is no defined
+/// order (an app's `.applicationTerminated` may come before or after its last
+/// `.windowDestroyed`).
+///
+/// ## Lifecycle
+/// ``start()`` registers the notifications and subscribes to
+/// ``AccessibilityAuthorizing/trustChanges()``. AX observers attach only once
+/// Accessibility is trusted, and follow the rules in
+/// ``ObserverAttachmentPolicy``. ``stop()`` undoes all of it. Both are
+/// idempotent, and the monitor can be started again after stopping. Streams
+/// from ``events()`` stay open across stop and start; they end when the
+/// monitor is deallocated.
+///
+/// ## Threading
+/// The monitor lives on the main actor: AppKit notifications arrive there, and
+/// the app starts and stops it from there. Observer work belongs to `AXActor`,
+/// so the monitor hands each attach or detach over as `Task { @AXActor in ... }`.
+/// Such a task is enqueued on the actor when it's created, and the AX thread
+/// runs its queue in order, so requests are applied in the order they were
+/// made. (Even if a detach for a quit app overtook its attach, attaching to a
+/// process that no longer exists fails and leaves nothing behind.)
+///
+/// Notifications use the classic `NotificationCenter` API rather than the
+/// typed messages of macOS 26, because `NSApplication`'s notifications only
+/// gain typed messages in macOS 27. One mechanism for all of them is simpler.
+@MainActor
+public final class SystemEventMonitor: SystemEventSource {
+    private nonisolated let broadcaster: AsyncBroadcaster<SystemEvent>
+    private let permissions: any AccessibilityAuthorizing
+    private let observers: ApplicationObserverPool
+    private let workspaceCenter: NotificationCenter
+    private let applicationCenter: NotificationCenter
+
+    private var policy: ObserverAttachmentPolicy
+    /// The notification registrations while running; empty while stopped.
+    private var observations: [NotificationObservation] = []
+    /// Consumes `permissions.trustChanges()` while running; nil while stopped.
+    private var trustUpdates: Task<Void, Never>?
+
+    /// A monitor of the real system.
+    ///
+    /// - Parameter permissions: Tells the monitor when Accessibility is granted
+    ///   or revoked, so it can attach or detach its observers. Start it too.
+    public convenience init(permissions: any AccessibilityAuthorizing) {
+        self.init(
+            permissions: permissions,
+            workspaceCenter: NSWorkspace.shared.notificationCenter,
+            applicationCenter: .default
+        )
+    }
+
+    /// The designated initializer, which lets tests post notifications to
+    /// private centers instead of the system's.
+    init(
+        permissions: any AccessibilityAuthorizing,
+        workspaceCenter: NotificationCenter,
+        applicationCenter: NotificationCenter
+    ) {
+        let broadcaster = AsyncBroadcaster<SystemEvent>()
+        self.broadcaster = broadcaster
+        self.permissions = permissions
+        self.workspaceCenter = workspaceCenter
+        self.applicationCenter = applicationCenter
+        observers = ApplicationObserverPool(publish: { broadcaster.yield($0) })
+        policy = ObserverAttachmentPolicy(ownPID: ProcessInfo.processInfo.processIdentifier)
+    }
+
+    /// Stops the monitor if it's still running (so its observers detach and
+    /// its tasks end), then ends every stream. `isolated` so it can reach the
+    /// monitor's main-actor state.
+    isolated deinit {
+        stop()
+        broadcaster.finish()
+    }
+
+    // MARK: SystemEventSource
+
+    /// A new, independent stream of every event from now on.
+    public nonisolated func events() -> AsyncStream<SystemEvent> {
+        broadcaster.stream()
+    }
+
+    // MARK: Lifecycle
+
+    /// Starts watching. Does nothing if already started.
+    public func start() {
+        guard !isRunning else { return }
+        logger.info("Starting system event monitor")
+        observations = SystemNotification.allCases.map { notification in
+            NotificationObservation(
+                notification.name,
+                on: center(for: notification),
+                extract: { posted in
+                    (posted.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
+                        .map(WorkspaceApplication.init)
+                },
+                handler: { [weak self] application in
+                    self?.receive(notification, application: application)
+                }
+            )
+        }
+        let trustChanges = permissions.trustChanges()
+        // Created on the main actor, so the loop body runs there too.
+        trustUpdates = Task { [weak self] in
+            for await trusted in trustChanges {
+                // stop() cancels this task. A value that was already buffered
+                // must not reach a stopped monitor, or one started again.
+                guard !Task.isCancelled else { return }
+                self?.trustChanged(to: trusted)
+            }
+        }
+    }
+
+    /// Stops watching and detaches every observer. Does nothing if not running.
+    public func stop() {
+        guard let trustUpdates else { return }
+        logger.info("Stopping system event monitor")
+        trustUpdates.cancel()
+        self.trustUpdates = nil
+        observations = []
+        // Forget the trust state too, so the next start() attaches from scratch.
+        policy = ObserverAttachmentPolicy(ownPID: policy.ownPID)
+        perform(.detachAll)
+    }
+
+    private var isRunning: Bool {
+        trustUpdates != nil
+    }
+
+    // MARK: Reacting
+
+    /// Publishes the event a notification means, then adjusts the observers.
+    private func receive(_ notification: SystemNotification, application: WorkspaceApplication?) {
+        if let event = notification.event(for: application, ownPID: policy.ownPID) {
+            broadcaster.yield(event)
+        }
+        if let action = policy.action(for: notification, application: application) {
+            perform(action)
+        }
+    }
+
+    private func trustChanged(to trusted: Bool) {
+        // An autoclosure: the running apps are only listed if trust was just granted.
+        let action = policy.trustChanged(
+            to: trusted,
+            runningApplications: NSWorkspace.shared.runningApplications.map(WorkspaceApplication.init)
+        )
+        if let action {
+            perform(action)
+        }
+    }
+
+    /// Hands an attach or detach to the observers on the AX thread.
+    private func perform(_ action: ObserverAttachmentPolicy.Action) {
+        let observers = self.observers
+        switch action {
+        case .attach(let applications):
+            Task { @AXActor in observers.attach(applications) }
+        case .detach(let pid):
+            Task { @AXActor in observers.detach(pid, reason: .applicationTerminated) }
+        case .detachAll:
+            Task { @AXActor in observers.detachAll() }
+        }
+    }
+
+    private func center(for notification: SystemNotification) -> NotificationCenter {
+        switch notification.center {
+        case .workspace: workspaceCenter
+        case .application: applicationCenter
+        }
+    }
+}
