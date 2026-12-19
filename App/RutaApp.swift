@@ -45,10 +45,13 @@ struct RutaApp: App {
                 .rutaEnvironment(environment)
         }
 
-        Window("Welcome to Ruta", id: OnboardingWindow.sceneID) {
+        Window("Ruta", id: OnboardingWindow.sceneID) {
             OnboardingWindow()
                 .rutaEnvironment(environment)
         }
+        // The headline says it all, so the title bar shows no title and takes
+        // the window's background.
+        .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
         // Opened from code only: at launch when Ruta has no access, and when
         // a command needs access. Never on its own at launch, never restored

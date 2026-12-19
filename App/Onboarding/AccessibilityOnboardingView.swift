@@ -52,17 +52,17 @@ struct AccessibilityOnboardingView: View {
 
     private var headline: String {
         switch access {
-        case .none: "Allow Accessibility"
-        case .someApps: "Allow all apps"
-        case .allApps: "You're all set"
+        case .none: "Let Ruta arrange your windows"
+        case .someApps: "Let Ruta arrange every window"
+        case .allApps: "Ruta is ready"
         }
     }
 
     private var line: String {
         switch access {
-        case .none: "Ruta needs it to move windows. Nothing else."
-        case .someApps: "Ruta can move windows of some apps only."
-        case .allApps: "Ruta lives in the menu bar."
+        case .none: "Turn it on in Privacy & Security › Accessibility."
+        case .someApps: "Allow all apps in Privacy & Security › Accessibility."
+        case .allApps: "Find it in the menu bar."
         }
     }
 
