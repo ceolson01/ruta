@@ -24,8 +24,10 @@ import SwiftUI
 /// editor never turns Escape into autocompletion, while Space and Return
 /// belong to it only while a text field has focus, so a button reached with
 /// Tab still presses with Space. Anything the handler declines, and every
-/// key with Command, Control or Option held, goes on as usual, so editing
-/// shortcuts like Command-A keep working.
+/// key with Command, Control or Option held, goes on as usual.
+///
+/// Keys with Command meet Ruta's main menu first, which the picker mostly
+/// keeps them away from: see ``performKeyEquivalent(with:)``.
 final class AppPickerPanel: NSPanel {
     /// Decides what one of the picker's keys does, given what has focus.
     /// Returns true when it handled the key, false to let the view with
@@ -102,6 +104,28 @@ final class AppPickerPanel: NSPanel {
         super.sendEvent(event)
     }
 
+    /// Keeps Ruta's main menu out of the picker, except for text editing.
+    ///
+    /// AppKit offers a key press with Command to the key window first, then
+    /// to the main menu, and only then delivers it as an ordinary key press.
+    /// The picker never activates Ruta, so the user believes they're typing
+    /// over their own app. Yet Ruta's main menu would still take Command-Q
+    /// (quitting Ruta, and every hotkey with it), Command-H (hiding Ruta,
+    /// and the picker with it) or Command-, (opening Settings). So:
+    /// - A shortcut of the picker's own views, such as Command-S for "Save
+    ///   as Group…", works as usual (`super`).
+    /// - The keys the text fields need go on as usual
+    ///   (`isTextEditingShortcut`).
+    /// - Any other key with Command stops here: returning true tells AppKit
+    ///   it has been handled, so the main menu never sees it. The fields have
+    ///   no use for those keys, and one nobody handles would only beep.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) {
+            return true
+        }
+        return event.modifierFlags.contains(.command) && !event.isTextEditingShortcut
+    }
+
     override func resignKey() {
         super.resignKey()
         onResignKey?()
@@ -119,6 +143,43 @@ final class AppPickerPanel: NSPanel {
     /// responder; anything else means a button or another control has it.
     private var focus: AppPickerFocus {
         (firstResponder as? NSTextView)?.isFieldEditor == true ? .textField : .control
+    }
+}
+
+extension NSEvent {
+    /// Whether the focused text field needs this key with Command, so the
+    /// picker lets it reach the main menu and the field: an Edit menu
+    /// shortcut, or a key that moves through or deletes text.
+    fileprivate var isTextEditingShortcut: Bool {
+        isEditMenuShortcut || movesThroughText
+    }
+
+    /// Command-A, C, V, X and Z (select all, copy, paste, cut, undo) and
+    /// Shift-Command-Z (redo). The Edit menu sends these to the focused
+    /// field, which has no other way to do them.
+    ///
+    /// Matched by character, not key code, because that's how the menu
+    /// matches its shortcuts, whatever the keyboard layout.
+    private var isEditMenuShortcut: Bool {
+        guard let key = charactersIgnoringModifiers?.lowercased() else { return false }
+        switch modifierFlags.intersection([.command, .shift, .option, .control]) {
+        case .command: return ["a", "c", "v", "x", "z"].contains(key)
+        case [.command, .shift]: return key == "z"
+        default: return false
+        }
+    }
+
+    /// The arrows, Delete, Forward Delete, Home, End, Page Up and Page Down.
+    /// With Command they move to the start or end of the text, select to it
+    /// with Shift, or delete to it. No menu uses them: the main menu passes
+    /// them on, and the field handles them as ordinary key presses.
+    private var movesThroughText: Bool {
+        switch KeyboardShortcuts.Key(rawValue: Int(keyCode)) {
+        case .leftArrow, .rightArrow, .upArrow, .downArrow, .delete, .deleteForward, .home, .end, .pageUp,
+            .pageDown:
+            true
+        default: false
+        }
     }
 }
 
