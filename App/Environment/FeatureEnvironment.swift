@@ -61,7 +61,8 @@ extension HotkeyCatalog {
 
 extension View {
     /// Injects everything from `environment` that views use: the actions
-    /// (`performCommand`, `showAppPicker`) and the live state.
+    /// (`performCommand`, `showAppPicker`, and `dumpWindows` in Debug builds)
+    /// and the live state.
     func rutaEnvironment(_ environment: AppEnvironment) -> some View {
         self
             .environment(\.performCommand, PerformCommandAction(environment.perform))
@@ -70,5 +71,8 @@ extension View {
             .environment(\.markedWindows, environment.marks)
             .environment(\.accessibilityStatus, environment.accessibility)
             .environment(\.hotkeyCatalog, environment.hotkeys)
+            #if DEBUG
+                .environment(\.dumpWindows, DumpWindowsAction(environment.debugDump.requestDump))
+            #endif
     }
 }

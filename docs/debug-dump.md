@@ -9,6 +9,11 @@ open -g "ruta-dev://debug/dump"
 The file is `~/Library/Logs/Ruta/windows.json`. It's replaced atomically, so a reader never
 sees half a dump. Release builds ignore the URL, because the dump contains window titles.
 
+The menu bar menu's Debug ▸ Dump Windows writes the same dump. It asks for it directly rather
+than opening the URL, because opening a URL brings the app that handles it to the front (which
+`open -g` avoids), here Ruta itself, and with Ruta in front the dump would have no
+`frontmostApp` or `focusedWindowID`.
+
 The dump waits in the same queue as commands, so it describes the windows *after* every
 command sent before it has finished. That makes it usable for end-to-end checks:
 

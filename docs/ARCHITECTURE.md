@@ -124,8 +124,11 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 ## Debugging
 
 Debug builds answer `ruta-dev://debug/dump` by writing everything Ruta sees (displays, windows,
-marks, the last command and its outcome) to `~/Library/Logs/Ruta/windows.json`. The dump runs in
-the command queue, after any command sent before it. See `docs/debug-dump.md` for the format.
+marks, the last command and its outcome) to `~/Library/Logs/Ruta/windows.json`. The menu's
+Debug ▸ Dump Windows writes the same dump through the `dumpWindows` environment action rather
+than the URL, because opening Ruta's own URL would bring Ruta to the front and hide the app
+the user was in. The dump runs in the command queue, after any command sent before it. See
+`docs/debug-dump.md` for the format.
 
 ## Why a private API
 

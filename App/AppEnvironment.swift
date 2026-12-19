@@ -38,6 +38,10 @@ final class AppEnvironment {
     let scenes: ScenePresenter
     /// Carries out URLs in Ruta's scheme.
     let urls: URLHandler
+    #if DEBUG
+        /// Writes the debug dump, for the `debug/dump` URL and the Debug menu.
+        let debugDump: DebugDumpWriter
+    #endif
 
     // MARK: Internals
 
@@ -91,10 +95,11 @@ final class AppEnvironment {
 
         let scheme = bundle.object(forInfoDictionaryKey: "RutaURLScheme") as? String
         #if DEBUG
-            let dumpWriter = DebugDumpWriter(
+            let debugDump = DebugDumpWriter(
                 windows: windowService, screens: screens, permissions: permissionMonitor, marks: marks,
                 dispatcher: dispatcher)
-            self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: dumpWriter.requestDump)
+            self.debugDump = debugDump
+            self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: debugDump.requestDump)
         #else
             self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: nil)
         #endif
