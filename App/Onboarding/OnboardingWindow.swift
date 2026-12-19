@@ -14,19 +14,13 @@ struct OnboardingWindow: View {
     static let sceneID = "onboarding"
 
     @Environment(AccessibilityStatus.self) private var status
-    @Environment(\.openURL) private var openURL
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         AccessibilityOnboardingView(
             access: status.access,
-            onRequestAccess: { status.requestAccess() },
-            onOpenPrivacySettings: {
-                if let url = AccessibilityOnboardingView.privacySettingsURL {
-                    openURL(url)
-                }
-            },
-            onContinue: { dismissWindow(id: Self.sceneID) }
+            onAllow: { AccessibilitySettings.open(requestingAccessWith: status) },
+            onDone: { dismissWindow(id: Self.sceneID) }
         )
         // Shown at launch, Ruta isn't active yet, so the window would open
         // behind the frontmost app's windows.

@@ -107,12 +107,12 @@ struct AppPickerView: View {
                 .controlSize(.small)
         case .accessMissing:
             ContentUnavailableView {
-                Label("Ruta Can't See Your Windows", systemImage: "lock")
+                Label("No Accessibility Access", systemImage: "lock")
             } description: {
-                Text("Allow Ruta under Accessibility in System Settings, then open the picker again.")
+                Text("Allow Ruta in System Settings.")
             } actions: {
-                Button("Open Privacy Settings") {
-                    if let url = AccessibilityOnboardingView.privacySettingsURL {
+                Button("Open System Settings") {
+                    if let url = AccessibilitySettings.url {
                         openURL(url)
                     }
                 }
@@ -120,9 +120,7 @@ struct AppPickerView: View {
         case .ready where model.apps.isEmpty:
             ContentUnavailableView(
                 "Nothing to Tile", systemImage: "macwindow",
-                description: Text(
-                    "No app has a window Ruta can arrange on this display. Minimized windows, windows on other Spaces, hidden apps and ignored apps aren't listed."
-                ))
+                description: Text("No windows Ruta can arrange on this display."))
         case .ready where model.visibleApps.isEmpty:
             ContentUnavailableView.search(text: model.query)
         case .ready:

@@ -1,127 +1,91 @@
 import RutaCore
 import SwiftUI
 
-/// Explains why Ruta needs Accessibility permission and offers one clear next
+/// Asks for Accessibility access in as few words as possible, with one next
 /// step for each state the permission can be in.
 ///
 /// macOS 27.3 lets people allow Accessibility per app, so "trusted or not" is
-/// not enough: `access` has three states and each gets its own copy and its
-/// own primary action. The view takes plain inputs and closures so it has no
-/// dependency on the platform layer. The composition root passes in the live
-/// state and the actions.
+/// not enough: `access` has three states, each with its own line and action.
+/// The view takes plain inputs and closures, so it has no dependency on the
+/// platform layer; ``OnboardingWindow`` connects the live state.
 struct AccessibilityOnboardingView: View {
     /// How much Accessibility access Ruta has right now.
     let access: AccessibilityAccess
-    /// Shows the system's permission prompt.
-    ///
-    /// That prompt already links to System Settings and lists Ruta, so the
-    /// primary buttons call only this and never open Settings as well. Two
-    /// competing windows would confuse the user.
-    let onRequestAccess: () -> Void
-    /// Opens the Accessibility pane of System Settings, for people who
-    /// dismissed the system prompt and want to find the switch themselves.
-    let onOpenPrivacySettings: () -> Void
-    /// Dismisses the onboarding once the user is done.
-    let onContinue: () -> Void
-
-    /// The System Settings pane that lists apps with Accessibility access.
-    ///
-    /// The composition root opens this URL when `onOpenPrivacySettings` runs.
-    static let privacySettingsURL = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+    /// Sends the user to the switch in System Settings.
+    let onAllow: () -> Void
+    /// Closes the window.
+    let onDone: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.lg) {
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Image(systemName: symbol)
+                .font(.system(size: 28, weight: .light))
+                .foregroundStyle(access == .allApps ? Theme.secondaryAccent : Theme.accent)
+                .padding(.bottom, Theme.Spacing.xs)
+
             Text(headline)
                 .font(Theme.Typography.title)
                 .foregroundStyle(Theme.text)
 
-            Text(explanation)
+            Text(line)
                 .font(Theme.Typography.body)
-                .foregroundStyle(Theme.text)
-                .fixedSize(horizontal: false, vertical: true)
-
-            statusCard
+                .foregroundStyle(.secondary)
 
             actions
+                .padding(.top, Theme.Spacing.lg)
         }
         .padding(Theme.Spacing.xl)
-        .frame(width: 480)
+        .frame(width: 400, alignment: .leading)
         .background(Theme.background)
         .tint(Theme.accent)
     }
 
     // MARK: Copy
 
+    private var symbol: String {
+        switch access {
+        case .none: "lock"
+        case .someApps: "lock.open"
+        case .allApps: "checkmark.circle"
+        }
+    }
+
     private var headline: String {
         switch access {
-        case .none: "Let Ruta move your windows"
-        case .someApps: "Ruta can reach only some apps"
+        case .none: "Allow Accessibility"
+        case .someApps: "Allow all apps"
         case .allApps: "You're all set"
         }
     }
 
-    private var explanation: String {
+    private var line: String {
         switch access {
-        case .none:
-            "macOS only lets an app move other apps' windows after you allow it under Accessibility. Ruta uses it for that and nothing else: it doesn't read what's in your windows."
-        case .someApps:
-            "Ruta can only arrange windows of the apps you allowed. Windows of other apps are skipped. Allow Ruta for all apps if you want it to tile everything."
-        case .allApps:
-            "Ruta can arrange the windows of every app. You can change this any time in System Settings."
+        case .none: "Ruta needs it to move windows. Nothing else."
+        case .someApps: "Ruta can move windows of some apps only."
+        case .allApps: "Ruta lives in the menu bar."
         }
     }
 
-    // MARK: Parts
+    // MARK: Actions
 
-    /// A card that shows the current state at a glance.
-    private var statusCard: some View {
-        Label(statusTitle, systemImage: statusSymbol)
-            .font(Theme.Typography.headline)
-            .foregroundStyle(access == .allApps ? Theme.secondaryAccent : Theme.text)
-            .padding(Theme.Spacing.md)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.standard))
-    }
-
-    private var statusTitle: String {
-        switch access {
-        case .none: "Accessibility is off"
-        case .someApps: "Accessibility is on for some apps"
-        case .allApps: "Accessibility is on for all apps"
-        }
-    }
-
-    private var statusSymbol: String {
-        switch access {
-        case .none: "lock.fill"
-        case .someApps: "checkmark.circle"
-        case .allApps: "checkmark.circle.fill"
-        }
-    }
-
-    /// One primary action per state, plus an optional quiet secondary one.
+    /// One primary action per state; "Not Now" only where Ruta already works.
     @ViewBuilder
     private var actions: some View {
         HStack {
+            Spacer()
             switch access {
             case .none:
-                Button("Open Privacy Settings", action: onOpenPrivacySettings)
-                    .buttonStyle(.link)
-                Spacer()
-                Button("Allow Access", action: onRequestAccess)
+                Button("Open System Settings", action: onAllow)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .someApps:
-                Button("Continue Anyway", action: onContinue)
-                    .buttonStyle(.bordered)
-                Spacer()
-                Button("Allow for All Apps", action: onRequestAccess)
+                Button("Not Now", action: onDone)
+                    .keyboardShortcut(.cancelAction)
+                Button("Open System Settings", action: onAllow)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             case .allApps:
-                Spacer()
-                Button("Continue", action: onContinue)
+                Button("Done", action: onDone)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -130,18 +94,14 @@ struct AccessibilityOnboardingView: View {
 }
 
 #Preview("No access") {
-    AccessibilityOnboardingView(
-        access: .none, onRequestAccess: {}, onOpenPrivacySettings: {}, onContinue: {})
+    AccessibilityOnboardingView(access: .none, onAllow: {}, onDone: {})
 }
 
 #Preview("Some apps") {
-    AccessibilityOnboardingView(
-        access: .someApps, onRequestAccess: {}, onOpenPrivacySettings: {}, onContinue: {})
+    AccessibilityOnboardingView(access: .someApps, onAllow: {}, onDone: {})
 }
 
 #Preview("All apps, dark") {
-    AccessibilityOnboardingView(
-        access: .allApps, onRequestAccess: {}, onOpenPrivacySettings: {}, onContinue: {}
-    )
-    .preferredColorScheme(.dark)
+    AccessibilityOnboardingView(access: .allApps, onAllow: {}, onDone: {})
+        .preferredColorScheme(.dark)
 }
