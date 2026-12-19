@@ -38,9 +38,11 @@ public struct GridOptions: Hashable, Sendable, Codable {
 
 /// What the grid does with leftover cells, for example 5 windows in a 2×3 grid.
 public enum UnevenStrategy: String, Hashable, Sendable, Codable, CaseIterable {
-    /// The primary (focused) window spans the leftover cells, as a taller cell
-    /// at the top of the first column. Falls back to ``stretchLastRow`` when the
-    /// leftover cells don't fit in one column.
+    /// The focused window takes the leftover cells, so it gets the largest
+    /// slot: a taller cell down the first column when they fit there,
+    /// otherwise a wider cell along the first row. Only a shape with more
+    /// leftover cells than rows *and* columns, which the planner never
+    /// chooses, falls back to ``stretchLastRow``.
     case focusedLarger = "focused-larger"
     /// The windows in the last row get wider and fill the row.
     case stretchLastRow = "stretch-last-row"

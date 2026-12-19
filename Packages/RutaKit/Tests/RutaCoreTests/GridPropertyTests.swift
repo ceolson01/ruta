@@ -43,6 +43,23 @@ struct GridPropertyTests {
         }
     }
 
+    @Test(
+        "Under focused larger with leftover cells, slot 0 is the largest frame, for every shape the planner ranks",
+        arguments: [0, 8] as [CGFloat], areas)
+    func focusedSlotIsLargest(gap: CGFloat, area: CGRect) {
+        // The widest limits allowed, so the planner ranks as many shapes as it can.
+        let planner = GridPlanner(options: GridOptions(maxColumns: 8, maxRows: 6), innerGap: gap)
+        for count in 1...60 {
+            for shape in planner.rankedShapes(count: count, in: area.size) where shape.capacity > count {
+                let frames = planner.slotFrames(shape: shape, count: count, in: area)
+                let focused = frames[0].width * frames[0].height
+                #expect(
+                    frames.dropFirst().allSatisfy { $0.width * $0.height < focused },
+                    "\(count) windows in \(shape), gap \(gap), \(area)")
+            }
+        }
+    }
+
     private func check(
         _ plan: TilePlan, windows: [WindowSnapshot], area: CGRect, setup: Setup, options: GridOptions
     ) {

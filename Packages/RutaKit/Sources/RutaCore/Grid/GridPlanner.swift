@@ -57,9 +57,14 @@ public struct GridPlanner: Sendable {
         GridShapeRanker(options: options, gap: innerGap).rankedShapes(count: count, in: size)
     }
 
-    /// Frames for `count` slots laid out as `shape` inside `area`, in slot
-    /// order (left to right, then top to bottom). Slot 0 is the primary slot:
-    /// the larger one under ``UnevenStrategy/focusedLarger``.
+    /// Frames for `count` slots laid out as `shape` inside `area`, in slot order.
+    ///
+    /// Slot order is reading order (left to right, then top to bottom), with
+    /// one exception. Under ``UnevenStrategy/focusedLarger``, slot 0 is the
+    /// focused window's and, when the windows leave cells empty, it takes
+    /// them over to become the largest slot: it grows down the first column
+    /// if they fit there, and along the first row otherwise. The other slots
+    /// follow in reading order over the cells it leaves.
     ///
     /// Every edge is a whole point, neighbors are exactly ``innerGap`` apart,
     /// and no frame leaves `area` (a fractional area is first shrunk to whole
