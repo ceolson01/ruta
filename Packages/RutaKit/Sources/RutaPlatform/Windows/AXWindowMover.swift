@@ -11,9 +11,6 @@ private let log = Logger.ruta(.ax)
 /// one ``apply(_:)`` call and never cached: a cached element can point to a
 /// window that has since closed, and Accessibility is the source of truth.
 struct AXWindowMover: Sendable {
-    /// How long one Accessibility call may wait for an app.
-    /// See ``AXElement/windowOwner(pid:messagingTimeout:)``.
-    let messagingTimeout: Float
     /// Ruta's own process, whose windows are never moved.
     let ownPID: ProcessID
 
@@ -37,13 +34,12 @@ struct AXWindowMover: Sendable {
     /// the whole batch rather than toggled per window.
     @AXActor
     private func place(_ batch: PlacementBatches.Batch, into report: inout ApplyReport) {
-        let owner: AXElement
+        let owner = AXElement.application(pid: batch.pid)
         let windows: [WindowID: AXElement]
         do {
-            owner = try AXElement.windowOwner(pid: batch.pid, messagingTimeout: messagingTimeout)
             windows = try windowsByID(of: owner)
         } catch {
-            log.info("Couldn't read the windows of pid \(batch.pid): \(String(describing: error), privacy: .public)")
+            log.info("Couldn't read the windows of pid \(batch.pid): \(error, privacy: .public)")
             report.record(batch.placements, as: .failed(error.moveFailure))
             return
         }

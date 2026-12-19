@@ -60,6 +60,7 @@ struct OnScreenWindows: Sendable {
         self.init(frontToBack: entries.filter { $0.layer == 0 }.map(\.id))
     }
 
+    /// Whether the window is drawn on the current Space.
     func contains(_ id: WindowID) -> Bool {
         stackingIndexes[id] != nil
     }

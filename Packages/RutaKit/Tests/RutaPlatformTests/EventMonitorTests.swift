@@ -6,45 +6,93 @@ import Testing
 
 @testable import RutaPlatform
 
-/// An ``AccessibilityAuthorizing`` that is never trusted, so a
-/// `SystemEventMonitor` under test never attaches real `AXObserver`s.
+/// An ``AccessibilityAuthorizing`` whose access level the test controls.
 ///
 /// It counts subscriptions, to check that the monitor subscribes once per start.
-private final class UntrustedAccessibility: AccessibilityAuthorizing {
-    private let subscriptionCount = Mutex(0)
-
-    /// How many times `trustChanges()` was called.
-    var subscriptions: Int {
-        subscriptionCount.withLock { $0 }
+private final class FakeAccessibility: AccessibilityAuthorizing {
+    private struct State {
+        var access: AccessibilityAccess
+        var subscribers: [AsyncStream<AccessibilityAccess>.Continuation] = []
     }
 
-    var isTrusted: Bool { false }
+    private let state: Mutex<State>
 
-    func trustChanges() -> AsyncStream<Bool> {
-        subscriptionCount.withLock { $0 += 1 }
-        let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
-        continuation.yield(false)
+    init(_ access: AccessibilityAccess) {
+        state = Mutex(State(access: access))
+    }
+
+    /// How many times `accessChanges()` was called.
+    var subscriptions: Int {
+        state.withLock { $0.subscribers.count }
+    }
+
+    var access: AccessibilityAccess {
+        state.withLock { $0.access }
+    }
+
+    func accessChanges() -> AsyncStream<AccessibilityAccess> {
+        let (stream, continuation) = AsyncStream.makeStream(of: AccessibilityAccess.self)
+        state.withLock { state in
+            continuation.yield(state.access)
+            state.subscribers.append(continuation)
+        }
         return stream
     }
 
-    func requestTrust() {}
+    func requestAccess() {}
+
+    /// Changes the access level, as the user would in System Settings, and
+    /// tells every subscriber.
+    func change(to access: AccessibilityAccess) {
+        state.withLock { state in
+            state.access = access
+            for subscriber in state.subscribers {
+                subscriber.yield(access)
+            }
+        }
+    }
 }
 
-/// A monitor wired to private notification centers, so tests post their own
-/// notifications instead of depending on the real system. Its permission is
-/// never trusted, so it never attaches real `AXObserver`s.
+/// Stands in for ``ApplicationObserverPool`` and records each action the
+/// monitor hands it, instead of attaching real `AXObserver`s.
+@AXActor
+private final class RecordingObservers: ObserverAttaching {
+    /// Every action, in the order the monitor handed them over.
+    nonisolated let actions: AsyncStream<ObserverAttachmentPolicy.Action>
+    private nonisolated let continuation: AsyncStream<ObserverAttachmentPolicy.Action>.Continuation
+
+    nonisolated init() {
+        (actions, continuation) = AsyncStream.makeStream(of: ObserverAttachmentPolicy.Action.self)
+    }
+
+    func apply(_ action: ObserverAttachmentPolicy.Action) {
+        continuation.yield(action)
+    }
+}
+
+private let rutaPID = ProcessInfo.processInfo.processIdentifier
+private let safari = WorkspaceApplication.fixture(pid: rutaPID + 1, name: "Safari")
+private let agent = WorkspaceApplication.fixture(pid: rutaPID + 2, name: "Agent", isRegular: false)
+
+/// A monitor wired to private notification centers, a made-up list of running
+/// apps, and a recorder in place of the real observers, so tests post their
+/// own notifications and never touch Accessibility.
 @MainActor
 private struct Harness {
-    let permissions = UntrustedAccessibility()
+    let permissions: FakeAccessibility
+    let observers = RecordingObservers()
     let workspace = NotificationCenter()
     let application = NotificationCenter()
     let monitor: SystemEventMonitor
 
-    init() {
+    init(_ access: AccessibilityAccess = .none, running: [WorkspaceApplication] = [safari, agent]) {
+        permissions = FakeAccessibility(access)
         monitor = SystemEventMonitor(
             permissions: permissions,
             workspaceCenter: workspace,
-            applicationCenter: application
+            applicationCenter: application,
+            runningApplications: { running },
+            makeObservers: { [observers] _ in observers }
         )
     }
 
@@ -149,5 +197,43 @@ struct SystemEventMonitorTests {
         harness = nil
 
         #expect(await allElements(of: events) == [])
+    }
+}
+
+@MainActor
+@Suite("SystemEventMonitor: observers")
+struct SystemEventMonitorObserverTests {
+    @Test(
+        "With access at start, every eligible running app is attached",
+        arguments: [AccessibilityAccess.someApps, .allApps]
+    )
+    func accessAtStart(access: AccessibilityAccess) async {
+        let harness = Harness(access, running: [safari, agent])
+        harness.monitor.start()
+
+        #expect(await firstElements(1, of: harness.observers.actions) == [.attach([safari.runningApplication])])
+    }
+
+    @Test("Access granted while running attaches, and revoking it detaches everything")
+    func accessChangesWhileRunning() async {
+        let harness = Harness(.none, running: [safari, agent])
+        harness.monitor.start()
+
+        harness.permissions.change(to: .someApps)
+        harness.permissions.change(to: .none)
+
+        #expect(
+            await firstElements(2, of: harness.observers.actions) == [
+                .attach([safari.runningApplication]), .detachAll,
+            ])
+    }
+
+    @Test("Stopping detaches every observer")
+    func stopDetaches() async {
+        let harness = Harness(.none)
+        harness.monitor.start()
+        harness.monitor.stop()
+
+        #expect(await firstElements(1, of: harness.observers.actions) == [.detachAll])
     }
 }

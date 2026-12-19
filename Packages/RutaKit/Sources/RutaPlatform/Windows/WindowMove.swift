@@ -76,8 +76,8 @@ enum WindowMove {
             } catch {
                 log.info(
                     """
-                    Couldn't move \(placement.windowID.description, privacy: .public): \
-                    \(String(describing: error), privacy: .public)
+                    Couldn't move \(placement.windowID, privacy: .public): \
+                    \(error, privacy: .public)
                     """)
                 outcomes[placement.windowID] = .failed(error.moveFailure)
                 if error.scope == .application { appFailure = error }
@@ -95,7 +95,7 @@ enum WindowMove {
         } catch {
             guard error.scope == .attribute else { throw error }
             log.debug(
-                "A window refused size \(size.width, privacy: .public)×\(size.height, privacy: .public): \(String(describing: error), privacy: .public)"
+                "A window refused size \(size.width, privacy: .public)×\(size.height, privacy: .public): \(error, privacy: .public)"
             )
         }
     }

@@ -39,23 +39,30 @@ private let logger = Logger.ruta(.events)
 ///
 /// So every successful `attach` must be balanced by exactly one `detach`, or
 /// the observer leaks. ``ApplicationObserverPool`` guarantees that.
+///
+/// ## Hung apps
+/// Registering a notification is a call to the app, like any other
+/// Accessibility call, so a hung app could stall the AX thread. Every call
+/// gives up after the process-wide messaging timeout
+/// (``AXElement/defaultMessagingTimeout``), which the app sets once at launch.
+/// The observer doesn't set a timeout of its own: one set on the app element
+/// would cover only that element object, not the per-window registrations.
 @AXActor
 final class ApplicationObserver {
     /// Why an observer is detaching, which decides how much cleanup it does.
-    enum DetachReason: Hashable, Sendable {
+    /// The raw value is how the reason reads in the log.
+    enum DetachReason: String, Hashable, Sendable {
         /// The app quit. Its registrations died with the process, so there's
-        /// nothing to unregister.
-        case applicationTerminated
-        /// Ruta stopped observing (the monitor stopped, or permission was
-        /// revoked). The app is still running, so every registration is
-        /// removed from it.
-        case observationEnded
+        /// nothing to unregister. Its windows closed with it, but no
+        /// destroyed notification will come for them, so the observer reports
+        /// each tracked window as destroyed itself.
+        case applicationTerminated = "the app quit"
+        /// Ruta stopped observing (the monitor stopped, or Accessibility
+        /// access was revoked). The app is still running, so every
+        /// registration is removed from it. Its windows still exist, so
+        /// nothing is reported.
+        case observationEnded = "observation ended"
     }
-
-    /// How long any one Accessibility call to the app may wait for an answer.
-    /// The system default is about six seconds, which a hung app would spend
-    /// blocking the AX thread on every call.
-    static let messagingTimeout: Float = 0.5
 
     let application: RunningApplication
     private let applicationElement: AXElement
@@ -99,7 +106,6 @@ final class ApplicationObserver {
         guard let created else { throw .other(code: error.rawValue) }
 
         let applicationElement = AXElement.application(pid: application.pid)
-        try applicationElement.setMessagingTimeout(messagingTimeout)
 
         let observer = ApplicationObserver(
             application: application,
@@ -120,13 +126,21 @@ final class ApplicationObserver {
         AXActor.removeRunLoopSource(AXObserverGetRunLoopSource(observer))
 
         let trackedWindows = windows.untrackAll()
-        if reason == .observationEnded {
+        switch reason {
+        case .applicationTerminated:
+            // Listeners such as marked windows forget a window only when it's
+            // destroyed. A quitting app sends that for some windows, or none,
+            // so report every window still tracked.
+            for windowID in trackedWindows.values {
+                publish(.windowDestroyed(windowID))
+            }
+        case .observationEnded:
             // Best effort: a failure means the element is already gone, or
-            // permission was revoked, and either way the registration is dead.
+            // access was revoked, and either way the registration is dead.
             for notification in AXNotification.applicationLevel {
                 unregister(notification, from: applicationElement)
             }
-            for window in trackedWindows {
+            for window in trackedWindows.keys {
                 for notification in AXNotification.windowLevel {
                     unregister(notification, from: window)
                 }
@@ -135,8 +149,8 @@ final class ApplicationObserver {
 
         self.callbackContext = nil
         callbackContext.release()  // Balances the passRetained in start().
-        let reasonText = String(describing: reason)
-        logger.debug("Stopped observing \(self.application.name, privacy: .public) (\(reasonText, privacy: .public))")
+        logger.debug(
+            "Stopped observing \(self.application.name, privacy: .public): \(reason.rawValue, privacy: .public)")
     }
 
     /// Handles one notification. Called by ``observerCallback`` on the AX thread.
@@ -190,9 +204,8 @@ final class ApplicationObserver {
         do {
             existing = try applicationElement.value(of: .windows) ?? []
         } catch {
-            let reason = String(describing: error)
             logger.debug(
-                "Couldn't list \(self.application.name, privacy: .public)'s windows: \(reason, privacy: .public)")
+                "Couldn't list \(self.application.name, privacy: .public)'s windows: \(error, privacy: .public)")
             return
         }
         for window in existing {
@@ -217,8 +230,7 @@ final class ApplicationObserver {
                 }
                 return
             } catch {
-                let reason = String(describing: error)
-                logger.debug("Couldn't register \(notification.name, privacy: .public): \(reason, privacy: .public)")
+                logger.debug("Couldn't register \(notification.name, privacy: .public): \(error, privacy: .public)")
             }
         }
     }

@@ -5,24 +5,31 @@ import os
 
 private let logger = Logger.ruta(.events)
 
-/// Ruta's ``AccessibilityAuthorizing``: whether Ruta may use Accessibility, and
-/// a stream of changes to that.
+/// Ruta's ``AccessibilityAuthorizing``: how much Accessibility access Ruta
+/// has (none, some apps, or every app), and a stream of changes to that.
 ///
 /// ## How a change is noticed, without polling
 /// macOS has no callback that says "your Accessibility permission changed".
-/// Two events hint that it may have:
+/// Three events hint that it may have:
 /// - `com.apple.accessibility.api`, a distributed notification posted whenever
-///   the Accessibility list in System Settings changes, for any app.
-/// - Ruta becoming the active app. After flipping the switch, the user usually
-///   comes back to Ruta.
+///   the Accessibility list in System Settings changes, for any app. It can
+///   arrive a moment *before* the system reports the new value, so the check
+///   it triggers may still see the old one.
+/// - Ruta becoming the active app (`NSApplication.didBecomeActiveNotification`).
+/// - Any app becoming active (`NSWorkspace.didActivateApplicationNotification`).
+///   After flipping the switch, the user leaves System Settings for some app,
+///   Ruta or another, and by then the new value is visible. This is what
+///   catches a change the notification arrived too early for.
 ///
-/// On each hint the monitor reads `AXIsProcessTrusted()` again, and tells
-/// listeners only if the value changed (``TrustChangeFilter``).
+/// On each hint the monitor checks the access level again, right away, and
+/// tells listeners only if it changed (``AccessChangeFilter``). Nothing is
+/// scheduled for later: a check that finds no change simply waits for the
+/// next hint.
 ///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when done; both are
 /// idempotent, and the monitor can be started again. Without `start()`,
-/// ``trustChanges()`` still yields the current value but never a change.
+/// ``accessChanges()`` still yields the current level but never a change.
 ///
 /// ## Threading
 /// The monitor's state lives on the main actor, where the notifications arrive.
@@ -34,23 +41,17 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     /// The distributed notification macOS posts when the Accessibility list changes.
     static let accessibilityListChanged = Notification.Name("com.apple.accessibility.api")
 
-    /// How long after `com.apple.accessibility.api` to check trust one more time.
-    /// See ``scheduleSettledRecheck()``.
-    static let defaultSettleDelay: Duration = .milliseconds(500)
-
     private nonisolated let trustAPI: AccessibilityTrustAPI
-    /// Carries each change to every ``trustChanges()`` stream.
-    private nonisolated let changes = AsyncBroadcaster<Bool>()
+    /// Carries each change to every ``accessChanges()`` stream.
+    private nonisolated let changes = AsyncBroadcaster<AccessibilityAccess>()
     private let distributedCenter: NotificationCenter
     private let applicationCenter: NotificationCenter
-    private let settleDelay: Duration
+    private let workspaceCenter: NotificationCenter
 
     /// What listeners were last told, so a re-check only broadcasts real changes.
-    private var filter = TrustChangeFilter()
-    /// The two notification registrations while started; empty while stopped.
+    private var filter = AccessChangeFilter()
+    /// The notification registrations while started; empty while stopped.
     private var observations: [NotificationObservation] = []
-    /// The pending one-shot re-check after `com.apple.accessibility.api`, if any.
-    private var settledRecheck: Task<Void, Never>?
 
     /// A monitor of Ruta's real Accessibility permission.
     public convenience init() {
@@ -58,27 +59,27 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
             trustAPI: .system,
             distributedCenter: DistributedNotificationCenter.default(),
             applicationCenter: .default,
-            settleDelay: Self.defaultSettleDelay
+            workspaceCenter: NSWorkspace.shared.notificationCenter
         )
     }
 
     /// The designated initializer, which lets tests substitute every dependency.
     ///
     /// - Parameters:
-    ///   - trustAPI: Checks the permission and shows the prompt.
+    ///   - trustAPI: Checks the access level and shows the prompt.
     ///   - distributedCenter: Where `com.apple.accessibility.api` is posted.
     ///   - applicationCenter: Where `NSApplication.didBecomeActiveNotification` is posted.
-    ///   - settleDelay: How long after `com.apple.accessibility.api` to check once more.
+    ///   - workspaceCenter: Where `NSWorkspace.didActivateApplicationNotification` is posted.
     init(
         trustAPI: AccessibilityTrustAPI,
         distributedCenter: NotificationCenter,
         applicationCenter: NotificationCenter,
-        settleDelay: Duration
+        workspaceCenter: NotificationCenter
     ) {
         self.trustAPI = trustAPI
         self.distributedCenter = distributedCenter
         self.applicationCenter = applicationCenter
-        self.settleDelay = settleDelay
+        self.workspaceCenter = workspaceCenter
     }
 
     isolated deinit {
@@ -88,13 +89,13 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
 
     // MARK: AccessibilityAuthorizing
 
-    /// Whether Ruta has the permission right now. Read fresh on every access,
-    /// because the user can revoke it at any moment.
-    public nonisolated var isTrusted: Bool {
-        trustAPI.isTrusted()
+    /// How much access Ruta has right now. Read fresh on every access, because
+    /// the user can change it at any moment.
+    public nonisolated var access: AccessibilityAccess {
+        trustAPI.access()
     }
 
-    /// A new stream that yields the current value first, then each change.
+    /// A new stream that yields the current level first, then each change.
     ///
     /// Two details keep each stream exact:
     /// - It subscribes to the broadcaster *before* reading the current value,
@@ -105,15 +106,15 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     ///
     /// The filtering happens in a small forwarding task, which ends when the
     /// stream's consumer stops listening.
-    public nonisolated func trustChanges() -> AsyncStream<Bool> {
+    public nonisolated func accessChanges() -> AsyncStream<AccessibilityAccess> {
         let broadcasts = changes.stream()
-        let current = trustAPI.isTrusted()
-        let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
+        let current = trustAPI.access()
+        let (stream, continuation) = AsyncStream.makeStream(of: AccessibilityAccess.self)
         continuation.yield(current)
         let forwarder = Task {
-            var filter = TrustChangeFilter(lastReported: current)
-            for await trusted in broadcasts where filter.shouldReport(trusted) {
-                continuation.yield(trusted)
+            var filter = AccessChangeFilter(lastReported: current)
+            for await access in broadcasts where filter.shouldReport(access) {
+                continuation.yield(access)
             }
             continuation.finish()
         }
@@ -122,9 +123,9 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     }
 
     /// Shows the system prompt that sends the user to System Settings to grant
-    /// the permission. The change, if the user makes it, arrives through
-    /// ``trustChanges()``.
-    public nonisolated func requestTrust() {
+    /// access. On macOS 27.3 and later it asks for every app. The change, if
+    /// the user makes it, arrives through ``accessChanges()``.
+    public nonisolated func requestAccess() {
         logger.info("Asking the user for Accessibility permission")
         trustAPI.prompt()
     }
@@ -140,61 +141,45 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     public func start() {
         guard observations.isEmpty else { return }
         logger.info("Watching Accessibility permission")
-        observations = [
-            NotificationObservation(Self.accessibilityListChanged, on: distributedCenter) { [weak self] in
-                self?.accessibilityListChanged()
-            },
-            NotificationObservation(NSApplication.didBecomeActiveNotification, on: applicationCenter) { [weak self] in
-                self?.recheck()
-            },
+        let hints: [(Notification.Name, NotificationCenter)] = [
+            (Self.accessibilityListChanged, distributedCenter),
+            (NSApplication.didBecomeActiveNotification, applicationCenter),
+            (NSWorkspace.didActivateApplicationNotification, workspaceCenter),
         ]
+        observations = hints.map { name, center in
+            NotificationObservation(name, on: center) { [weak self] in
+                self?.recheck()
+            }
+        }
         recheck()
     }
 
-    /// Stops listening and cancels a pending re-check. Existing streams stay
-    /// open; they hear about changes again after the next ``start()``.
+    /// Stops listening. Existing streams stay open; they hear about changes
+    /// again after the next ``start()``.
     public func stop() {
         guard !observations.isEmpty else { return }
         logger.info("Stopped watching Accessibility permission")
         observations = []
-        settledRecheck?.cancel()
-        settledRecheck = nil
     }
 
     // MARK: Re-checking
 
-    /// Reads the permission and broadcasts it if it changed.
+    /// Reads the access level and broadcasts it if it changed.
     private func recheck() {
-        let trusted = trustAPI.isTrusted()
-        guard filter.shouldReport(trusted) else { return }
-        logger.notice("Accessibility permission is \(trusted ? "granted" : "not granted", privacy: .public)")
-        changes.yield(trusted)
+        let access = trustAPI.access()
+        guard filter.shouldReport(access) else { return }
+        logger.notice("Accessibility access is now \(access.logDescription, privacy: .public)")
+        changes.yield(access)
     }
+}
 
-    /// The Accessibility list changed in System Settings, perhaps for Ruta.
-    private func accessibilityListChanged() {
-        recheck()
-        scheduleSettledRecheck()
-    }
-
-    /// Checks one more time, ``settleDelay`` after `com.apple.accessibility.api`.
-    ///
-    /// **Why this is not polling.** The notification is posted a moment *before*
-    /// `AXIsProcessTrusted()` returns the new value, so the immediate check in
-    /// ``accessibilityListChanged()`` can still see the old one. This re-check
-    /// is a single, one-shot follow-up to one notification. It never reschedules
-    /// itself: if it still finds no change, nothing runs until the next
-    /// notification or app activation. A newer notification replaces a pending
-    /// re-check instead of adding a second one, and ``stop()`` cancels it.
-    private func scheduleSettledRecheck() {
-        settledRecheck?.cancel()
-        settledRecheck = Task { [weak self, settleDelay] in
-            do {
-                try await Task.sleep(for: settleDelay)
-            } catch {
-                return  // Cancelled by stop() or replaced by a newer notification.
-            }
-            self?.recheck()
+extension AccessibilityAccess {
+    /// How the level reads in a log line.
+    fileprivate var logDescription: String {
+        switch self {
+        case .none: "not allowed"
+        case .someApps: "allowed for some apps"
+        case .allApps: "allowed for every app"
         }
     }
 }

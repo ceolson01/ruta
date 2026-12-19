@@ -3,14 +3,15 @@ import os
 
 private let logger = Logger.ruta(.events)
 
-/// The set of ``ApplicationObserver``s, at most one per app.
+/// The set of ``ApplicationObserver``s, at most one per app: the real
+/// ``ObserverAttaching``.
 ///
 /// The pool owns every observer between its `attach` and its `detach`, which is
 /// what keeps the two balanced (see "Lifetime of the refcon" on
-/// ``ApplicationObserver``). Every method is idempotent, so callers can ask for
+/// ``ApplicationObserver``). Every action is idempotent, so callers can ask for
 /// the state they want without tracking what's already attached.
 @AXActor
-final class ApplicationObserverPool {
+final class ApplicationObserverPool: ObserverAttaching {
     private var observers: [ProcessID: ApplicationObserver] = [:]
     private let publish: @Sendable (SystemEvent) -> Void
 
@@ -20,29 +21,39 @@ final class ApplicationObserverPool {
         self.publish = publish
     }
 
+    /// Attaches or detaches observers as `action` says. A detached app is one
+    /// that terminated; detaching everything means observation ended while
+    /// the apps keep running.
+    func apply(_ action: ObserverAttachmentPolicy.Action) {
+        switch action {
+        case .attach(let applications): attach(applications)
+        case .detach(let pid): detach(pid, reason: .applicationTerminated)
+        case .detachAll: detachAll()
+        }
+    }
+
     /// Starts observing each app that isn't observed yet.
     ///
     /// An app that can't be observed right now is skipped and logged. Nothing
     /// is retried here: the next event that asks for it (the app activating,
-    /// or permission being granted again) tries again.
-    func attach(_ applications: [RunningApplication]) {
+    /// or access being granted again) tries again.
+    private func attach(_ applications: [RunningApplication]) {
         for application in applications where observers[application.pid] == nil {
             do {
                 observers[application.pid] = try ApplicationObserver.attach(to: application, publish: publish)
             } catch {
-                let reason = String(describing: error)
-                logger.info("Can't observe \(application.name, privacy: .public) yet: \(reason, privacy: .public)")
+                logger.info("Can't observe \(application.name, privacy: .public) yet: \(error, privacy: .public)")
             }
         }
     }
 
     /// Stops observing one app, if it's observed.
-    func detach(_ pid: ProcessID, reason: ApplicationObserver.DetachReason) {
+    private func detach(_ pid: ProcessID, reason: ApplicationObserver.DetachReason) {
         observers.removeValue(forKey: pid)?.detach(reason)
     }
 
     /// Stops observing every app, while they keep running.
-    func detachAll() {
+    private func detachAll() {
         let detaching = observers.values
         observers.removeAll()
         for observer in detaching {

@@ -19,17 +19,26 @@ private let logger = Logger.ruta(.events)
 /// every listener before the next one starts, so all listeners see events in
 /// the same order. Events from the same source arrive in the order they
 /// happened; between the main thread and the AX thread there is no defined
-/// order (an app's `.applicationTerminated` may come before or after its last
-/// `.windowDestroyed`).
+/// order.
+///
+/// ## When an app quits
+/// Every window Ruta was tracking for the app is reported with
+/// `.windowDestroyed`, so a listener that forgets windows on destroy (marked
+/// windows) never keeps one from an app that's gone. The app may announce
+/// some of those closings itself while quitting; those arrive before or after
+/// its `.applicationTerminated`. The rest are reported when its observer
+/// detaches, after `.applicationTerminated`. Each window is reported once.
+/// Windows are *not* reported destroyed when observing stops for another
+/// reason (``stop()``, or Accessibility access revoked): they still exist.
 ///
 /// ## Lifecycle
 /// ``start()`` registers the notifications and subscribes to
-/// ``AccessibilityAuthorizing/trustChanges()``. AX observers attach only once
-/// Accessibility is trusted, and follow the rules in
-/// ``ObserverAttachmentPolicy``. ``stop()`` undoes all of it. Both are
-/// idempotent, and the monitor can be started again after stopping. Streams
-/// from ``events()`` stay open across stop and start; they end when the
-/// monitor is deallocated.
+/// ``AccessibilityAuthorizing/accessChanges()``. AX observers attach only
+/// while Accessibility access is granted, for some apps or all, and follow
+/// the rules in ``ObserverAttachmentPolicy``. ``stop()`` undoes all of it.
+/// Both are idempotent, and the monitor can be started again after stopping.
+/// Streams from ``events()`` stay open across stop and start; they end when
+/// the monitor is deallocated.
 ///
 /// ## Threading
 /// The monitor lives on the main actor: AppKit notifications arrive there, and
@@ -47,41 +56,57 @@ private let logger = Logger.ruta(.events)
 public final class SystemEventMonitor: SystemEventSource {
     private nonisolated let broadcaster: AsyncBroadcaster<SystemEvent>
     private let permissions: any AccessibilityAuthorizing
-    private let observers: ApplicationObserverPool
+    private let observers: any ObserverAttaching
     private let workspaceCenter: NotificationCenter
     private let applicationCenter: NotificationCenter
+    private let runningApplications: @MainActor () -> [WorkspaceApplication]
 
     private var policy: ObserverAttachmentPolicy
     /// The notification registrations while running; empty while stopped.
     private var observations: [NotificationObservation] = []
-    /// Consumes `permissions.trustChanges()` while running; nil while stopped.
-    private var trustUpdates: Task<Void, Never>?
+    /// Consumes `permissions.accessChanges()` while running; nil while stopped.
+    private var accessUpdates: Task<Void, Never>?
 
     /// A monitor of the real system.
     ///
-    /// - Parameter permissions: Tells the monitor when Accessibility is granted
-    ///   or revoked, so it can attach or detach its observers. Start it too.
+    /// - Parameter permissions: Tells the monitor when Accessibility access
+    ///   changes, so it can attach or detach its observers. Start it too.
     public convenience init(permissions: any AccessibilityAuthorizing) {
         self.init(
             permissions: permissions,
             workspaceCenter: NSWorkspace.shared.notificationCenter,
-            applicationCenter: .default
+            applicationCenter: .default,
+            runningApplications: { WorkspaceApplication.allRunning(in: .shared) },
+            makeObservers: { publish in ApplicationObserverPool(publish: publish) }
         )
     }
 
-    /// The designated initializer, which lets tests post notifications to
-    /// private centers instead of the system's.
+    /// The designated initializer, which lets tests replace every source of
+    /// events and record what the monitor attaches instead of attaching
+    /// real `AXObserver`s.
+    ///
+    /// - Parameters:
+    ///   - permissions: Reports Accessibility access and its changes.
+    ///   - workspaceCenter: Where `NSWorkspace` posts app and Space notifications.
+    ///   - applicationCenter: Where `NSApplication` posts display changes.
+    ///   - runningApplications: Lists the running apps. Called when access
+    ///     is granted, to observe every eligible app that's already running.
+    ///   - makeObservers: Creates what attaches and detaches the per-app
+    ///     observers, given the function their events are published through.
     init(
         permissions: any AccessibilityAuthorizing,
         workspaceCenter: NotificationCenter,
-        applicationCenter: NotificationCenter
+        applicationCenter: NotificationCenter,
+        runningApplications: @escaping @MainActor () -> [WorkspaceApplication],
+        makeObservers: (_ publish: @escaping @Sendable (SystemEvent) -> Void) -> any ObserverAttaching
     ) {
         let broadcaster = AsyncBroadcaster<SystemEvent>()
         self.broadcaster = broadcaster
         self.permissions = permissions
         self.workspaceCenter = workspaceCenter
         self.applicationCenter = applicationCenter
-        observers = ApplicationObserverPool(publish: { broadcaster.yield($0) })
+        self.runningApplications = runningApplications
+        observers = makeObservers { broadcaster.yield($0) }
         policy = ObserverAttachmentPolicy(ownPID: ProcessInfo.processInfo.processIdentifier)
     }
 
@@ -110,41 +135,42 @@ public final class SystemEventMonitor: SystemEventSource {
             NotificationObservation(
                 notification.name,
                 on: center(for: notification),
+                // NSRunningApplication is Sendable, so it can cross to the
+                // main-actor handler, which copies its facts there.
                 extract: { posted in
-                    (posted.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
-                        .map(WorkspaceApplication.init)
+                    posted.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 },
-                handler: { [weak self] application in
-                    self?.receive(notification, application: application)
+                handler: { [weak self] running in
+                    self?.receive(notification, application: running.map(WorkspaceApplication.init))
                 }
             )
         }
-        let trustChanges = permissions.trustChanges()
+        let accessChanges = permissions.accessChanges()
         // Created on the main actor, so the loop body runs there too.
-        trustUpdates = Task { [weak self] in
-            for await trusted in trustChanges {
+        accessUpdates = Task { [weak self] in
+            for await access in accessChanges {
                 // stop() cancels this task. A value that was already buffered
                 // must not reach a stopped monitor, or one started again.
                 guard !Task.isCancelled else { return }
-                self?.trustChanged(to: trusted)
+                self?.accessChanged(to: access)
             }
         }
     }
 
     /// Stops watching and detaches every observer. Does nothing if not running.
     public func stop() {
-        guard let trustUpdates else { return }
+        guard let accessUpdates else { return }
         logger.info("Stopping system event monitor")
-        trustUpdates.cancel()
-        self.trustUpdates = nil
+        accessUpdates.cancel()
+        self.accessUpdates = nil
         observations = []
-        // Forget the trust state too, so the next start() attaches from scratch.
+        // Forget the access level too, so the next start() attaches from scratch.
         policy = ObserverAttachmentPolicy(ownPID: policy.ownPID)
         perform(.detachAll)
     }
 
     private var isRunning: Bool {
-        trustUpdates != nil
+        accessUpdates != nil
     }
 
     // MARK: Reacting
@@ -159,11 +185,11 @@ public final class SystemEventMonitor: SystemEventSource {
         }
     }
 
-    private func trustChanged(to trusted: Bool) {
-        // An autoclosure: the running apps are only listed if trust was just granted.
-        let action = policy.trustChanged(
-            to: trusted,
-            runningApplications: NSWorkspace.shared.runningApplications.map(WorkspaceApplication.init)
+    private func accessChanged(to access: AccessibilityAccess) {
+        // An autoclosure: the running apps are only listed if access is granted.
+        let action = policy.accessChanged(
+            to: access,
+            runningApplications: runningApplications()
         )
         if let action {
             perform(action)
@@ -173,14 +199,7 @@ public final class SystemEventMonitor: SystemEventSource {
     /// Hands an attach or detach to the observers on the AX thread.
     private func perform(_ action: ObserverAttachmentPolicy.Action) {
         let observers = self.observers
-        switch action {
-        case .attach(let applications):
-            Task { @AXActor in observers.attach(applications) }
-        case .detach(let pid):
-            Task { @AXActor in observers.detach(pid, reason: .applicationTerminated) }
-        case .detachAll:
-            Task { @AXActor in observers.detachAll() }
-        }
+        Task { @AXActor in observers.apply(action) }
     }
 
     private func center(for notification: SystemNotification) -> NotificationCenter {

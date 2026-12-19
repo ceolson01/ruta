@@ -22,6 +22,8 @@ extension ScreenDescription {
     /// The key for the screen's `CGDirectDisplayID` in `NSScreen.deviceDescription`.
     private static let screenNumberKey = NSDeviceDescriptionKey("NSScreenNumber")
 
+    /// Copies what Ruta needs out of `screen`. On the main actor because
+    /// `NSScreen` may only be used there.
     @MainActor
     init(_ screen: NSScreen) {
         let number = screen.deviceDescription[Self.screenNumberKey] as? NSNumber

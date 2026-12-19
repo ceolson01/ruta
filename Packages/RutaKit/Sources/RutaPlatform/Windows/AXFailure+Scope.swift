@@ -11,7 +11,9 @@ extension AXFailure {
         case attribute
         /// The whole element: the window closed while Ruta was reading it.
         case element
-        /// Every element of the app: it isn't answering, or Ruta lost permission.
+        /// Every element of the app: it isn't answering, or it refuses Ruta's
+        /// requests (Accessibility is allowed for some apps only, or was
+        /// revoked).
         case application
     }
 

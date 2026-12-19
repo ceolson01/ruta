@@ -53,7 +53,7 @@ extension AXAttributeAccessing {
         do {
             wasOn = try value(of: .enhancedUserInterface) ?? false
         } catch {
-            log.debug("Couldn't read AXEnhancedUserInterface: \(String(describing: error), privacy: .public)")
+            log.debug("Couldn't read AXEnhancedUserInterface: \(error, privacy: .public)")
             wasOn = false
         }
         guard wasOn else { return try body() }
@@ -69,7 +69,7 @@ extension AXAttributeAccessing {
             try set(.enhancedUserInterface, to: isOn)
         } catch {
             log.error(
-                "Couldn't set AXEnhancedUserInterface to \(isOn): \(String(describing: error), privacy: .public)")
+                "Couldn't set AXEnhancedUserInterface to \(isOn): \(error, privacy: .public)")
         }
     }
 }
