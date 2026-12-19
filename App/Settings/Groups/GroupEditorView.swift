@@ -1,4 +1,3 @@
-import KeyboardShortcuts
 import RutaCore
 import SwiftUI
 
@@ -47,7 +46,9 @@ struct GroupEditorView: View {
                         onChange { $0.name = name }
                     }
                 if let hotkey {
-                    KeyboardShortcuts.Recorder("Shortcut", name: hotkey.name)
+                    LabeledContent("Shortcut") {
+                        HotkeyRecorder(entry: hotkey)
+                    }
                 }
             }
             .formStyle(.columns)
