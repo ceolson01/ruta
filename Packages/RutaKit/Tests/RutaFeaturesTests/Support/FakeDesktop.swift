@@ -7,8 +7,10 @@ import Synchronization
 ///
 /// It follows the ports' documented behavior: no access throws or fails
 /// everything; an app that refuses access is skipped when listing windows,
-/// throws when it owns the focused window, and fails its moves. It records
-/// every call, so tests can check what a command read and in what order.
+/// throws when it owns the focused window, and fails its moves; a window on
+/// another Space isn't eligible and can't be moved. Apps keep running when
+/// their windows close, until they quit. It records every call, so tests can
+/// check what a command read and in what order.
 nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProviding {
     /// A window on the fake desktop.
     struct Window: Sendable {
@@ -46,12 +48,16 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
     private struct State {
         var access = AccessibilityAccess.allApps
         var refusingApps: Set<ProcessID> = []
+        /// The running apps, in the order they first appear.
+        var apps: [RunningApplication] = []
         var frontmost: RunningApplication?
         /// Front to back.
         var windows: [Window] = []
         var focusedID: WindowID?
         var layout: ScreenLayout
         var unmovable: Set<WindowID> = []
+        /// Windows on a Space other than the current one.
+        var onOtherSpace: Set<WindowID> = []
         /// What an app does to the frame it's asked to take, like a terminal
         /// rounding its size to whole character cells.
         var adjust: @Sendable (CGRect) -> CGRect = { $0 }
@@ -68,6 +74,8 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
     init(displays: [Display] = [Fixtures.mainDisplay], windows: [Window] = []) {
         var state = State(layout: ScreenLayout(displays: displays))
         state.windows = windows
+        var seen = Set<ProcessID>()
+        state.apps = windows.map(\.app).filter { seen.insert($0.pid).inserted }
         state.frontmost = windows.first?.app
         state.focusedID = windows.first?.id
         self.state = Mutex(state)
@@ -102,12 +110,34 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
         }
     }
 
-    /// Closes `id`.
+    /// Closes `id`. Its app keeps running.
     func close(_ id: UInt32) {
         state.withLock { state in
             state.windows.removeAll { $0.id.rawValue == id }
             if state.focusedID?.rawValue == id { state.focusedID = nil }
         }
+    }
+
+    /// Quits `app`, closing its windows.
+    func quit(_ app: RunningApplication) {
+        state.withLock { state in
+            state.apps.removeAll { $0.pid == app.pid }
+            state.windows.removeAll { $0.app.pid == app.pid }
+            if state.frontmost?.pid == app.pid {
+                state.frontmost = nil
+                state.focusedID = nil
+            }
+        }
+    }
+
+    /// Sends `id` to another Space, as if the user switched away from it.
+    func moveToOtherSpace(_ id: UInt32) {
+        state.withLock { _ = $0.onOtherSpace.insert(WindowID(rawValue: id)) }
+    }
+
+    /// Brings `id` back to the current Space.
+    func returnFromOtherSpace(_ id: UInt32) {
+        state.withLock { _ = $0.onOtherSpace.remove(WindowID(rawValue: id)) }
     }
 
     func setAccess(_ access: AccessibilityAccess, refusing apps: Set<ProcessID> = []) {
@@ -119,6 +149,11 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
 
     func makeUnmovable(_ id: UInt32) {
         state.withLock { _ = $0.unmovable.insert(WindowID(rawValue: id)) }
+    }
+
+    /// Lets `id` move again, as when its app stops being busy.
+    func makeMovable(_ id: UInt32) {
+        state.withLock { _ = $0.unmovable.remove(WindowID(rawValue: id)) }
     }
 
     func adjustFrames(_ adjust: @escaping @Sendable (CGRect) -> CGRect) {
@@ -176,7 +211,9 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
             guard state.access.isGranted else { throw .accessibilityNotTrusted }
             guard let app = state.frontmost else { return nil }
             guard !state.refusingApps.contains(app.pid) else { throw .accessDenied(app) }
-            guard let window = state.windows.first(where: { $0.id == state.focusedID && $0.app.pid == app.pid })
+            guard
+                let window = state.windows.first(where: { $0.id == state.focusedID && $0.app.pid == app.pid }),
+                !state.onOtherSpace.contains(window.id)
             else {
                 return nil
             }
@@ -191,16 +228,14 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
             return state.windows
                 .filter { window in
                     (pids?.contains(window.app.pid) ?? true) && !state.refusingApps.contains(window.app.pid)
+                        && !state.onOtherSpace.contains(window.id)
                 }
                 .map { Self.snapshot(of: $0, in: state) }
         }
     }
 
     func runningApplications() async -> [RunningApplication] {
-        state.withLock { state in
-            var seen = Set<ProcessID>()
-            return state.windows.map(\.app).filter { seen.insert($0.pid).inserted }
-        }
+        state.withLock { $0.apps }
     }
 
     // MARK: WindowMoving
@@ -231,7 +266,10 @@ nonisolated final class FakeDesktop: WindowProviding, WindowMoving, ScreenProvid
     }
 
     private static func move(_ placement: Placement, in state: inout State) -> ApplyReport.Outcome {
-        guard let index = state.windows.firstIndex(where: { $0.id == placement.windowID }) else {
+        guard
+            let index = state.windows.firstIndex(where: { $0.id == placement.windowID }),
+            !state.onOtherSpace.contains(placement.windowID)
+        else {
             return .failed(.windowGone)
         }
         let app = state.windows[index].app

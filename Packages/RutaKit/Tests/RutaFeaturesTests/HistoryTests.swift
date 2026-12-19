@@ -84,29 +84,41 @@ struct CycleTrackerTests {
 
 @Suite("Undo history")
 struct UndoHistoryTests {
-    func move(_ id: UInt32, x: CGFloat) -> WindowMove {
+    func move(_ id: UInt32, x: CGFloat, owner: ProcessID = 1) -> WindowMove {
         WindowMove(
-            window: WindowID(rawValue: id), owner: 1, before: CGRect(x: x, y: 0, width: 10, height: 10),
+            window: WindowID(rawValue: id), owner: owner, before: CGRect(x: x, y: 0, width: 10, height: 10),
             after: CGRect(x: x + 100, y: 0, width: 10, height: 10))
     }
 
-    @Test("Layouts come back newest first")
-    func newestFirst() {
+    @Test("Layouts are kept oldest first, and removed by position")
+    func order() {
         var history = UndoHistory()
         history.record([move(1, x: 0)])
         history.record([move(2, x: 0), move(3, x: 0)])
-        #expect(history.last == [move(2, x: 0), move(3, x: 0)])
-        history.removeLast()
-        #expect(history.last == [move(1, x: 0)])
-        history.removeLast()
-        #expect(history.last == nil)
+        #expect(history.layouts == [[move(1, x: 0)], [move(2, x: 0), move(3, x: 0)]])
+        history.remove(at: 1)
+        #expect(history.layouts == [[move(1, x: 0)]])
     }
 
     @Test("A layout that moved nothing isn't remembered")
     func empty() {
         var history = UndoHistory()
         history.record([])
-        #expect(history.last == nil)
+        #expect(history.layouts.isEmpty)
+    }
+
+    @Test("Moves that left their window in place aren't remembered")
+    func inPlace() {
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        let stayed = WindowMove(window: WindowID(rawValue: 1), owner: 1, before: frame, after: frame)
+        let nudged = WindowMove(
+            window: WindowID(rawValue: 2), owner: 1, before: frame, after: frame.offsetBy(dx: 2, dy: 0))
+        var history = UndoHistory()
+        history.record([stayed, nudged])
+        #expect(history.layouts.isEmpty)
+
+        history.record([stayed, move(3, x: 0)])
+        #expect(history.layouts == [[move(3, x: 0)]])
     }
 
     @Test("Only the newest 20 layouts are kept")
@@ -117,7 +129,46 @@ struct UndoHistoryTests {
         }
         #expect(history.layouts.count == 20)
         #expect(history.layouts.first == [move(1, x: 5)])
-        #expect(history.last == [move(1, x: 24)])
+        #expect(history.layouts.last == [move(1, x: 24)])
+    }
+
+    // MARK: Readiness
+
+    /// Two windows of app 1 and one of app 2, moved by one layout.
+    var layout: [WindowMove] {
+        [move(1, x: 0), move(2, x: 20), move(3, x: 40, owner: 2)]
+    }
+
+    @Test("Windows still where the layout left them are ready, within 2 points")
+    func ready() {
+        let frames = [
+            WindowID(rawValue: 1): layout[0].after.offsetBy(dx: 2, dy: 1),
+            WindowID(rawValue: 2): layout[1].after,
+            WindowID(rawValue: 3): layout[2].after,
+        ]
+        #expect(UndoHistory.readiness(of: layout, given: frames) == .ready(layout))
+    }
+
+    @Test("Windows moved since or unreadable are left out, as long as one is ready")
+    func partlyReady() {
+        let frames = [
+            WindowID(rawValue: 1): layout[0].after.offsetBy(dx: 30, dy: 0),
+            WindowID(rawValue: 3): layout[2].after,
+        ]
+        #expect(UndoHistory.readiness(of: layout, given: frames) == .ready([layout[2]]))
+    }
+
+    @Test("No window ready and some unreadable: names the unreadable windows' apps")
+    func unreadable() {
+        let frames = [WindowID(rawValue: 1): layout[0].before]
+        #expect(UndoHistory.readiness(of: layout, given: frames) == .unreadable(owners: [1, 2]))
+        #expect(UndoHistory.readiness(of: layout, given: [:]) == .unreadable(owners: [1, 2]))
+    }
+
+    @Test("Every window moved since: outdated")
+    func outdated() {
+        let frames = Dictionary(uniqueKeysWithValues: layout.map { ($0.window, $0.before) })
+        #expect(UndoHistory.readiness(of: layout, given: frames) == .outdated)
     }
 }
 
