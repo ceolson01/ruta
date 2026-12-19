@@ -45,14 +45,17 @@ private final class FakeTrust: Sendable {
 }
 
 /// A monitor wired to a fake permission and private notification centers.
+///
+/// The tests run on the main actor, and a center delivers to a main-queue
+/// observer before `post` returns when it's posted from the main thread. So
+/// each `post…` below has done all its work by the time it returns, and a
+/// test can check what didn't happen without waiting.
 @MainActor
 private struct Harness {
-    /// Short, so the one-shot re-check runs quickly in tests.
-    static let settleDelay: Duration = .milliseconds(20)
-
     let trust: FakeTrust
     let distributed = NotificationCenter()
     let application = NotificationCenter()
+    let workspace = NotificationCenter()
     let monitor: AccessibilityPermissionMonitor
 
     init(trusted: Bool = false) {
@@ -61,7 +64,7 @@ private struct Harness {
             trustAPI: trust.api,
             distributedCenter: distributed,
             applicationCenter: application,
-            settleDelay: Self.settleDelay
+            workspaceCenter: workspace
         )
     }
 
@@ -74,11 +77,17 @@ private struct Harness {
         application.post(name: NSApplication.didBecomeActiveNotification, object: nil)
     }
 
-    /// Waits long enough for a pending one-shot re-check to have run, if one
-    /// were (wrongly) still pending. Only used to prove that something does
-    /// *not* happen.
-    func waitPastSettleDelay() async throws {
-        try await Task.sleep(for: Self.settleDelay * 5)
+    /// What `NSWorkspace` posts when any app, such as the one the user
+    /// switches to after leaving System Settings, becomes active.
+    func postApplicationActivated() {
+        workspace.post(name: NSWorkspace.didActivateApplicationNotification, object: nil)
+    }
+
+    /// Every hint the monitor listens for, once each.
+    func postEveryHint() {
+        postAccessibilityListChanged()
+        postRutaBecameActive()
+        postApplicationActivated()
     }
 }
 
@@ -124,7 +133,7 @@ struct PermissionMonitorReadingTests {
 @Suite("AccessibilityPermissionMonitor: changes")
 struct PermissionMonitorChangeTests {
     @Test("Ruta becoming active reports a change once, and each later change")
-    func activation() async {
+    func rutaActivation() async {
         let harness = Harness(trusted: false)
         let changes = harness.monitor.trustChanges()
         harness.monitor.start()
@@ -136,6 +145,18 @@ struct PermissionMonitorChangeTests {
         harness.postRutaBecameActive()
 
         #expect(await firstElements(3, of: changes) == [false, true, false])
+    }
+
+    @Test("Any app becoming active reports a change")
+    func applicationActivation() async {
+        let harness = Harness(trusted: false)
+        let changes = harness.monitor.trustChanges()
+        harness.monitor.start()
+
+        harness.trust.isTrusted = true
+        harness.postApplicationActivated()
+
+        #expect(await firstElements(2, of: changes) == [false, true])
     }
 
     @Test("The Accessibility notification reports a change that is already visible")
@@ -150,7 +171,7 @@ struct PermissionMonitorChangeTests {
         #expect(await firstElements(2, of: changes) == [false, true])
     }
 
-    @Test("A change that lags behind the notification is caught by the one-shot re-check")
+    @Test("A change the notification came too early for is reported when the user switches apps")
     func laggingChange() async {
         let harness = Harness(trusted: false)
         let changes = harness.monitor.trustChanges()
@@ -158,44 +179,12 @@ struct PermissionMonitorChangeTests {
 
         // The notification arrives while the system still reports the old value...
         harness.postAccessibilityListChanged()
-        // ...and the new value shows up a moment later, before the re-check runs.
+        // ...the new value shows up a moment later, and the user leaves System
+        // Settings for another app.
         harness.trust.isTrusted = true
+        harness.postApplicationActivated()
 
         #expect(await firstElements(2, of: changes) == [false, true])
-    }
-
-    @Test("The re-check runs once per notification and never again")
-    func recheckIsOneShot() async throws {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
-        harness.monitor.start()
-        let checksBefore = harness.trust.checks
-
-        harness.postAccessibilityListChanged()
-        harness.trust.isTrusted = true
-        // Only the deferred re-check can see `true`, so this waits for it to run.
-        #expect(await firstElements(2, of: changes) == [false, true])
-        try await harness.waitPastSettleDelay()
-
-        // One immediate check plus one deferred check, and no repeats.
-        #expect(harness.trust.checks == checksBefore + 2)
-    }
-
-    @Test("A newer notification replaces the pending re-check instead of adding one")
-    func recheckIsReplaced() async throws {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
-        harness.monitor.start()
-        let checksBefore = harness.trust.checks
-
-        harness.postAccessibilityListChanged()
-        harness.postAccessibilityListChanged()
-        harness.trust.isTrusted = true
-        #expect(await firstElements(2, of: changes) == [false, true])
-        try await harness.waitPastSettleDelay()
-
-        // Two immediate checks, and only the second notification's re-check.
-        #expect(harness.trust.checks == checksBefore + 3)
     }
 
     @Test("A listener that subscribed before start() catches up when it starts")
@@ -227,33 +216,42 @@ struct PermissionMonitorChangeTests {
 @MainActor
 @Suite("AccessibilityPermissionMonitor: lifecycle")
 struct PermissionMonitorLifecycleTests {
-    @Test("After stop(), notifications are ignored and the pending re-check never runs")
-    func stopIgnoresHints() async throws {
+    @Test("Each hint checks the permission once, right as it's posted, and schedules nothing")
+    func oneCheckPerHint() {
         let harness = Harness(trusted: false)
         harness.monitor.start()
-        harness.postAccessibilityListChanged()  // Schedules a re-check.
+        let checksBefore = harness.trust.checks
+
+        harness.postEveryHint()
+
+        #expect(harness.trust.checks == checksBefore + 3)
+    }
+
+    @Test("After stop(), hints are ignored")
+    func stopIgnoresHints() {
+        let harness = Harness(trusted: false)
+        harness.monitor.start()
         harness.monitor.stop()
         let checksAfterStop = harness.trust.checks
 
-        harness.postRutaBecameActive()
-        harness.postAccessibilityListChanged()
-        try await harness.waitPastSettleDelay()
+        harness.postEveryHint()
 
         #expect(harness.trust.checks == checksAfterStop)
     }
 
-    @Test("Starting twice and stopping once leaves nothing observed")
-    func startIsIdempotent() async throws {
+    @Test("Starting twice observes each hint once, and stopping once leaves nothing observed")
+    func startIsIdempotent() {
         let harness = Harness(trusted: false)
         harness.monitor.start()
         harness.monitor.start()
+        let checksAfterStart = harness.trust.checks
+
+        harness.postEveryHint()
+        #expect(harness.trust.checks == checksAfterStart + 3)
+
         harness.monitor.stop()
         let checksAfterStop = harness.trust.checks
-
-        harness.postRutaBecameActive()
-        harness.postAccessibilityListChanged()
-        try await harness.waitPastSettleDelay()
-
+        harness.postEveryHint()
         #expect(harness.trust.checks == checksAfterStop)
     }
 
