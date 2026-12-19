@@ -2,12 +2,19 @@
 //
 // This module turns a `RutaCommand` into window moves. It depends only on
 // RutaCore: it reads and moves windows through the ports (`WindowProviding`,
-// `WindowMoving`, `ScreenProviding`, `SystemEventSource`), so every use case
-// runs in tests against in-memory fakes.
+// `WindowMoving`, `ScreenProviding`, `SystemEventSource`,
+// `AccessibilityAuthorizing`, `ConfigStoring`), so every use case runs in
+// tests against in-memory fakes.
+//
+//   Commands/     CommandDispatcher, the one entry point for every command;
+//                 the outcomes it reports; CycleTracker for repeat presses.
+//   Scopes/       ScopeResolver: which windows a tile command arranges, where.
+//   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where.
+//   Marks/        MarkedWindows, kept current by window-destroyed events.
+//   Config/       ConfigController, the owner of the live config.
+//   Permissions/  AccessibilityStatus, the access level for the UI.
+//   Support/      SerialQueue and FrameMatch, shared by the above.
 //
 // Types here are main-actor isolated by default (see Package.swift): they hold
 // state that SwiftUI observes. Slow Accessibility calls happen behind the async
 // ports, off the main thread.
-//
-// Wave 2 adds CommandDispatcher, ScopeResolver, UndoHistory, CycleTracker and
-// MarkedWindows.
