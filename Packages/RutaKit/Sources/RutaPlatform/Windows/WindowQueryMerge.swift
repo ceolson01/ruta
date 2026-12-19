@@ -15,32 +15,24 @@ enum ApplicationWindows: Hashable, Sendable {
 enum WindowQueryMerge {
     /// The snapshots of every window that was read, front to back.
     ///
-    /// - One app failing (hung, or quit mid-query) never fails the query:
-    ///   its windows are left out and the rest are returned.
-    /// - Losing Accessibility permission does fail it, because then every
-    ///   app's windows are missing and an empty list would be a lie.
+    /// - One app failing never fails the query: its windows are left out and
+    ///   the rest are returned. That covers an app that hangs, one that quits
+    ///   mid-query, and one that refuses Ruta's requests because the user
+    ///   allowed Accessibility only for some apps. (No access at all is
+    ///   caught before any app is read; see ``AXWindowService``.)
     /// - Windows are ordered by the window server's stacking order, frontmost
     ///   first, which is meaningful across apps; Accessibility's per-app
     ///   lists aren't.
     ///
     /// - Parameter stacking: The on-screen windows the query checked against.
-    static func snapshots(
-        from readings: [ApplicationWindows],
-        stackedBy stacking: OnScreenWindows
-    ) throws(WindowQueryError) -> [WindowSnapshot] {
+    static func snapshots(from readings: [ApplicationWindows], stackedBy stacking: OnScreenWindows) -> [WindowSnapshot]
+    {
         var snapshots: [WindowSnapshot] = []
-        for reading in readings {
-            switch reading {
-            case .read(let app, let windows, let focusedWindowID):
-                snapshots += windows.map { window in
-                    WindowSnapshot(
-                        id: window.id, app: app, title: window.title, frame: window.frame,
-                        isFocused: window.id == focusedWindowID)
-                }
-            case .failed(_, .notTrusted):
-                throw .accessibilityNotTrusted
-            case .failed:
-                continue
+        for case .read(let app, let windows, let focusedWindowID) in readings {
+            snapshots += windows.map { window in
+                WindowSnapshot(
+                    id: window.id, app: app, title: window.title, frame: window.frame,
+                    isFocused: window.id == focusedWindowID)
             }
         }
         // Every eligible window is on screen, so every window has an index;

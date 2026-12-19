@@ -6,28 +6,28 @@ import Testing
 
 @testable import RutaPlatform
 
-/// An ``AccessibilityAuthorizing`` that is never trusted, so a
+/// An ``AccessibilityAuthorizing`` without any access, so a
 /// `SystemEventMonitor` under test never attaches real `AXObserver`s.
 ///
 /// It counts subscriptions, to check that the monitor subscribes once per start.
 private final class UntrustedAccessibility: AccessibilityAuthorizing {
     private let subscriptionCount = Mutex(0)
 
-    /// How many times `trustChanges()` was called.
+    /// How many times `accessChanges()` was called.
     var subscriptions: Int {
         subscriptionCount.withLock { $0 }
     }
 
-    var isTrusted: Bool { false }
+    var access: AccessibilityAccess { .none }
 
-    func trustChanges() -> AsyncStream<Bool> {
+    func accessChanges() -> AsyncStream<AccessibilityAccess> {
         subscriptionCount.withLock { $0 += 1 }
-        let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
-        continuation.yield(false)
+        let (stream, continuation) = AsyncStream.makeStream(of: AccessibilityAccess.self)
+        continuation.yield(.none)
         return stream
     }
 
-    func requestTrust() {}
+    func requestAccess() {}
 }
 
 /// A monitor wired to private notification centers, so tests post their own

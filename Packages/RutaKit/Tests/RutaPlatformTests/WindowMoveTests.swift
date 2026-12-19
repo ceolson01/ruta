@@ -166,6 +166,23 @@ struct WindowBatchMoveTests {
         #expect(untouched.calls.isEmpty)
     }
 
+    @Test("An app that refuses Ruta fails its windows as not permitted, each with its own outcome")
+    func refusingApp() {
+        // With Accessibility allowed for some apps only, an app that isn't
+        // allowed answers every request with kAXErrorAPIDisabled.
+        let refused = FakeElement()
+        refused.writeFailures[kAXSizeAttribute] = .notTrusted
+        let untouched = FakeElement()
+        let windows = [WindowFixtures.id(1): refused, WindowFixtures.id(2): untouched]
+
+        let outcomes = WindowMove.move(
+            [WindowFixtures.placement(1, frameA), WindowFixtures.placement(2, frameB)], resolvedIn: windows)
+
+        #expect(
+            outcomes == [WindowFixtures.id(1): .failed(.notPermitted), WindowFixtures.id(2): .failed(.notPermitted)])
+        #expect(untouched.calls.isEmpty)
+    }
+
     @Test("A refused position is reported as not movable")
     func refusedPosition() {
         let pinned = FakeElement()

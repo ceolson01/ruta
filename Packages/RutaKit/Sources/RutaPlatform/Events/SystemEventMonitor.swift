@@ -24,12 +24,12 @@ private let logger = Logger.ruta(.events)
 ///
 /// ## Lifecycle
 /// ``start()`` registers the notifications and subscribes to
-/// ``AccessibilityAuthorizing/trustChanges()``. AX observers attach only once
-/// Accessibility is trusted, and follow the rules in
-/// ``ObserverAttachmentPolicy``. ``stop()`` undoes all of it. Both are
-/// idempotent, and the monitor can be started again after stopping. Streams
-/// from ``events()`` stay open across stop and start; they end when the
-/// monitor is deallocated.
+/// ``AccessibilityAuthorizing/accessChanges()``. AX observers attach only
+/// while Accessibility access is granted, for some apps or all, and follow
+/// the rules in ``ObserverAttachmentPolicy``. ``stop()`` undoes all of it.
+/// Both are idempotent, and the monitor can be started again after stopping.
+/// Streams from ``events()`` stay open across stop and start; they end when
+/// the monitor is deallocated.
 ///
 /// ## Threading
 /// The monitor lives on the main actor: AppKit notifications arrive there, and
@@ -54,13 +54,13 @@ public final class SystemEventMonitor: SystemEventSource {
     private var policy: ObserverAttachmentPolicy
     /// The notification registrations while running; empty while stopped.
     private var observations: [NotificationObservation] = []
-    /// Consumes `permissions.trustChanges()` while running; nil while stopped.
-    private var trustUpdates: Task<Void, Never>?
+    /// Consumes `permissions.accessChanges()` while running; nil while stopped.
+    private var accessUpdates: Task<Void, Never>?
 
     /// A monitor of the real system.
     ///
-    /// - Parameter permissions: Tells the monitor when Accessibility is granted
-    ///   or revoked, so it can attach or detach its observers. Start it too.
+    /// - Parameter permissions: Tells the monitor when Accessibility access
+    ///   changes, so it can attach or detach its observers. Start it too.
     public convenience init(permissions: any AccessibilityAuthorizing) {
         self.init(
             permissions: permissions,
@@ -120,32 +120,32 @@ public final class SystemEventMonitor: SystemEventSource {
                 }
             )
         }
-        let trustChanges = permissions.trustChanges()
+        let accessChanges = permissions.accessChanges()
         // Created on the main actor, so the loop body runs there too.
-        trustUpdates = Task { [weak self] in
-            for await trusted in trustChanges {
+        accessUpdates = Task { [weak self] in
+            for await access in accessChanges {
                 // stop() cancels this task. A value that was already buffered
                 // must not reach a stopped monitor, or one started again.
                 guard !Task.isCancelled else { return }
-                self?.trustChanged(to: trusted)
+                self?.accessChanged(to: access)
             }
         }
     }
 
     /// Stops watching and detaches every observer. Does nothing if not running.
     public func stop() {
-        guard let trustUpdates else { return }
+        guard let accessUpdates else { return }
         logger.info("Stopping system event monitor")
-        trustUpdates.cancel()
-        self.trustUpdates = nil
+        accessUpdates.cancel()
+        self.accessUpdates = nil
         observations = []
-        // Forget the trust state too, so the next start() attaches from scratch.
+        // Forget the access level too, so the next start() attaches from scratch.
         policy = ObserverAttachmentPolicy(ownPID: policy.ownPID)
         perform(.detachAll)
     }
 
     private var isRunning: Bool {
-        trustUpdates != nil
+        accessUpdates != nil
     }
 
     // MARK: Reacting
@@ -160,10 +160,10 @@ public final class SystemEventMonitor: SystemEventSource {
         }
     }
 
-    private func trustChanged(to trusted: Bool) {
-        // An autoclosure: the running apps are only listed if trust was just granted.
-        let action = policy.trustChanged(
-            to: trusted,
+    private func accessChanged(to access: AccessibilityAccess) {
+        // An autoclosure: the running apps are only listed if access is granted.
+        let action = policy.accessChanged(
+            to: access,
             runningApplications: WorkspaceApplication.allRunning(in: .shared)
         )
         if let action {

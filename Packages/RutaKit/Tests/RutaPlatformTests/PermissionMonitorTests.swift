@@ -1,42 +1,43 @@
 import AppKit
 import Foundation
+import RutaCore
 import Synchronization
 import Testing
 
 @testable import RutaPlatform
 
-/// A stand-in for the system's Accessibility permission that tests can flip.
-/// It counts checks and prompts, so tests can see what the monitor did.
-private final class FakeTrust: Sendable {
+/// A stand-in for the system's Accessibility permission that tests can
+/// change. It counts checks and prompts, so tests can see what the monitor did.
+private final class FakeAccess: Sendable {
     private struct State {
-        var isTrusted: Bool
+        var access: AccessibilityAccess
         var checks = 0
         var prompts = 0
     }
 
     private let state: Mutex<State>
 
-    init(trusted: Bool) {
-        state = Mutex(State(isTrusted: trusted))
+    init(_ access: AccessibilityAccess) {
+        state = Mutex(State(access: access))
     }
 
-    /// The permission as the fake system reports it.
-    var isTrusted: Bool {
-        get { state.withLock { $0.isTrusted } }
-        set { state.withLock { $0.isTrusted = newValue } }
+    /// The access level as the fake system reports it.
+    var access: AccessibilityAccess {
+        get { state.withLock { $0.access } }
+        set { state.withLock { $0.access = newValue } }
     }
 
-    /// How many times the monitor read the permission.
+    /// How many times the monitor read the access level.
     var checks: Int { state.withLock { $0.checks } }
     /// How many times the monitor showed the prompt.
     var prompts: Int { state.withLock { $0.prompts } }
 
     var api: AccessibilityTrustAPI {
         AccessibilityTrustAPI(
-            isTrusted: { [self] in
+            access: { [self] in
                 state.withLock { state in
                     state.checks += 1
-                    return state.isTrusted
+                    return state.access
                 }
             },
             prompt: { [self] in state.withLock { $0.prompts += 1 } }
@@ -52,16 +53,16 @@ private final class FakeTrust: Sendable {
 /// test can check what didn't happen without waiting.
 @MainActor
 private struct Harness {
-    let trust: FakeTrust
+    let system: FakeAccess
     let distributed = NotificationCenter()
     let application = NotificationCenter()
     let workspace = NotificationCenter()
     let monitor: AccessibilityPermissionMonitor
 
-    init(trusted: Bool = false) {
-        trust = FakeTrust(trusted: trusted)
+    init(_ access: AccessibilityAccess = .none) {
+        system = FakeAccess(access)
         monitor = AccessibilityPermissionMonitor(
-            trustAPI: trust.api,
+            trustAPI: system.api,
             distributedCenter: distributed,
             applicationCenter: application,
             workspaceCenter: workspace
@@ -94,38 +95,41 @@ private struct Harness {
 @MainActor
 @Suite("AccessibilityPermissionMonitor: reading")
 struct PermissionMonitorReadingTests {
-    @Test("isTrusted reads the permission fresh every time")
-    func isTrustedIsLive() {
-        let harness = Harness(trusted: false)
-        #expect(!harness.monitor.isTrusted)
-        harness.trust.isTrusted = true
-        #expect(harness.monitor.isTrusted)
+    @Test("access reads the level fresh every time")
+    func accessIsLive() {
+        let harness = Harness(.none)
+        #expect(harness.monitor.access == .none)
+        harness.system.access = .someApps
+        #expect(harness.monitor.access == .someApps)
     }
 
-    @Test("A stream starts with the current value, even before start()", arguments: [false, true])
-    func currentValueFirst(trusted: Bool) async {
-        let harness = Harness(trusted: trusted)
-        #expect(await firstElements(1, of: harness.monitor.trustChanges()) == [trusted])
+    @Test(
+        "A stream starts with the current level, even before start()",
+        arguments: [AccessibilityAccess.none, .someApps, .allApps]
+    )
+    func currentValueFirst(access: AccessibilityAccess) async {
+        let harness = Harness(access)
+        #expect(await firstElements(1, of: harness.monitor.accessChanges()) == [access])
     }
 
-    @Test("requestTrust shows the prompt and changes nothing by itself")
-    func requestTrust() {
-        let harness = Harness(trusted: false)
-        harness.monitor.requestTrust()
+    @Test("requestAccess shows the prompt and changes nothing by itself")
+    func requestAccess() {
+        let harness = Harness(.none)
+        harness.monitor.requestAccess()
 
-        #expect(harness.trust.prompts == 1)
-        #expect(!harness.monitor.isTrusted)
+        #expect(harness.system.prompts == 1)
+        #expect(harness.monitor.access == .none)
     }
 
     @Test("Streams end when the monitor is deallocated")
     func streamsEndWithMonitor() async throws {
-        var harness: Harness? = Harness(trusted: false)
-        let changes = try #require(harness?.monitor.trustChanges())
+        var harness: Harness? = Harness(.none)
+        let changes = try #require(harness?.monitor.accessChanges())
         harness?.monitor.start()
 
         harness = nil
 
-        #expect(await allElements(of: changes) == [false])
+        #expect(await allElements(of: changes) == [.none])
     }
 }
 
@@ -134,139 +138,155 @@ struct PermissionMonitorReadingTests {
 struct PermissionMonitorChangeTests {
     @Test("Ruta becoming active reports a change once, and each later change")
     func rutaActivation() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
         harness.monitor.start()
 
-        harness.trust.isTrusted = true
+        harness.system.access = .allApps
         harness.postRutaBecameActive()
-        harness.postRutaBecameActive()  // Same value: not reported again.
-        harness.trust.isTrusted = false
+        harness.postRutaBecameActive()  // Same level: not reported again.
+        harness.system.access = .none
         harness.postRutaBecameActive()
 
-        #expect(await firstElements(3, of: changes) == [false, true, false])
+        #expect(await firstElements(3, of: changes) == [.none, .allApps, .none])
     }
 
     @Test("Any app becoming active reports a change")
     func applicationActivation() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
         harness.monitor.start()
 
-        harness.trust.isTrusted = true
+        harness.system.access = .allApps
         harness.postApplicationActivated()
 
-        #expect(await firstElements(2, of: changes) == [false, true])
+        #expect(await firstElements(2, of: changes) == [.none, .allApps])
     }
 
     @Test("The Accessibility notification reports a change that is already visible")
     func accessibilityNotification() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
         harness.monitor.start()
 
-        harness.trust.isTrusted = true
+        harness.system.access = .allApps
         harness.postAccessibilityListChanged()
 
-        #expect(await firstElements(2, of: changes) == [false, true])
+        #expect(await firstElements(2, of: changes) == [.none, .allApps])
     }
 
     @Test("A change the notification came too early for is reported when the user switches apps")
     func laggingChange() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
         harness.monitor.start()
 
-        // The notification arrives while the system still reports the old value...
+        // The notification arrives while the system still reports the old level...
         harness.postAccessibilityListChanged()
-        // ...the new value shows up a moment later, and the user leaves System
+        // ...the new level shows up a moment later, and the user leaves System
         // Settings for another app.
-        harness.trust.isTrusted = true
+        harness.system.access = .allApps
         harness.postApplicationActivated()
 
-        #expect(await firstElements(2, of: changes) == [false, true])
+        #expect(await firstElements(2, of: changes) == [.none, .allApps])
+    }
+
+    @Test("Moving between some apps and all apps is reported like any other change")
+    func partialAccess() async {
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
+        harness.monitor.start()
+
+        harness.system.access = .someApps
+        harness.postAccessibilityListChanged()
+        harness.system.access = .allApps
+        harness.postApplicationActivated()
+        harness.system.access = .someApps
+        harness.postRutaBecameActive()
+
+        #expect(await firstElements(4, of: changes) == [.none, .someApps, .allApps, .someApps])
     }
 
     @Test("A listener that subscribed before start() catches up when it starts")
     func earlyListenerCatchesUp() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
 
-        harness.trust.isTrusted = true  // Changed while nothing was watching.
+        harness.system.access = .allApps  // Changed while nothing was watching.
         harness.monitor.start()
 
-        #expect(await firstElements(2, of: changes) == [false, true])
+        #expect(await firstElements(2, of: changes) == [.none, .allApps])
     }
 
-    @Test("A stream never repeats the value it already has")
+    @Test("A stream never repeats the level it already has")
     func streamDeduplicates() async {
-        let harness = Harness(trusted: true)
-        let changes = harness.monitor.trustChanges()
-        // start() broadcasts `true` to catch up early listeners; this stream
-        // already has it and drops it.
+        let harness = Harness(.allApps)
+        let changes = harness.monitor.accessChanges()
+        // start() broadcasts `.allApps` to catch up early listeners; this
+        // stream already has it and drops it.
         harness.monitor.start()
 
-        harness.trust.isTrusted = false
+        harness.system.access = .none
         harness.postRutaBecameActive()
 
-        #expect(await firstElements(2, of: changes) == [true, false])
+        #expect(await firstElements(2, of: changes) == [.allApps, .none])
     }
 }
 
 @MainActor
 @Suite("AccessibilityPermissionMonitor: lifecycle")
 struct PermissionMonitorLifecycleTests {
-    @Test("Each hint checks the permission once, right as it's posted, and schedules nothing")
+    @Test("Each hint checks the access level once, right as it's posted, and schedules nothing")
     func oneCheckPerHint() {
-        let harness = Harness(trusted: false)
+        let harness = Harness(.none)
         harness.monitor.start()
-        let checksBefore = harness.trust.checks
+        let checksBefore = harness.system.checks
 
         harness.postEveryHint()
 
-        #expect(harness.trust.checks == checksBefore + 3)
+        #expect(harness.system.checks == checksBefore + 3)
     }
 
     @Test("After stop(), hints are ignored")
     func stopIgnoresHints() {
-        let harness = Harness(trusted: false)
+        let harness = Harness(.none)
         harness.monitor.start()
         harness.monitor.stop()
-        let checksAfterStop = harness.trust.checks
+        let checksAfterStop = harness.system.checks
 
         harness.postEveryHint()
 
-        #expect(harness.trust.checks == checksAfterStop)
+        #expect(harness.system.checks == checksAfterStop)
     }
 
     @Test("Starting twice observes each hint once, and stopping once leaves nothing observed")
     func startIsIdempotent() {
-        let harness = Harness(trusted: false)
+        let harness = Harness(.none)
         harness.monitor.start()
         harness.monitor.start()
-        let checksAfterStart = harness.trust.checks
+        let checksAfterStart = harness.system.checks
 
         harness.postEveryHint()
-        #expect(harness.trust.checks == checksAfterStart + 3)
+        #expect(harness.system.checks == checksAfterStart + 3)
 
         harness.monitor.stop()
-        let checksAfterStop = harness.trust.checks
+        let checksAfterStop = harness.system.checks
         harness.postEveryHint()
-        #expect(harness.trust.checks == checksAfterStop)
+        #expect(harness.system.checks == checksAfterStop)
     }
 
     @Test("Restarting reports a change that happened while stopped")
     func restart() async {
-        let harness = Harness(trusted: false)
-        let changes = harness.monitor.trustChanges()
+        let harness = Harness(.none)
+        let changes = harness.monitor.accessChanges()
         harness.monitor.start()
         harness.monitor.stop()
         harness.monitor.stop()
 
-        harness.trust.isTrusted = true
+        harness.system.access = .allApps
         harness.postRutaBecameActive()  // Not observed while stopped.
         harness.monitor.start()
 
-        #expect(await firstElements(2, of: changes) == [false, true])
+        #expect(await firstElements(2, of: changes) == [.none, .allApps])
     }
 }

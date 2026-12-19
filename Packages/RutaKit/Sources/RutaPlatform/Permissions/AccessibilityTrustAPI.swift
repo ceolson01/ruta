@@ -1,37 +1,50 @@
 import ApplicationServices
+import RutaCore
 
-/// The two system calls behind Accessibility permission: checking it, and
-/// asking the user for it.
+/// The system calls behind Accessibility permission: checking how much access
+/// Ruta has, and asking the user for more.
 ///
-/// ``AccessibilityPermissionMonitor`` takes them as a value instead of calling
-/// them directly, so tests can substitute a fake permission. A test must never
-/// read the real permission (the result depends on the machine) or show the
-/// real prompt.
+/// ``AccessibilityPermissionMonitor`` and ``AXWindowService`` take them as a
+/// value instead of calling them directly, so tests can substitute a fake
+/// permission. A test must never read the real permission (the result
+/// depends on the machine) or show the real prompt.
 struct AccessibilityTrustAPI: Sendable {
-    /// Whether this process is a trusted Accessibility client right now.
-    var isTrusted: @Sendable () -> Bool
+    /// How much Accessibility access this process has right now.
+    var access: @Sendable () -> AccessibilityAccess
     /// Shows the system prompt that sends the user to System Settings. Returns
     /// right away; the prompt appears asynchronously.
     var prompt: @Sendable () -> Void
 
     /// The real calls.
-    static let system = AccessibilityTrustAPI(
-        isTrusted: { AXIsProcessTrusted() },
-        prompt: { _ = AXIsProcessTrustedWithOptions(promptOptions() as CFDictionary) }
-    )
+    static let system = AccessibilityTrustAPI(access: currentAccess, prompt: showPrompt)
 
-    /// Options for `AXIsProcessTrustedWithOptions` that show the prompt.
-    private static func promptOptions() -> [String: Any] {
+    /// Reads the access level from the system.
+    ///
+    /// Since macOS 27.3 the user can allow Accessibility per app.
+    /// `AXIsProcessTrusted()` is then true as soon as *one* app is allowed, so
+    /// a second check asks whether Ruta is trusted for every app. Before 27.3
+    /// access was all or nothing, and the first check says everything.
+    private static func currentAccess() -> AccessibilityAccess {
+        guard AXIsProcessTrusted() else { return .none }
+        guard #available(macOS 27.3, *) else { return .allApps }
+        // The header asks for the constant, not its value.
+        let allApplications = [
+            kAXTrustedCheckOptionTargetBundleIdentifier as String: kAXTrustedCheckTargetAllApplications
+        ]
+        return AXIsProcessTrustedWithOptions(allApplications as CFDictionary) ? .allApps : .someApps
+    }
+
+    /// Shows the prompt, asking for every app where the system can ask per app.
+    private static func showPrompt() {
         // The key is `kAXTrustedCheckOptionPrompt`. The header declares that
         // constant without `const`, so Swift imports it as a mutable global
         // `var`, and Swift 6 rejects reading one as a data race risk. Its
         // documented value is used instead.
         var options: [String: Any] = ["AXTrustedCheckOptionPrompt": true]
-        // macOS 27.3 lets the user allow Accessibility per app. A window
-        // manager needs every app, so ask for all of them explicitly.
+        // A window manager needs every app, so ask for all of them explicitly.
         if #available(macOS 27.3, *) {
             options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = kAXTrustedCheckTargetAllApplications
         }
-        return options
+        _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 }

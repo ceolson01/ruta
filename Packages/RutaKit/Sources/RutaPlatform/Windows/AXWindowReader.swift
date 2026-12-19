@@ -12,60 +12,53 @@ private let log = Logger.ruta(.ax)
 /// Nothing is cached: each call asks the apps again, because Accessibility
 /// is the source of truth and windows change between commands.
 struct AXWindowReader: Sendable {
-    /// The focused window of `app`, if it's eligible for layout.
-    ///
-    /// Returns nil when the app has no focused window, the window isn't
-    /// eligible, or the app couldn't be read (that failure is logged).
-    ///
-    /// - Throws: ``WindowQueryError/accessibilityNotTrusted`` if Ruta lost
-    ///   Accessibility permission.
+    /// Reads the focused window of `app`. A failure is logged and reported
+    /// in the result; ``FocusedWindowReading/focusedWindow()`` decides what
+    /// it means for the query.
     @AXActor
-    func focusedWindow(of app: RunningApplication) throws(WindowQueryError) -> WindowSnapshot? {
+    func focusedWindow(of app: RunningApplication) -> FocusedWindowReading {
         let onScreen = WindowServer.onScreenWindows()
         let owner = AXElement.application(pid: app.pid)
         do {
-            guard let window = try owner.value(of: .focusedWindow) else { return nil }
+            guard let window = try owner.value(of: .focusedWindow) else { return .read(nil) }
             let attributes = try WindowAttributes(reading: window)
             switch attributes.eligibility(onScreen: onScreen) {
             case .eligible(let eligible):
-                return WindowSnapshot(
-                    id: eligible.id, app: app, title: eligible.title, frame: eligible.frame, isFocused: true)
+                return .read(
+                    WindowSnapshot(
+                        id: eligible.id, app: app, title: eligible.title, frame: eligible.frame, isFocused: true))
             case .ineligible(let reason):
                 log.debug(
                     """
                     The focused window of \(app.name, privacy: .public) isn't eligible: \
                     \(reason.rawValue, privacy: .public)
                     """)
-                return nil
+                return .read(nil)
             }
-        } catch .notTrusted {
-            throw .accessibilityNotTrusted
         } catch {
             logUnreadable(app, error)
-            return nil
+            return .failed(app, error)
         }
     }
 
     /// The eligible windows of each app, front to back.
     ///
+    /// An app that can't be read is logged and left out (see
+    /// ``WindowQueryMerge/snapshots(from:stackedBy:)``).
+    ///
     /// - Parameters:
     ///   - apps: The apps to read, already filtered to regular, visible apps.
     ///   - frontmostPID: The frontmost app. Its focused window is marked
     ///     ``WindowSnapshot/isFocused``.
-    /// - Throws: ``WindowQueryError/accessibilityNotTrusted`` if Ruta lost
-    ///   Accessibility permission during the query.
     @AXActor
-    func eligibleWindows(
-        of apps: [RunningApplication],
-        frontmostPID: ProcessID?
-    ) throws(WindowQueryError) -> [WindowSnapshot] {
+    func eligibleWindows(of apps: [RunningApplication], frontmostPID: ProcessID?) -> [WindowSnapshot] {
         // Read once, before the apps, so every app is checked against the
         // same picture of the current Space.
         let onScreen = WindowServer.onScreenWindows()
         let readings = apps.map { app in
             windows(of: app, readingFocus: app.pid == frontmostPID, onScreen: onScreen)
         }
-        return try WindowQueryMerge.snapshots(from: readings, stackedBy: onScreen)
+        return WindowQueryMerge.snapshots(from: readings, stackedBy: onScreen)
     }
 
     /// Reads one app's eligible windows, and its focused window if asked.
