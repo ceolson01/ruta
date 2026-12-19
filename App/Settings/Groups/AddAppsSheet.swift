@@ -15,19 +15,31 @@ struct AddAppsSheet: View {
     /// Nil until the folders have been read.
     @State private var apps: [AppIdentity]?
     @State private var searchText = ""
-    /// The bundle identifiers of the selected apps.
+    /// The bundle identifiers of the selected apps. A search can hide some of
+    /// them without unselecting them.
     @State private var selection = Set<String>()
     /// The icons of the listed apps, looked up once each.
     @State private var icons = AppIconProvider()
 
-    /// The apps matching the search that the group doesn't have yet.
+    /// The apps the group doesn't have yet, in the list's order.
+    private var availableApps: [AppIdentity] {
+        (apps ?? []).filter { !existingBundleIDs.contains($0.bundleID) }
+    }
+
+    /// The available apps matching the search.
     private var visibleApps: [AppIdentity] {
-        let available = (apps ?? []).filter { !existingBundleIDs.contains($0.bundleID) }
-        guard !searchText.isEmpty else { return available }
-        return available.filter { $0.name.localizedStandardContains(searchText) }
+        guard !searchText.isEmpty else { return availableApps }
+        return availableApps.filter { $0.name.localizedStandardContains(searchText) }
+    }
+
+    /// The apps "Add" adds: every selected app, including any the search
+    /// hides right now, so the button's count and what it adds always agree.
+    private var chosenApps: [AppIdentity] {
+        availableApps.filter { selection.contains($0.bundleID) }
     }
 
     var body: some View {
+        let chosen = chosenApps
         VStack(spacing: 0) {
             TextField("Search apps", text: $searchText)
                 .textFieldStyle(.roundedBorder)
@@ -39,13 +51,12 @@ struct AddAppsSheet: View {
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Add \(selection.count) App\(selection.count == 1 ? "" : "s")") {
-                    let chosen = visibleApps.filter { selection.contains($0.bundleID) }
+                Button("Add \(chosen.count) App\(chosen.count == 1 ? "" : "s")") {
                     onAdd(chosen)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(selection.isEmpty)
+                .disabled(chosen.isEmpty)
             }
             .padding(Theme.Spacing.sm)
         }
