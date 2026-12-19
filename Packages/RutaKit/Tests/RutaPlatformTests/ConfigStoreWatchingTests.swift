@@ -168,4 +168,20 @@ struct ConfigStoreWatchingTests {
 
         #expect(await allElements(of: changes) == [])
     }
+
+    @Test("Releasing a store without stopping it ends its streams")
+    func releaseEndsStreams() async throws {
+        let file = TemporaryConfigFile()
+        defer { file.remove() }
+        var store: FileConfigStore? = FileConfigStore(fileURL: file.url)
+        await store?.startWatching()
+        let changes = try #require(store).externalChanges()
+
+        // Its watches hold the store weakly and its streams don't hold it at
+        // all, so dropping this reference releases it (once the short task
+        // `externalChanges()` started has run).
+        store = nil
+
+        #expect(await allElements(of: changes) == [])
+    }
 }

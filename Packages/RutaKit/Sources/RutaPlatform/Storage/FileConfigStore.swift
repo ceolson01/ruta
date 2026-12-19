@@ -35,7 +35,8 @@ import os
 /// and one on the file. ``stop()`` shuts down at a moment you choose (when the
 /// app quits or replaces the store): it cancels both watches, which closes
 /// their descriptors, and ends every change stream. A stopped store still
-/// loads and saves but never emits.
+/// loads and saves but never emits. A store that's simply released does the
+/// same cleanup when it's deallocated; the change streams don't keep it alive.
 ///
 /// ## Threading
 /// The actor runs on its own serial dispatch queue (a custom executor, like
@@ -80,6 +81,12 @@ public actor FileConfigStore: ConfigStoring {
     public init(fileURL: URL, codec: ConfigCodec = ConfigCodec()) {
         self.fileURL = fileURL
         self.codec = codec
+    }
+
+    /// Ends every change stream. Releasing the store also releases its
+    /// watches, and each watch cancels itself, which closes its descriptor.
+    deinit {
+        broadcaster.finish()
     }
 
     /// Runs the actor on its own serial queue, the one the file watches
@@ -157,7 +164,7 @@ public actor FileConfigStore: ConfigStoring {
     // MARK: Lifecycle
 
     /// Stops watching, closes both descriptors and ends all streams. Safe to
-    /// call more than once.
+    /// call more than once. Releasing the store does the same.
     public func stop() {
         isStopped = true
         directoryWatch = nil
