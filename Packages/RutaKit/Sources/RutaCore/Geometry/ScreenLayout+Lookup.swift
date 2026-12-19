@@ -38,8 +38,7 @@ extension ScreenLayout {
         guard displays.count > 1, let index = displays.firstIndex(where: { $0.id == display.id }) else {
             return nil
         }
-        let count = displays.count
-        return displays[((index + offset) % count + count) % count]
+        return displays[(index + offset).wrapped(into: displays.count)]
     }
 }
 
@@ -56,12 +55,14 @@ extension CGRect {
         isNull ? 0 : width * height
     }
 
+    /// The middle of the rectangle, used to find the nearest display.
     public var center: CGPoint {
         CGPoint(x: midX, y: midY)
     }
 }
 
 extension CGPoint {
+    /// The squared distance to `other`. Squared because callers only compare distances, so the root is wasted work.
     func squaredDistance(to other: CGPoint) -> CGFloat {
         let dx = x - other.x
         let dy = y - other.y

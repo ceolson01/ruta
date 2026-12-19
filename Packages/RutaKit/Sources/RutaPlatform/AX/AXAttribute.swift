@@ -10,9 +10,12 @@ import Foundation
 public struct AXAttribute<Value>: Sendable {
     /// The attribute's name, for example `kAXPositionAttribute`.
     public let name: String
+    /// Converts the raw Accessibility value into `Value`, or nil if it has the wrong type.
     let decode: @Sendable (CFTypeRef) -> Value?
+    /// Converts `Value` into a raw Accessibility value for writing.
     let encode: @Sendable (Value) -> CFTypeRef?
 
+    /// Creates an attribute from its name and the two conversions.
     public init(
         _ name: String,
         decode: @escaping @Sendable (CFTypeRef) -> Value?,
@@ -27,8 +30,11 @@ public struct AXAttribute<Value>: Sendable {
 // MARK: - Attributes Ruta uses
 
 extension AXAttribute where Value == String {
+    /// What kind of element this is, such as `AXWindow`.
     public static var role: Self { .string(kAXRoleAttribute) }
+    /// A finer kind within the role, such as `AXStandardWindow`, to tell real windows from palettes and dialogs.
     public static var subrole: Self { .string(kAXSubroleAttribute) }
+    /// The element's title, which for a window is its title bar text.
     public static var title: Self { .string(kAXTitleAttribute) }
 
     static func string(_ name: String) -> Self {
@@ -37,13 +43,16 @@ extension AXAttribute where Value == String {
 }
 
 extension AXAttribute where Value == Bool {
+    /// Whether the window is minimized into the Dock.
     public static var minimized: Self { .bool(kAXMinimizedAttribute) }
     /// Not in the public headers, but every standard window supports it.
     public static var fullScreen: Self { .bool("AXFullScreen") }
     /// Set by assistive apps. When it's on, apps animate window changes and
     /// Ruta's moves land in the wrong place, so Ruta turns it off while moving.
     public static var enhancedUserInterface: Self { .bool("AXEnhancedUserInterface") }
+    /// Whether the app is the frontmost one.
     public static var frontmost: Self { .bool(kAXFrontmostAttribute) }
+    /// Whether the window is its app's main window.
     public static var main: Self { .bool(kAXMainAttribute) }
 
     static func bool(_ name: String) -> Self {
@@ -63,6 +72,7 @@ extension AXAttribute where Value == CGPoint {
 }
 
 extension AXAttribute where Value == CGSize {
+    /// The window's width and height.
     public static var size: Self {
         Self(
             kAXSizeAttribute,
@@ -73,8 +83,11 @@ extension AXAttribute where Value == CGSize {
 }
 
 extension AXAttribute where Value == AXElement {
+    /// An app's focused window.
     public static var focusedWindow: Self { .element(kAXFocusedWindowAttribute) }
+    /// An app's main window, which can differ from its focused window.
     public static var mainWindow: Self { .element(kAXMainWindowAttribute) }
+    /// The frontmost app, read from the system-wide element.
     public static var focusedApplication: Self { .element(kAXFocusedApplicationAttribute) }
 
     static func element(_ name: String) -> Self {
@@ -83,6 +96,7 @@ extension AXAttribute where Value == AXElement {
 }
 
 extension AXAttribute where Value == [AXElement] {
+    /// Every window of an app, including minimized ones.
     public static var windows: Self {
         Self(
             kAXWindowsAttribute,

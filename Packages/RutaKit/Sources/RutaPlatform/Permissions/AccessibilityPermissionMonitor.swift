@@ -168,18 +168,7 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     private func recheck() {
         let access = trustAPI.access()
         guard filter.shouldReport(access) else { return }
-        logger.notice("Accessibility access is now \(access.logDescription, privacy: .public)")
+        logger.notice("Accessibility access is now \(access, privacy: .public)")
         changes.yield(access)
-    }
-}
-
-extension AccessibilityAccess {
-    /// How the level reads in a log line.
-    fileprivate var logDescription: String {
-        switch self {
-        case .none: "not allowed"
-        case .someApps: "allowed for some apps"
-        case .allApps: "allowed for every app"
-        }
     }
 }

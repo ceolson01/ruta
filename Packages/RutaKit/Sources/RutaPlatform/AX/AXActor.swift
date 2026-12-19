@@ -23,6 +23,7 @@ import os
 /// default (see ``AXElement/messagingTimeout``).
 @globalActor
 public actor AXActor {
+    /// The single instance; global-actor machinery uses it to find the executor.
     public static let shared = AXActor()
 
     private nonisolated let executor: RunLoopThreadExecutor
@@ -45,6 +46,7 @@ public actor AXActor {
         }
     }
 
+    /// Makes the actor run its jobs on the dedicated AX thread instead of the cooperative pool.
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
         executor.asUnownedSerialExecutor()
     }
