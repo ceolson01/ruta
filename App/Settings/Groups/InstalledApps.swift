@@ -13,15 +13,24 @@ nonisolated struct InstalledApp: Identifiable, Hashable, Sendable {
 }
 
 /// Finds the apps offered in the "Add Apps" sheet: the regular apps running
-/// now, and everything in `/Applications` and `~/Applications`.
+/// now, and every app installed in an Applications folder.
 enum InstalledApps {
-    /// The folders searched for installed apps.
+    /// The folders searched for installed apps: macOS's Applications folders
+    /// for the user, the Mac and the system, plus `/System/Applications`.
+    ///
+    /// The apps that come with macOS (Terminal, Notes, Mail, …) are on the
+    /// read-only system volume, in `/System/Applications` and a cryptex for
+    /// Safari, not in `/Applications`: Finder shows the folders merged, but
+    /// listing `/Applications` doesn't return them. The system domain's
+    /// search path names both today. `/System/Applications` is added by
+    /// path as well, so the system's own apps stay on offer even if that
+    /// search path changes; a folder already listed isn't read twice.
     private static var applicationFolders: [URL] {
-        [
-            URL(filePath: "/Applications", directoryHint: .isDirectory),
-            FileManager.default.homeDirectoryForCurrentUser
-                .appending(path: "Applications", directoryHint: .isDirectory),
-        ]
+        let searchPath = FileManager.default.urls(
+            for: .applicationDirectory, in: [.userDomainMask, .localDomainMask, .systemDomainMask])
+        let systemApps = URL(filePath: "/System/Applications", directoryHint: .isDirectory)
+        var seen = Set<URL>()
+        return (searchPath + [systemApps]).filter { seen.insert($0.standardizedFileURL).inserted }
     }
 
     /// Running regular apps first, then installed apps, without repeating a
@@ -49,7 +58,8 @@ enum InstalledApps {
     }
 
     /// The `.app` bundles directly inside `folders` and one level below
-    /// them (such as `/Applications/Utilities`), sorted by name.
+    /// them (such as `/Applications/Utilities` and
+    /// `/System/Applications/Utilities`), sorted by name.
     @concurrent
     private static func installedApps(in folders: [URL]) async -> [InstalledApp] {
         let fileManager = FileManager.default
