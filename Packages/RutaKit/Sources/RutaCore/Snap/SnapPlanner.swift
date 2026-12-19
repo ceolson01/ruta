@@ -17,14 +17,22 @@ import CoreGraphics
 /// action means, and ``TileRule``, ``WindowResize`` and ``SnapGeometry`` do
 /// the arithmetic.
 public struct SnapPlanner: Sendable {
-    /// The space between neighboring tiles, and between tiles and the screen edges.
-    public var gaps: GapOptions
-    /// Whether repeated presses cycle sizes, and how far "larger" and "smaller" go.
-    public var options: SnapOptions
+    /// The space between neighboring tiles, and between tiles and the screen
+    /// edges. Always validated: see ``init(gaps:options:)``.
+    public let gaps: GapOptions
+    /// Whether repeated presses cycle sizes, and how far "larger" and
+    /// "smaller" go. Always validated: see ``init(gaps:options:)``.
+    public let options: SnapOptions
 
+    /// A planner for these settings.
+    ///
+    /// Both are validated here (``GapOptions/validated()`` and
+    /// ``SnapOptions/validated()``), so the planner works with any values,
+    /// including ones from a hand-edited config that never went through
+    /// ``RutaConfig/validated()``. The rules live in those two methods only.
     public init(gaps: GapOptions, options: SnapOptions) {
-        self.gaps = gaps
-        self.options = options
+        self.gaps = gaps.validated()
+        self.options = options.validated()
     }
 
     /// How many sizes pressing `action` repeatedly cycles through.

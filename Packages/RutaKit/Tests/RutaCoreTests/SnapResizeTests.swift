@@ -118,11 +118,4 @@ struct SnapResizeTests {
     func minimumSize(areaSize: CGSize, expected: CGSize) {
         #expect(WindowResize.minimumSize(in: CGRect(origin: .zero, size: areaSize)) == expected)
     }
-
-    @Test("A negative step counts as zero")
-    func negativeStep() {
-        let window = CGRect(x: 500, y: 300, width: 800, height: 400)
-        #expect(WindowResize(direction: .larger, step: -30).frame(resizing: window, in: area) == window)
-        #expect(WindowResize(direction: .smaller, step: -30).frame(resizing: window, in: area) == window)
-    }
 }

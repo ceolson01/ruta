@@ -20,16 +20,11 @@ enum ResizeDirection: Hashable, Sendable {
 /// the area's edges.
 struct WindowResize: Hashable, Sendable {
     let direction: ResizeDirection
-    /// How far each moving edge travels, in points. Never negative.
+    /// How far each moving edge travels, in points. Positive and finite:
+    /// ``SnapPlanner`` passes ``SnapOptions/resizeStep`` after
+    /// ``SnapOptions/validated()`` has forced it into range, so "larger" can
+    /// never shrink a window or "smaller" push one out of the area.
     let step: CGFloat
-
-    /// - Parameter step: How far each moving edge travels. A negative step
-    ///   (possible in a hand-edited config) counts as zero, so "larger" can
-    ///   never shrink a window or "smaller" push one out of the area.
-    init(direction: ResizeDirection, step: CGFloat) {
-        self.direction = direction
-        self.step = max(0, step)
-    }
 
     /// The smallest size "smaller" shrinks a window to in `area`: a quarter of
     /// the area in each dimension, but at least 200 × 150 points.

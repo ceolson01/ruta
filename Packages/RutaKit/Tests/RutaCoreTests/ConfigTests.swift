@@ -159,6 +159,22 @@ struct ConfigValidationTests {
         #expect(group.apps == [AppIdentity(bundleID: "a.b", name: "Real")])
     }
 
+    @Test("App bundle identifiers in groups are trimmed")
+    func trimsGroupApps() {
+        var config = RutaConfig.default
+        config.groups = [
+            AppGroup(name: "Dev", apps: [AppIdentity(bundleID: " com.apple.Terminal\n", name: "Terminal")])
+        ]
+        #expect(config.validated().groups[0].apps == [AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal")])
+    }
+
+    @Test("Ignored bundle identifiers are trimmed, empty ones dropped, and duplicates removed keeping the first")
+    func cleansIgnoredBundleIDs() {
+        var config = RutaConfig.default
+        config.ignoredBundleIDs = [" com.b ", "", "com.a", "   ", "com.b", "com.a\n", "com.c"]
+        #expect(config.validated().ignoredBundleIDs == ["com.b", "com.a", "com.c"])
+    }
+
     @Test("Decoding validates, so a hand-edited zero never reaches the planner")
     func decodeValidates() throws {
         let config = try ConfigCodec().decode(Data(#"{"grid": {"maxColumns": 0}}"#.utf8))

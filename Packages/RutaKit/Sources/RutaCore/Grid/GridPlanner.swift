@@ -20,14 +20,30 @@ public struct GridPlanner: Sendable {
     /// past the third are slivers, such as one row of many narrow columns.
     static let cycleVariantLimit = 3
 
-    public var options: GridOptions
-    /// Space between neighboring cells, in points. Rounded to whole points,
-    /// and dropped if the gaps alone would fill the area.
-    public var innerGap: CGFloat
+    /// How shapes are chosen and filled. Always validated: see
+    /// ``init(options:innerGap:)``.
+    public let options: GridOptions
+    /// Space between neighboring cells, in points. Always validated: see
+    /// ``init(options:innerGap:)``. Layouts round it to whole points, and
+    /// drop it if the gaps alone would fill the area.
+    public let innerGap: CGFloat
 
+    /// A planner for these settings.
+    ///
+    /// Both are validated here, by ``GridOptions/validated()`` and the same
+    /// rule ``GapOptions/validated()`` applies to an inner gap, so the planner
+    /// works with any values, including ones from a hand-edited config that
+    /// never went through ``RutaConfig/validated()``. The rules live in those
+    /// methods only.
+    ///
+    /// - Parameters:
+    ///   - options: How shapes are ranked and how windows fill them.
+    ///   - innerGap: ``GapOptions/inner``. The screen-edge gaps aren't needed:
+    ///     the area passed to ``plan(windows:in:variant:appOrder:)`` already
+    ///     leaves them out.
     public init(options: GridOptions, innerGap: CGFloat) {
-        self.options = options
-        self.innerGap = innerGap
+        self.options = options.validated()
+        self.innerGap = GapOptions.validatedInnerGap(innerGap)
     }
 
     /// Candidate shapes for `count` windows in an area of `size`, best first.

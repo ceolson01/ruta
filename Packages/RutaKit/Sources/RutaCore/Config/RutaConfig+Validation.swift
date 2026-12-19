@@ -6,35 +6,48 @@ extension RutaConfig {
     ///
     /// Decoding accepts any number, so a hand edit like `"maxColumns": 0` would
     /// otherwise reach the grid planner. Calling this after every load (and
-    /// before every save from the settings UI) keeps that check in one place.
+    /// before every save from the settings UI) keeps the file itself clean.
     ///
-    /// - Numbers are clamped to ``Limits``.
+    /// - Gaps, grid and snap options go through their own `validated()`
+    ///   (``GapOptions/validated()``, ``GridOptions/validated()``,
+    ///   ``SnapOptions/validated()``): numbers are clamped to ``Limits``, and
+    ///   numbers that aren't finite get their defaults. The planners apply the
+    ///   same methods, so the rules exist in one place only.
     /// - Groups with an already-seen `id` are dropped, keeping the first.
-    /// - Group names are trimmed; apps without a bundle identifier are dropped.
+    /// - Group names are trimmed. App bundle identifiers, in groups and in
+    ///   ``ignoredBundleIDs``, are trimmed and empty ones dropped.
+    /// - ``ignoredBundleIDs`` keeps only the first of any duplicates.
     public func validated() -> RutaConfig {
         var result = self
-        result.gaps.inner = Limits.gap.clamp(gaps.inner)
-        result.gaps.screenEdge = EdgeInsets(
-            top: Limits.gap.clamp(gaps.screenEdge.top),
-            left: Limits.gap.clamp(gaps.screenEdge.left),
-            bottom: Limits.gap.clamp(gaps.screenEdge.bottom),
-            right: Limits.gap.clamp(gaps.screenEdge.right)
-        )
-        result.grid.maxColumns = Limits.columns.clamp(grid.maxColumns)
-        result.grid.maxRows = Limits.rows.clamp(grid.maxRows)
-        result.grid.preferredCellAspect = Limits.cellAspect.clamp(grid.preferredCellAspect)
-        result.grid.emptyCellPenalty = Limits.emptyCellPenalty.clamp(grid.emptyCellPenalty)
-        result.snap.resizeStep = Limits.resizeStep.clamp(snap.resizeStep)
+        result.gaps = gaps.validated()
+        result.grid = grid.validated()
+        result.snap = snap.validated()
 
-        var seenIDs = Set<UUID>()
+        var seenGroupIDs = Set<UUID>()
         result.groups = groups.compactMap { group in
-            guard seenIDs.insert(group.id).inserted else { return nil }
+            guard seenGroupIDs.insert(group.id).inserted else { return nil }
             var cleaned = group
             cleaned.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
-            cleaned.apps = group.apps.filter { !$0.bundleID.trimmingCharacters(in: .whitespaces).isEmpty }
+            cleaned.apps = group.apps.compactMap { app in
+                Self.cleanedBundleID(app.bundleID).map { AppIdentity(bundleID: $0, name: app.name) }
+            }
             return cleaned
         }
+
+        var seenBundleIDs = Set<String>()
+        result.ignoredBundleIDs = ignoredBundleIDs.compactMap(Self.cleanedBundleID).filter { bundleID in
+            seenBundleIDs.insert(bundleID).inserted
+        }
         return result
+    }
+
+    /// `bundleID` without surrounding whitespace, or nil when nothing is left.
+    ///
+    /// A hand-edited file can easily pick up a stray space, and
+    /// `" com.apple.Terminal"` would never match the app it means.
+    private static func cleanedBundleID(_ bundleID: String) -> String? {
+        let trimmed = bundleID.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     /// The allowed range of each numeric setting. The settings UI uses the same
@@ -46,12 +59,5 @@ extension RutaConfig {
         public static let emptyCellPenalty = 0.0...5.0
         public static let gap: ClosedRange<CGFloat> = 0...200
         public static let resizeStep: ClosedRange<CGFloat> = 1...500
-    }
-}
-
-extension ClosedRange where Bound: Comparable {
-    /// `value` moved to the nearest end of the range if it lies outside.
-    fileprivate func clamp(_ value: Bound) -> Bound {
-        Swift.min(Swift.max(value, lowerBound), upperBound)
     }
 }

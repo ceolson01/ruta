@@ -143,21 +143,27 @@ struct GridShapeRankingTests {
     }
 
     @Test(
-        "An invalid aspect or penalty falls back to its default",
+        "The planner validates its options, so it ranks exactly as validated options would",
         arguments: [
             GridOptions(preferredCellAspect: 0), GridOptions(preferredCellAspect: -1.4),
             GridOptions(preferredCellAspect: .nan), GridOptions(preferredCellAspect: .infinity),
             GridOptions(emptyCellPenalty: -1), GridOptions(emptyCellPenalty: .nan),
+            GridOptions(maxColumns: 99, maxRows: 0),
         ])
-    func invalidWeights(options: GridOptions) {
-        let sanitized = GridShapeRanker(options: options, gap: 8)
-        #expect(sanitized.preferredCellAspect == GridOptions().preferredCellAspect)
-        #expect(sanitized.emptyCellPenalty == GridOptions().emptyCellPenalty)
+    func validatesOptions(options: GridOptions) {
         let planner = GridPlanner(options: options, innerGap: 8)
+        #expect(planner.options == options.validated())
+        let validated = GridPlanner(options: options.validated(), innerGap: 8)
         for count in 1...12 {
-            #expect(
-                planner.rankedShapes(count: count, in: wide)
-                    == GridFixtures.defaultPlanner().rankedShapes(count: count, in: wide))
+            #expect(planner.rankedShapes(count: count, in: wide) == validated.rankedShapes(count: count, in: wide))
         }
+    }
+
+    @Test(
+        "The planner validates its inner gap the way a config's gaps are validated",
+        arguments: [(-8, 0), (.nan, 8), (.infinity, 8), (999, 200), (12, 12)] as [(CGFloat, CGFloat)])
+    func validatesInnerGap(requested: CGFloat, used: CGFloat) {
+        #expect(GridPlanner(options: GridOptions(), innerGap: requested).innerGap == used)
+        #expect(GapOptions(inner: requested).validated().inner == used)
     }
 }

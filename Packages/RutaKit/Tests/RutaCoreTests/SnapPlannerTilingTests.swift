@@ -204,9 +204,27 @@ struct SnapPlannerTilingTests {
 
     @Test("Screen-edge gaps that leave no usable area give no frame", arguments: SnapAction.allCases)
     func noUsableArea(action: SnapAction) {
+        // The largest allowed screen-edge gaps, 200 points on each side,
+        // leave nothing of a 400-point-wide display.
+        let small = Display(
+            id: DisplayID(rawValue: 12), name: "Small",
+            frame: CGRect(x: 0, y: 0, width: 400, height: 600),
+            visibleFrame: CGRect(x: 0, y: 0, width: 400, height: 600),
+            isPrimary: true)
+        let planner = SnapPlanner(gaps: GapOptions(inner: 8, screenEdge: EdgeInsets(all: 200)), options: SnapOptions())
+        let window = CGRect(x: 100, y: 100, width: 200, height: 300)
+        #expect(planner.frame(for: action, variant: 0, window: window, layout: ScreenLayout(displays: [small])) == nil)
+    }
+
+    @Test("Screen-edge gaps beyond the limit are clamped to it, not taken at face value")
+    func oversizedEdgeGapsClamped() {
+        // 600-point gaps would leave a 1920×1080 display nothing; clamped to
+        // 200, they leave the middle 1520×680.
         let planner = SnapPlanner(gaps: GapOptions(inner: 8, screenEdge: EdgeInsets(all: 600)), options: SnapOptions())
         let layout = ScreenLayout(displays: [SnapFixtures.landscape])
         let window = CGRect(x: 100, y: 100, width: 800, height: 600)
-        #expect(planner.frame(for: action, variant: 0, window: window, layout: layout) == nil)
+        #expect(
+            planner.frame(for: .maximize, variant: 0, window: window, layout: layout)
+                == CGRect(x: 200, y: 200, width: 1520, height: 680))
     }
 }

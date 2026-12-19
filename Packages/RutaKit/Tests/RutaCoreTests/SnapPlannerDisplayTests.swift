@@ -126,12 +126,16 @@ struct SnapPlannerDisplayTests {
 
     @Test("A neighbor with no usable area gives no frame")
     func destinationWithoutUsableArea() {
-        // 1000 points of screen-edge gap leave the 1000-wide middle display and
-        // the 500-wide right one no room, but the 2000-wide left one some.
-        let planner = SnapPlanner(
-            gaps: GapOptions(inner: 0, screenEdge: EdgeInsets(top: 0, left: 500, bottom: 0, right: 500)),
-            options: SnapOptions())
-        let onLeft = CGRect(x: -1500, y: -400, width: 500, height: 400)
-        #expect(planner.frame(for: .nextDisplay, variant: 0, window: onLeft, layout: threeDisplays) == nil)
+        // The largest allowed screen-edge gaps, 200 points, leave the
+        // 1000-point middle display 600 × 600, but nothing of a 400-point one.
+        let small = Display(
+            id: DisplayID(rawValue: 23), name: "Small",
+            frame: CGRect(x: 1000, y: 0, width: 400, height: 400),
+            visibleFrame: CGRect(x: 1000, y: 0, width: 400, height: 400),
+            isPrimary: false)
+        let planner = SnapPlanner(gaps: GapOptions(inner: 0, screenEdge: EdgeInsets(all: 200)), options: SnapOptions())
+        let onMiddle = CGRect(x: 300, y: 300, width: 400, height: 400)
+        let layout = ScreenLayout(displays: [Self.middle, small])
+        #expect(planner.frame(for: .nextDisplay, variant: 0, window: onMiddle, layout: layout) == nil)
     }
 }
