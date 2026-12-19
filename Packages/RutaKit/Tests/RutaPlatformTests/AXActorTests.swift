@@ -34,7 +34,7 @@ struct AXActorTests {
 
     @Test("Jobs run one at a time, in the order they were submitted")
     func serialOrder() async {
-        let recorder = await Recorder()
+        let recorder = Recorder()
         for value in 0..<100 {
             await recorder.append(value)
         }

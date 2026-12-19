@@ -63,8 +63,28 @@ extension AXElement {
         return pid
     }
 
-    /// How long calls to this element's app wait for an answer. Set it on an
-    /// app element; it applies to every element of that app.
+    /// How long Ruta waits for another app to answer an Accessibility call
+    /// before giving up with ``AXFailure/appUnresponsive``. The system default
+    /// is about 6 seconds, long enough for one hung app to stall every hotkey,
+    /// because all AX calls share one thread.
+    public static let defaultMessagingTimeout: Float = 0.5
+
+    /// Sets the messaging timeout for every Accessibility call Ruta makes.
+    /// Call it once at launch, before any other AX call.
+    ///
+    /// The timeout must be set on the system-wide element to apply to the
+    /// whole process. Setting it on any other element, an app element
+    /// included, affects only that one element object, not its windows.
+    @AXActor
+    public static func configureGlobalMessagingTimeout(_ seconds: Float = defaultMessagingTimeout) throws(AXFailure) {
+        try systemWide().setMessagingTimeout(seconds)
+    }
+
+    /// Sets the messaging timeout for this element object only. Pass the
+    /// system-wide element to set it for the whole process (see
+    /// ``configureGlobalMessagingTimeout(_:)``). On any other element it
+    /// applies only to that object, not to other references to the same
+    /// element, and not to an app's windows.
     @AXActor
     public func setMessagingTimeout(_ seconds: Float) throws(AXFailure) {
         let error = AXUIElementSetMessagingTimeout(raw, seconds)

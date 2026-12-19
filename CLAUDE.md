@@ -12,14 +12,13 @@ take a shortcut silently.
 | Task | Command |
 |---|---|
 | Unit tests (RutaKit) | `make test` |
-| Build the app | `make build` (needs Xcode; unsigned without `Config/Signing.xcconfig`) |
-| Type-check the app without Xcode | `make typecheck` |
+| Build the app | `make build` (signed when `Config/Signing.xcconfig` exists; unsigned in worktrees, which is fine for compiling) |
 | Format / lint | `make format`, `make lint` (both must be clean before committing) |
 | Run Ruta Dev | `make run` |
 | Regenerate the Xcode project | `make gen` (the `.xcodeproj` is generated and gitignored; edit `project.yml`) |
 
-If `xcodebuild` is unavailable (Xcode not installed), use `make typecheck` for the app target
-and say so in your report.
+Xcode 27.3 is installed, so `#Preview`, `@Entry` and other Xcode macros are available. Prefer them
+over hand-written equivalents. Every change to `App/` must pass `make build`.
 
 ## Architecture rules
 

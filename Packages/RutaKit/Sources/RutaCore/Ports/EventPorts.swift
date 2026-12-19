@@ -34,6 +34,22 @@ public protocol SystemEventSource: Sendable {
     func events() -> AsyncStream<SystemEvent>
 }
 
+/// How much Accessibility access Ruta has.
+///
+/// Since macOS 27.3 the user can allow Accessibility for some apps only, and
+/// each app then accepts or refuses Ruta's requests on its own.
+public enum AccessibilityAccess: Hashable, Sendable {
+    /// No access: Ruta can't read or move any window.
+    case none
+    /// Allowed for some apps only. Windows of the other apps are skipped.
+    case someApps
+    /// Allowed for every app.
+    case allApps
+
+    /// Whether Ruta can control at least some apps.
+    public var isGranted: Bool { self != .none }
+}
+
 /// Accessibility permission, which Ruta needs to move other apps' windows.
 public protocol AccessibilityAuthorizing: Sendable {
     /// Whether Ruta has the permission right now.
