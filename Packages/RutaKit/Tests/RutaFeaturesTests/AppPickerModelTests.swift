@@ -199,10 +199,13 @@ struct AppPickerModelTests {
 
     // MARK: Escape
 
-    @Test("Escape closes the picker")
-    func escapeCloses() {
+    @Test("Escape clears the filter first, then closes")
+    func escapeClearsThenCloses() {
         let model = model()
         model.query = "term"
+        #expect(model.press(.cancel, in: .textField) == .handled)
+        #expect(model.query.isEmpty)
+        #expect(model.highlightedID == Self.safari.id)
         #expect(model.press(.cancel, in: .textField) == .close)
     }
 
@@ -225,6 +228,9 @@ struct AppPickerModelTests {
         let model = model()
         #expect(model.press(.down, in: .control) == .handled)
         #expect(model.highlightedID == Self.terminal.id)
+        model.query = "t"
+        #expect(model.press(.cancel, in: .control) == .handled)
+        #expect(model.query.isEmpty)
         #expect(model.press(.cancel, in: .control) == .close)
     }
 
@@ -312,7 +318,7 @@ struct AppPickerModelTests {
         #expect(model.press(.confirm, in: .textField) == .saveGroup)
     }
 
-    @Test("While naming, Escape goes back to the list instead of closing")
+    @Test("While naming, Escape goes back to the list instead of closing or clearing the filter")
     func namingCancel() {
         let model = model(checked: [Self.safari])
         model.query = "saf"

@@ -35,11 +35,12 @@ import os
 /// moves.
 ///
 /// ## Closing
-/// Escape, tiling, or clicking anywhere outside the panel closes it. The
-/// panel never activated Ruta, so the app the user was in is still the
-/// active app and gets key focus back the moment the panel is ordered out.
-/// The checked apps are remembered, in memory, and checked again the next
-/// time the picker opens.
+/// Escape once the filter is empty, the picker's hotkey (``toggle()``),
+/// tiling, or clicking anywhere outside the panel closes it. Saving a group
+/// doesn't. The panel never activated Ruta, so the app the user was in is
+/// still the active app and gets key focus back the moment the panel is
+/// ordered out. The checked apps are remembered, in memory, and checked
+/// again the next time the picker opens.
 final class AppPickerController {
     /// Where the picker is in its life.
     private enum Phase {
@@ -82,6 +83,17 @@ final class AppPickerController {
         self.screens = screens
         self.configuration = configuration
         self.perform = perform
+    }
+
+    /// Shows the picker when it's closed, and closes it when it's open: what
+    /// the picker's hotkey does, so the same key that summoned it sends it
+    /// away, as with Spotlight.
+    func toggle() {
+        if case .open = phase {
+            close()
+        } else {
+            show()
+        }
     }
 
     /// Shows the picker, or brings it to the front.

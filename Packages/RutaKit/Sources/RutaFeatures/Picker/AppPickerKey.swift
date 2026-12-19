@@ -12,7 +12,7 @@ public enum AppPickerKey: Hashable, Sendable {
     case space
     /// Return or Enter: tile, or save the group being named.
     case confirm
-    /// Escape: close, or stop naming a group.
+    /// Escape: stop naming a group, clear the filter, or close.
     case cancel
 }
 

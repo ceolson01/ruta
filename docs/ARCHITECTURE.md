@@ -26,7 +26,8 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    for example `.tile(.frontmostApp)`.
    - Hotkeys: `HotkeyCatalog` names one KeyboardShortcuts shortcut per command (plus one per
      saved group), and `HotkeyListener` consumes `KeyboardShortcuts.events(.keyDown, for:)` for
-     each. Ctrl+Opt+P opens the app picker instead, which is UI rather than a command. Which
+     each. Ctrl+Opt+P opens the app picker instead (or closes it when it's open), which is UI
+     rather than a command: it ends in `.tile(.apps(bundleIDs:))` for the apps picked. Which
      group gets which default, and when a group's shortcut may be erased, is the tested
      `GroupShortcutNames` policy (RutaFeatures): a shortcut is erased only when the group is
      deleted through `HotkeyCatalog.deleteGroup(_:)`, never because the group vanished from

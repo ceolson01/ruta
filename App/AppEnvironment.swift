@@ -84,7 +84,8 @@ final class AppEnvironment {
         self.hotkeyListener = HotkeyListener(catalog: hotkeys) { action in
             switch action {
             case .command(let command): dispatcher.submit(command)
-            case .showAppPicker: appPicker.show()
+            // The hotkey that opens the picker also closes it.
+            case .showAppPicker: appPicker.toggle()
             }
         }
 

@@ -24,6 +24,8 @@ import RutaCore
 /// - **What Return tiles.** The checked apps, or the highlighted app when
 ///   none is checked (``appsToTile``). Checked apps the filter hides are
 ///   tiled too: the filter only finds apps, it doesn't choose them.
+/// - **Escape.** Clears the filter first, so a mistyped filter costs one
+///   key, and closes the picker only once the filter is empty.
 /// - **Naming a group.** While the user types a group name, Space and the
 ///   arrows belong to the name field, Return saves, and Escape goes back to
 ///   the list instead of closing. The picker stays open after saving, so
@@ -253,7 +255,10 @@ public final class AppPickerModel {
             }
             return .handled
         case .confirm: return appsToTile.isEmpty ? .handled : .tile
-        case .cancel: return .close
+        case .cancel:
+            guard !query.isEmpty else { return .close }
+            query = ""
+            return .handled
         }
     }
 
