@@ -37,30 +37,12 @@ struct GridShapeRanker: Sendable {
     /// differ in the last bits of a `Double`; the tie rules should still apply.
     static let scoreResolution = 1e-9
 
-    let maxColumns: Int
-    let maxRows: Int
-    let preferredCellAspect: Double
-    let emptyCellPenalty: Double
+    /// The ranking settings: limits, preferred aspect and empty-cell penalty.
+    /// Already validated by ``GridPlanner``, so this type doesn't second-guess
+    /// them (``GridOptions/validated()`` is the one place that does).
+    let options: GridOptions
     /// Space between neighboring cells, in points.
     let gap: CGFloat
-
-    /// Takes the ranking settings from `options`.
-    ///
-    /// The config file can be edited by hand, so this doesn't trust it:
-    /// limits below 1 become 1, and an aspect or penalty that is negative,
-    /// zero (for the aspect) or not a number falls back to its default.
-    init(options: GridOptions, gap: CGFloat) {
-        let defaults = GridOptions()
-        maxColumns = max(1, options.maxColumns)
-        maxRows = max(1, options.maxRows)
-        preferredCellAspect =
-            options.preferredCellAspect.isFinite && options.preferredCellAspect > 0
-            ? options.preferredCellAspect : defaults.preferredCellAspect
-        emptyCellPenalty =
-            options.emptyCellPenalty.isFinite && options.emptyCellPenalty >= 0
-            ? options.emptyCellPenalty : defaults.emptyCellPenalty
-        self.gap = gap
-    }
 
     /// Candidate shapes for `count` windows in an area of `size`, best first.
     /// Empty only when `count` is less than 1.
@@ -68,7 +50,8 @@ struct GridShapeRanker: Sendable {
         guard count > 0 else { return [] }
         let candidates = candidateShapes(for: count)
         guard !candidates.isEmpty else {
-            return [GridShape(rows: Self.rowsNeeded(for: count, columns: maxColumns), columns: maxColumns)]
+            let columns = options.maxColumns
+            return [GridShape(rows: Self.rowsNeeded(for: count, columns: columns), columns: columns)]
         }
         let isLandscape = size.width >= size.height
         return
@@ -81,20 +64,26 @@ struct GridShapeRanker: Sendable {
     /// How well `shape` suits `count` windows in an area of `size`. Lower is
     /// better; infinity when the cells would have no width or height.
     func score(of shape: GridShape, count: Int, in size: CGSize) -> Double {
-        let cellWidth = GridAxis(from: 0, to: size.width, cellCount: shape.columns, gap: gap).cellLength
-        let cellHeight = GridAxis(from: 0, to: size.height, cellCount: shape.rows, gap: gap).cellLength
+        let cellWidth = cellLength(dividing: size.width, into: shape.columns)
+        let cellHeight = cellLength(dividing: size.height, into: shape.rows)
         guard cellWidth > 0, cellHeight > 0 else { return .infinity }
         let cellAspect = Double(cellWidth / cellHeight)
-        let aspectMiss = abs(log(cellAspect / preferredCellAspect))
+        let aspectMiss = abs(log(cellAspect / options.preferredCellAspect))
         let emptyCells = shape.capacity - count
-        return aspectMiss + emptyCellPenalty * Double(emptyCells)
+        return aspectMiss + options.emptyCellPenalty * Double(emptyCells)
+    }
+
+    /// How long each of `cellCount` cells is when `length` points are split
+    /// the way ``GridPlanner`` will split them, gaps taken out.
+    private func cellLength(dividing length: CGFloat, into cellCount: Int) -> CGFloat {
+        AxisDivision(AxisSegment(lower: 0, length: length), cellCount: cellCount, gap: gap).cellLength
     }
 
     /// Every shape within the limits with no empty row or column.
     private func candidateShapes(for count: Int) -> [GridShape] {
-        (1...min(count, maxColumns)).compactMap { columns in
+        (1...min(count, options.maxColumns)).compactMap { columns in
             let rows = Self.rowsNeeded(for: count, columns: columns)
-            return rows <= maxRows ? GridShape(rows: rows, columns: columns) : nil
+            return rows <= options.maxRows ? GridShape(rows: rows, columns: columns) : nil
         }
     }
 

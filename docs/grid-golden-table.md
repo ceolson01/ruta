@@ -80,7 +80,7 @@ The score of each candidate, best first, to show how close the calls are.
 
 The defaults (aspect 1.4, penalty 0.35) give natural shapes on both
 displays: two windows side by side, four in 2×2, six in 2×3, never a single
-row of narrow columns. No change is recommended. Three calls are worth a
+row of narrow columns. No change is recommended. Four calls are worth a
 look:
 
 - **3 windows become 2×2 with the focused window down the left half**, a
@@ -92,16 +92,25 @@ look:
   laptop is less wide, so four columns would be cramped there. The scores
   are close on both, and the other shape is one press away.
 - **9 windows are 3×3, not 3×4.** 3×4 would leave three cells empty.
+- **When the leftover cells don't fit down the first column, the focused
+  window grows along the top row instead**: 4 windows in 2×3, 5 or 6 in 2×4,
+  and 9 in 3×4, all shapes a repeat press cycles to. So whichever shape you
+  cycle to, the focused window keeps the largest slot.
 
 ## Layouts on 3360×1890
 
-With the default `focusedLarger`, slot 0 is the focused window. When the
-windows don't fill the grid, it grows down the first column to cover the
-leftover cells. The other windows fill the remaining cells left to right,
-then top to bottom. Sketches are to scale, and each border line stands for
-an 8 pt gap.
+With the default `focusedLarger`, slot 0 is the focused window's. When the
+windows don't fill the grid, it takes over the leftover cells: down the first
+column when they fit there, and along the first row otherwise. Either way the
+focused window gets the largest slot. The other windows fill the remaining
+cells left to right, then top to bottom.
 
-### 1 window: 1×1
+Every shape a repeat press cycles to is shown, in cycle order. Sketches are
+to scale, and each border line stands for an 8 pt gap.
+
+### 1 window
+
+#### 1×1, first press
 
 ```
 +---------------------------------------+
@@ -118,7 +127,9 @@ an 8 pt gap.
 +---------------------------------------+
 ```
 
-### 2 windows: 1×2
+### 2 windows
+
+#### 1×2, first press
 
 ```
 +-------------------+-------------------+
@@ -135,7 +146,26 @@ an 8 pt gap.
 +-------------------+-------------------+
 ```
 
-### 3 windows: 2×2
+#### 2×1, second press
+
+```
++---------------------------------------+
+|                                       |
+|                                       |
+|                   0                   |
+|                                       |
+|                                       |
++---------------------------------------+
+|                                       |
+|                   1                   |
+|                                       |
+|                                       |
++---------------------------------------+
+```
+
+### 3 windows
+
+#### 2×2, first press
 
 ```
 +-------------------+-------------------+
@@ -152,7 +182,43 @@ an 8 pt gap.
 +-------------------+-------------------+
 ```
 
-### 4 windows: 2×2
+#### 1×3, second press
+
+```
++------------+-------------+------------+
+|            |             |            |
+|            |             |            |
+|            |             |            |
+|            |             |            |
+|     0      |      1      |     2      |
+|            |             |            |
+|            |             |            |
+|            |             |            |
+|            |             |            |
+|            |             |            |
++------------+-------------+------------+
+```
+
+#### 3×1, third press
+
+```
++---------------------------------------+
+|                                       |
+|                   0                   |
+|                                       |
++---------------------------------------+
+|                   1                   |
+|                                       |
++---------------------------------------+
+|                                       |
+|                   2                   |
+|                                       |
++---------------------------------------+
+```
+
+### 4 windows
+
+#### 2×2, first press
 
 ```
 +-------------------+-------------------+
@@ -169,7 +235,43 @@ an 8 pt gap.
 +-------------------+-------------------+
 ```
 
-### 5 windows: 2×3
+#### 2×3, second press
+
+```
++---------------------------------------+
+|                                       |
+|                                       |
+|                   0                   |
+|                                       |
+|                                       |
++------------+-------------+------------+
+|            |             |            |
+|     1      |      2      |     3      |
+|            |             |            |
+|            |             |            |
++------------+-------------+------------+
+```
+
+#### 1×4, third press
+
+```
++---------+---------+---------+---------+
+|         |         |         |         |
+|         |         |         |         |
+|         |         |         |         |
+|         |         |         |         |
+|    0    |    1    |    2    |    3    |
+|         |         |         |         |
+|         |         |         |         |
+|         |         |         |         |
+|         |         |         |         |
+|         |         |         |         |
++---------+---------+---------+---------+
+```
+
+### 5 windows
+
+#### 2×3, first press
 
 ```
 +------------+-------------+------------+
@@ -186,7 +288,43 @@ an 8 pt gap.
 +------------+-------------+------------+
 ```
 
-### 6 windows: 2×3
+#### 3×2, second press
+
+```
++-------------------+-------------------+
+|                   |                   |
+|                   |         1         |
+|         0         |                   |
+|                   +-------------------+
+|                   |         2         |
+|                   |                   |
++-------------------+-------------------+
+|                   |                   |
+|         3         |         4         |
+|                   |                   |
++-------------------+-------------------+
+```
+
+#### 2×4, third press
+
+```
++---------------------------------------+
+|                                       |
+|                                       |
+|                   0                   |
+|                                       |
+|                                       |
++---------+---------+---------+---------+
+|         |         |         |         |
+|    1    |    2    |    3    |    4    |
+|         |         |         |         |
+|         |         |         |         |
++---------+---------+---------+---------+
+```
+
+### 6 windows
+
+#### 2×3, first press
 
 ```
 +------------+-------------+------------+
@@ -203,7 +341,43 @@ an 8 pt gap.
 +------------+-------------+------------+
 ```
 
-### 7 windows: 2×4
+#### 3×2, second press
+
+```
++-------------------+-------------------+
+|                   |                   |
+|         0         |         1         |
+|                   |                   |
++-------------------+-------------------+
+|         2         |         3         |
+|                   |                   |
++-------------------+-------------------+
+|                   |                   |
+|         4         |         5         |
+|                   |                   |
++-------------------+-------------------+
+```
+
+#### 2×4, third press
+
+```
++-----------------------------+---------+
+|                             |         |
+|                             |         |
+|              0              |    1    |
+|                             |         |
+|                             |         |
++---------+---------+---------+---------+
+|         |         |         |         |
+|    2    |    3    |    4    |    5    |
+|         |         |         |         |
+|         |         |         |         |
++---------+---------+---------+---------+
+```
+
+### 7 windows
+
+#### 2×4, first press
 
 ```
 +---------+---------+---------+---------+
@@ -220,7 +394,26 @@ an 8 pt gap.
 +---------+---------+---------+---------+
 ```
 
-### 8 windows: 2×4
+#### 3×3, second press
+
+```
++------------+-------------+------------+
+|            |             |            |
+|            |      1      |     2      |
+|            |             |            |
+|            +-------------+------------+
+|     0      |      3      |     4      |
+|            |             |            |
+|            +-------------+------------+
+|            |             |            |
+|            |      5      |     6      |
+|            |             |            |
++------------+-------------+------------+
+```
+
+### 8 windows
+
+#### 2×4, first press
 
 ```
 +---------+---------+---------+---------+
@@ -237,7 +430,26 @@ an 8 pt gap.
 +---------+---------+---------+---------+
 ```
 
-### 9 windows: 3×3
+#### 3×3, second press
+
+```
++------------+-------------+------------+
+|            |             |            |
+|            |      1      |     2      |
+|     0      |             |            |
+|            +-------------+------------+
+|            |      3      |     4      |
+|            |             |            |
++------------+-------------+------------+
+|            |             |            |
+|     5      |      6      |     7      |
+|            |             |            |
++------------+-------------+------------+
+```
+
+### 9 windows
+
+#### 3×3, first press
 
 ```
 +------------+-------------+------------+
@@ -252,4 +464,21 @@ an 8 pt gap.
 |     6      |      7      |     8      |
 |            |             |            |
 +------------+-------------+------------+
+```
+
+#### 3×4, second press
+
+```
++---------------------------------------+
+|                                       |
+|                   0                   |
+|                                       |
++---------+---------+---------+---------+
+|    1    |    2    |    3    |    4    |
+|         |         |         |         |
++---------+---------+---------+---------+
+|         |         |         |         |
+|    5    |    6    |    7    |    8    |
+|         |         |         |         |
++---------+---------+---------+---------+
 ```

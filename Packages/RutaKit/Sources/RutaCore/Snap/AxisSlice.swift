@@ -52,26 +52,23 @@ struct AxisSlice: Hashable, Sendable {
         case .trailing: fraction.denominator - fraction.numerator
         }
     }
+
+    /// The cells the slice covers, out of `fraction.denominator`.
+    var cells: Range<Int> {
+        firstCell..<(firstCell + fraction.numerator)
+    }
 }
 
 extension AxisSegment {
-    /// The part of this segment that `slice` covers, with `gap` points between
-    /// neighboring cells.
+    /// The part of this segment that `slice` covers, when the segment is split
+    /// into `slice.fraction.denominator` equal cells with `gap` points between
+    /// neighbors. A slice that covers `k` cells also covers the `k - 1` gaps
+    /// inside it.
     ///
-    /// For `n` cells, each cell is `(length - (n - 1) × gap) / n` long, so the
-    /// cells and the gaps between them add up to exactly this segment. Cell `i`
-    /// starts `i × (cell + gap)` from the lower end. A slice that covers `k`
-    /// cells also covers the `k - 1` gaps inside it.
-    ///
-    /// A gap too big for the segment would make cells negative; they are
-    /// clamped to zero length instead, so a frame never has a negative size.
+    /// ``AxisDivision`` does the arithmetic, the same way it does for the
+    /// smart grid, so the result is already on whole points and inside this
+    /// segment. A gap too big for the segment is dropped (see there).
     func slice(_ slice: AxisSlice, gap: CGFloat) -> AxisSegment {
-        let cellCount = CGFloat(slice.fraction.denominator)
-        let cellLength = max(0, (length - (cellCount - 1) * gap) / cellCount)
-        let coveredCells = CGFloat(slice.fraction.numerator)
-        return AxisSegment(
-            lower: lower + CGFloat(slice.firstCell) * (cellLength + gap),
-            length: coveredCells * cellLength + (coveredCells - 1) * gap
-        )
+        AxisDivision(self, cellCount: slice.fraction.denominator, gap: gap).span(of: slice.cells)
     }
 }

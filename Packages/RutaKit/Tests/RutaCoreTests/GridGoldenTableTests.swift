@@ -67,18 +67,31 @@ struct GridGoldenTableTests {
         #expect(cycle(row.count, in: GridFixtures.laptopArea) == row.laptop)
     }
 
-    @Test("The golden-table document shows the same shapes and layouts")
-    func documentMatches() throws {
+    @Test("The golden-table document shows the same shapes")
+    func documentShapes() throws {
         let document = try String(contentsOf: Self.documentURL, encoding: .utf8)
         for row in Self.table {
             let line = "| \(row.count) | \(row.largeDisplay) | \(row.laptop) |"
             #expect(document.contains(line), "Missing or outdated table row: \(line)")
         }
+    }
+
+    @Test("The golden-table document sketches every shape a repeat press cycles to", arguments: 1...9)
+    func documentLayouts(count: Int) throws {
+        let document = try String(contentsOf: Self.documentURL, encoding: .utf8)
+        let heading = "### \(count) window\(count == 1 ? "" : "s")\n"
+        // The section runs from its heading to the next one at the same level.
+        let section = try #require(
+            document.components(separatedBy: "\n### ").first { "### \($0)\n".hasPrefix(heading) },
+            "Missing section: \(heading)")
         let area = GridFixtures.largeDisplayArea
-        for count in 1...9 {
-            let frames = plan(count, in: area).layout.placements.map(\.frame)
+        let ordinals = ["first", "second", "third"]
+        for variant in 0..<plan(count, in: area).variantCount {
+            let plan = plan(count, in: area, variant: variant)
+            let frames = plan.layout.placements.map(\.frame)
             let sketch = GridFixtures.sketch(frames, in: area, gap: planner.innerGap)
-            #expect(document.contains(sketch), "Missing or outdated sketch for \(count) windows:\n\(sketch)")
+            let block = "#### \(plan.shape), \(ordinals[variant]) press\n\n```\n\(sketch)\n```"
+            #expect(section.contains(block), "Missing or outdated sketch for \(count) windows:\n\(block)")
         }
     }
 }

@@ -4,8 +4,8 @@ import CoreGraphics
 ///
 /// Slots separate a layout's *topology* (which cells each window gets) from
 /// its *geometry* (where those cells are, in points). Each ``UnevenStrategy``
-/// only has to say which cells its slots cover; ``GridAxis`` turns cells into
-/// rounded edges the same way for all of them.
+/// only has to say which cells its slots cover; ``AxisDivision`` turns cells
+/// into rounded edges the same way for all of them, and for snapping too.
 struct GridSlot: Hashable, Sendable {
     /// The rows the slot covers, top to bottom.
     let rows: Range<Int>
@@ -26,19 +26,18 @@ extension GridSlot {
         self.init(rows: row..<(row + 1), columns: column..<(column + 1), columnsInRow: columnsInRow)
     }
 
+    /// Whether the slot covers the cell at `row`, `column`.
+    func covers(row: Int, column: Int) -> Bool {
+        rows.contains(row) && columns.contains(column)
+    }
+
     /// Where the slot sits in `area`.
     ///
-    /// - Parameter rowAxis: The grid's rows across the area's height. Every
-    ///   slot shares it, so rows line up across the whole grid.
-    func frame(in area: CGRect, rowAxis: GridAxis, gap: CGFloat) -> CGRect {
-        let columnAxis = GridAxis(from: area.minX, to: area.maxX, cellCount: columnsInRow, gap: gap)
-        let horizontal = columnAxis.span(of: columns)
-        let vertical = rowAxis.span(of: rows)
-        return CGRect(
-            x: horizontal.lowerBound,
-            y: vertical.lowerBound,
-            width: horizontal.upperBound - horizontal.lowerBound,
-            height: vertical.upperBound - vertical.lowerBound)
+    /// - Parameter rowDivision: The area's height split into the grid's rows.
+    ///   Every slot shares it, so rows line up across the whole grid.
+    func frame(in area: CGRect, rowDivision: AxisDivision, gap: CGFloat) -> CGRect {
+        let columnDivision = AxisDivision(area.horizontalSegment, cellCount: columnsInRow, gap: gap)
+        return CGRect(horizontal: columnDivision.span(of: columns), vertical: rowDivision.span(of: rows))
     }
 }
 
@@ -46,8 +45,8 @@ extension UnevenStrategy {
     /// The slots for `count` windows in a grid of `shape`, in slot order.
     ///
     /// Slot order is reading order (left to right, then top to bottom), except
-    /// that under ``focusedLarger`` the large slot comes first, because the
-    /// focused window is ordered first.
+    /// that under ``focusedLarger`` the focused window's large slot comes
+    /// first, because the focused window is ordered first.
     ///
     /// - Precondition: `count` is between 0 and `shape.capacity`. A shape
     ///   whose last rows would be empty is allowed: those rows stay empty.
@@ -62,16 +61,13 @@ extension UnevenStrategy {
         case .stretchLastRow:
             return Self.stretchedSlots(for: count, in: shape)
         case .focusedLarger:
-            if leftover == 0 {
+            guard leftover > 0 else {
                 return Self.uniformSlots(for: count, in: shape)
             }
-            // The large slot absorbs the leftover cells by growing down the
-            // first column, so it can only take as many as there are rows
-            // below the first.
-            if leftover < shape.rows {
-                return Self.focusedSlots(spanningRows: leftover + 1, in: shape)
+            guard let large = Self.focusedSlot(absorbing: leftover, in: shape) else {
+                return Self.stretchedSlots(for: count, in: shape)
             }
-            return Self.stretchedSlots(for: count, in: shape)
+            return Self.slots(around: large, in: shape)
         }
     }
 
@@ -94,14 +90,33 @@ extension UnevenStrategy {
         return fullRows + stretchedRow
     }
 
-    /// Slot 0 is the first column's top `spannedRows` cells. The other slots
-    /// take the remaining cells, left to right and top to bottom.
-    private static func focusedSlots(spanningRows spannedRows: Int, in shape: GridShape) -> [GridSlot] {
-        let large = GridSlot(rows: 0..<spannedRows, columns: 0..<1, columnsInRow: shape.columns)
+    /// The focused window's slot: the top-left cell plus the `leftover` cells
+    /// that would otherwise stay empty, so it's the largest slot in the grid.
+    ///
+    /// It grows down the first column when the leftover cells fit there,
+    /// which gives the familiar "main and stack" layout: 3 windows in 2×2 put
+    /// the focused one down the left half. When there are more leftover cells
+    /// than rows below the first, it grows along the first row instead: 4
+    /// windows in 2×3 put the focused one across the top. Nil when the cells
+    /// fit neither way. Shapes the planner ranks never get there: they have
+    /// no empty row, so fewer leftover cells than columns.
+    private static func focusedSlot(absorbing leftover: Int, in shape: GridShape) -> GridSlot? {
+        if leftover < shape.rows {
+            return GridSlot(rows: 0..<(leftover + 1), columns: 0..<1, columnsInRow: shape.columns)
+        }
+        if leftover < shape.columns {
+            return GridSlot(rows: 0..<1, columns: 0..<(leftover + 1), columnsInRow: shape.columns)
+        }
+        return nil
+    }
+
+    /// `large` first, then one slot for each cell it doesn't cover, left to
+    /// right and top to bottom.
+    private static func slots(around large: GridSlot, in shape: GridShape) -> [GridSlot] {
         let remaining = (0..<shape.rows).flatMap { row in
             (0..<shape.columns).compactMap { column -> GridSlot? in
-                let isUnderLargeSlot = column == 0 && row < spannedRows
-                return isUnderLargeSlot ? nil : GridSlot(row: row, column: column, columnsInRow: shape.columns)
+                large.covers(row: row, column: column)
+                    ? nil : GridSlot(row: row, column: column, columnsInRow: shape.columns)
             }
         }
         return [large] + remaining

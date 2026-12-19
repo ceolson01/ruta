@@ -63,15 +63,49 @@ struct GridSlotTests {
     }
 
     @Test(
-        "Focused larger falls back to stretching when the leftover cells don't fit in a column",
+        "Focused larger grows along the first row when the leftover cells don't fit down the first column",
         arguments: [
-            (GridShape(rows: 2, columns: 4), 6), (GridShape(rows: 2, columns: 3), 4),
-            (GridShape(rows: 3, columns: 4), 9),
+            // 4 windows after one repeat press: the focused window across the top.
+            (GridShape(rows: 2, columns: 3), 4, [(1, 0), (1, 1), (1, 2)]),
+            // 5 windows in 2×4: the whole top row.
+            (GridShape(rows: 2, columns: 4), 5, [(1, 0), (1, 1), (1, 2), (1, 3)]),
+            // 6 windows in 2×4: three cells of the top row, one beside it.
+            (GridShape(rows: 2, columns: 4), 6, [(0, 3), (1, 0), (1, 1), (1, 2), (1, 3)]),
+            // 9 windows in 3×4: the whole top row, eight below.
+            (GridShape(rows: 3, columns: 4), 9, [(1, 0), (1, 1), (1, 2), (1, 3), (2, 0), (2, 1), (2, 2), (2, 3)]),
         ])
+    func focusedLargerAlongFirstRow(shape: GridShape, count: Int, others: [(Int, Int)]) {
+        let slots = UnevenStrategy.focusedLarger.slots(for: count, in: shape)
+        let leftover = shape.capacity - count
+        #expect(slots.first == GridSlot(rows: 0..<1, columns: 0..<(leftover + 1), columnsInRow: shape.columns))
+        #expect(Array(slots.dropFirst()) == cells(others, columns: shape.columns))
+    }
+
+    @Test(
+        "Focused larger stretches the last row only when the leftover cells fit neither way",
+        arguments: [(GridShape(rows: 2, columns: 2), 1), (GridShape(rows: 3, columns: 3), 4)])
     func focusedLargerFallback(shape: GridShape, count: Int) {
         #expect(
             UnevenStrategy.focusedLarger.slots(for: count, in: shape)
                 == UnevenStrategy.stretchLastRow.slots(for: count, in: shape))
+    }
+
+    @Test("Whenever the leftover cells fit a column or a row, slot 0 takes all of them")
+    func focusedLargerTakesEveryLeftoverCell() {
+        for rows in 1...6 {
+            for columns in 1...8 {
+                let shape = GridShape(rows: rows, columns: columns)
+                for count in 1..<shape.capacity {
+                    let leftover = shape.capacity - count
+                    guard leftover < rows || leftover < columns else { continue }
+                    let slots = UnevenStrategy.focusedLarger.slots(for: count, in: shape)
+                    let context: Comment = "\(count) windows in \(shape)"
+                    #expect(slots[0].rows.count * slots[0].columns.count == leftover + 1, context)
+                    #expect(slots.dropFirst().allSatisfy { $0.rows.count == 1 && $0.columns.count == 1 }, context)
+                    #expect(slots.allSatisfy { $0.columnsInRow == columns }, context)
+                }
+            }
+        }
     }
 
     @Test(

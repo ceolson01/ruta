@@ -39,15 +39,22 @@ enum SnapGeometry {
         return fit(CGRect(horizontal: horizontal, vertical: vertical), in: destination)
     }
 
-    /// `rect` with each edge (`minX`, `maxX`, `minY`, `maxY`) rounded to a whole point.
+    /// `rect` with each edge (`minX`, `maxX`, `minY`, `maxY`) rounded to the
+    /// nearest whole point.
     ///
     /// Windows sit on whole points, and Accessibility rounds fractional frames
-    /// in its own way. Rounding here, edge by edge, means neighboring tiles
+    /// in its own way. Rounding here, edge by edge, means neighboring windows
     /// keep exactly the gap between them: see ``AxisSegment/roundedToWholePoints()``.
     static func roundedToWholePoints(_ rect: CGRect) -> CGRect {
         CGRect(
             horizontal: rect.horizontalSegment.roundedToWholePoints(),
             vertical: rect.verticalSegment.roundedToWholePoints()
         )
+    }
+
+    /// The largest rectangle with whole-point edges inside `rect`: see
+    /// ``AxisSegment/roundedInward()``.
+    static func roundedInward(_ rect: CGRect) -> CGRect {
+        CGRect(horizontal: rect.horizontalSegment.roundedInward(), vertical: rect.verticalSegment.roundedInward())
     }
 }

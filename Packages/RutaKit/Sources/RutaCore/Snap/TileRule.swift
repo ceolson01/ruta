@@ -87,7 +87,11 @@ struct TileRule: Hashable, Sendable {
     static let maximize = TileRule(axis: .fixed(.horizontal), anchor: .leading, sizes: [.whole], crossSlice: .whole)
 
     /// The frame for `size` along the main axis, inside `area`, with `gap`
-    /// points between neighboring cells. Not yet rounded to whole points.
+    /// points between neighboring cells.
+    ///
+    /// Each axis is an ``AxisDivision``, so the frame is already on whole
+    /// points and inside `area`, and it matches the smart grid's cells for
+    /// the same area and gap.
     func frame(size: SnapFraction, in area: CGRect, gap: CGFloat, orientation: DisplayOrientation) -> CGRect {
         let mainAxis = axis.resolved(for: orientation)
         let main = area.segment(along: mainAxis).slice(AxisSlice(fraction: size, anchor: anchor), gap: gap)

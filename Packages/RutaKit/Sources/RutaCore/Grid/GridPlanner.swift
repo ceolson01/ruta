@@ -10,8 +10,9 @@ import CoreGraphics
 /// 2. **Order the windows.** ``WindowOrdering`` decides which window fills
 ///    which slot: the focused window first, then grouped by app, by default.
 /// 3. **Place the slots.** The ``UnevenStrategy`` decides which cells each
-///    slot covers when the windows don't fill the grid, and ``GridAxis``
-///    turns cells into frames on whole points with exact gaps.
+///    slot covers when the windows don't fill the grid, and ``AxisDivision``
+///    turns cells into frames on whole points with exact gaps, by the same
+///    rules snapping uses.
 public struct GridPlanner: Sendable {
     /// How many of the best-ranked shapes pressing a tile hotkey again cycles
     /// through. Each press should offer a real alternative, and the way back
@@ -20,14 +21,30 @@ public struct GridPlanner: Sendable {
     /// past the third are slivers, such as one row of many narrow columns.
     static let cycleVariantLimit = 3
 
-    public var options: GridOptions
-    /// Space between neighboring cells, in points. Rounded to whole points,
-    /// and dropped if the gaps alone would fill the area.
-    public var innerGap: CGFloat
+    /// How shapes are chosen and filled. Always validated: see
+    /// ``init(options:innerGap:)``.
+    public let options: GridOptions
+    /// Space between neighboring cells, in points. Always validated: see
+    /// ``init(options:innerGap:)``. Layouts round it to whole points, and
+    /// drop it if the gaps alone would fill the area.
+    public let innerGap: CGFloat
 
+    /// A planner for these settings.
+    ///
+    /// Both are validated here, by ``GridOptions/validated()`` and the same
+    /// rule ``GapOptions/validated()`` applies to an inner gap, so the planner
+    /// works with any values, including ones from a hand-edited config that
+    /// never went through ``RutaConfig/validated()``. The rules live in those
+    /// methods only.
+    ///
+    /// - Parameters:
+    ///   - options: How shapes are ranked and how windows fill them.
+    ///   - innerGap: ``GapOptions/inner``. The screen-edge gaps aren't needed:
+    ///     the area passed to ``plan(windows:in:variant:appOrder:)`` already
+    ///     leaves them out.
     public init(options: GridOptions, innerGap: CGFloat) {
-        self.options = options
-        self.innerGap = innerGap
+        self.options = options.validated()
+        self.innerGap = GapOptions.validatedInnerGap(innerGap)
     }
 
     /// Candidate shapes for `count` windows in an area of `size`, best first.
@@ -40,9 +57,14 @@ public struct GridPlanner: Sendable {
         GridShapeRanker(options: options, gap: innerGap).rankedShapes(count: count, in: size)
     }
 
-    /// Frames for `count` slots laid out as `shape` inside `area`, in slot
-    /// order (left to right, then top to bottom). Slot 0 is the primary slot:
-    /// the larger one under ``UnevenStrategy/focusedLarger``.
+    /// Frames for `count` slots laid out as `shape` inside `area`, in slot order.
+    ///
+    /// Slot order is reading order (left to right, then top to bottom), with
+    /// one exception. Under ``UnevenStrategy/focusedLarger``, slot 0 is the
+    /// focused window's and, when the windows leave cells empty, it takes
+    /// them over to become the largest slot: it grows down the first column
+    /// if they fit there, and along the first row otherwise. The other slots
+    /// follow in reading order over the cells it leaves.
     ///
     /// Every edge is a whole point, neighbors are exactly ``innerGap`` apart,
     /// and no frame leaves `area` (a fractional area is first shrunk to whole
@@ -50,9 +72,9 @@ public struct GridPlanner: Sendable {
     ///
     /// - Precondition: `count` is between 0 and `shape.capacity`.
     public func slotFrames(shape: GridShape, count: Int, in area: CGRect) -> [CGRect] {
-        let rowAxis = GridAxis(from: area.minY, to: area.maxY, cellCount: shape.rows, gap: innerGap)
+        let rowDivision = AxisDivision(area.verticalSegment, cellCount: shape.rows, gap: innerGap)
         return options.unevenStrategy.slots(for: count, in: shape).map { slot in
-            slot.frame(in: area, rowAxis: rowAxis, gap: innerGap)
+            slot.frame(in: area, rowDivision: rowDivision, gap: innerGap)
         }
     }
 
@@ -76,7 +98,7 @@ public struct GridPlanner: Sendable {
             return TilePlan(layout: LayoutPlan(), shape: GridShape(rows: 1, columns: 1), variant: 0, variantCount: 0)
         }
         let variants = cycleVariants(count: windows.count, in: area.size)
-        let index = Self.wrap(variant, count: variants.count)
+        let index = variant.wrapped(into: variants.count)
         let shape = variants[index]
 
         let ordered = WindowOrdering(options: options, appOrder: appOrder).ordered(windows)
@@ -92,12 +114,5 @@ public struct GridPlanner: Sendable {
     private func cycleVariants(count: Int, in size: CGSize) -> [GridShape] {
         let limit = options.cycleOnRepeat ? Self.cycleVariantLimit : 1
         return Array(rankedShapes(count: count, in: size).prefix(limit))
-    }
-
-    /// `value` wrapped into `0..<count`, for negative values too. Swift's `%`
-    /// keeps the sign of the left side (-1 % 3 is -1), hence the second step.
-    private static func wrap(_ value: Int, count: Int) -> Int {
-        let remainder = value % count
-        return remainder < 0 ? remainder + count : remainder
     }
 }

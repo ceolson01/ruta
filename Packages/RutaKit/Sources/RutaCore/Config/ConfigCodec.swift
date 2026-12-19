@@ -8,6 +8,10 @@ import Foundation
 public struct ConfigCodec: Sendable {
     private let migration: ConfigMigration
 
+    /// A codec that upgrades old files with `migration`.
+    ///
+    /// - Parameter migration: Ruta's real migrations by default. Tests pass
+    ///   synthetic steps to check the pipeline runs them.
     public init(migration: ConfigMigration = .standard) {
         self.migration = migration
     }
@@ -16,7 +20,8 @@ public struct ConfigCodec: Sendable {
     ///
     /// Throws only when the data can't be a config at all (not JSON, not an
     /// object, or a migration is missing). Individual bad values fall back to
-    /// their defaults instead.
+    /// their defaults instead, each logged as a warning naming its key (see
+    /// ``ConfigFallback``), and the result is ``RutaConfig/validated()``.
     public func decode(_ data: Data) throws(ConfigDecodingError) -> RutaConfig {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw .notAJSONObject

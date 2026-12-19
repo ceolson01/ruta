@@ -50,6 +50,34 @@ struct SnapPlannerWindowTests {
     }
 
     @Test(
+        "A step from a hand-edited config is validated before it's used",
+        arguments: [
+            // Negative: the smallest allowed step, 1 point, rather than
+            // "larger" shrinking the window.
+            (-30, CGRect(x: 499, y: 299, width: 802, height: 402)),
+            // Not a number: the default 30-point step.
+            (.nan, CGRect(x: 470, y: 270, width: 860, height: 460)),
+            // Huge: the largest allowed step, 500 points. The left, top and
+            // bottom edges stop at the area's edges.
+            (1e9, CGRect(x: 0, y: 0, width: 1800, height: 1080)),
+        ] as [(CGFloat, CGRect)]
+    )
+    func validatesStep(step: CGFloat, expected: CGRect) {
+        var scenario = SnapScenario(display: SnapFixtures.landscape, gaps: .none)
+        scenario.options = SnapOptions(resizeStep: step)
+        #expect(scenario.planner.options == SnapOptions(resizeStep: step).validated())
+        let window = CGRect(x: 500, y: 300, width: 800, height: 400)
+        #expect(scenario.frame(.larger, window: window) == expected)
+    }
+
+    @Test("Gaps from a hand-edited config are validated before they're used")
+    func validatesGaps() {
+        let gaps = GapOptions(inner: -8, screenEdge: EdgeInsets(top: .nan, left: -5, bottom: 1e9, right: .infinity))
+        let planner = SnapPlanner(gaps: gaps, options: SnapOptions())
+        #expect(planner.gaps == GapOptions(inner: 0, screenEdge: EdgeInsets(top: 8, left: 0, bottom: 200, right: 8)))
+    }
+
+    @Test(
         "A window off its display's usable area is pulled back in",
         arguments: [SnapAction.center, .larger, .smaller]
     )

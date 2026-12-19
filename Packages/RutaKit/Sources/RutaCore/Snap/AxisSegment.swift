@@ -84,14 +84,29 @@ extension AxisSegment {
 // MARK: - Rounding
 
 extension AxisSegment {
-    /// This segment with each end rounded to a whole point.
+    /// This segment with each end rounded to the nearest whole point, halves going up.
     ///
     /// Each *end* is rounded, rather than the start and the length, so that two
     /// segments that meet (or sit a whole-point gap apart) before rounding
     /// still do afterwards: they share the coordinate where they meet, and the
     /// same coordinate always rounds the same way.
+    ///
+    /// Rounding to the nearest whole point never crosses one, so a segment
+    /// that lies within whole-point bounds still does once rounded. That is
+    /// why ``SnapPlanner`` first shrinks its area with ``roundedInward()``.
     func roundedToWholePoints() -> AxisSegment {
         AxisSegment(lower: Self.roundHalfUp(lower), upper: Self.roundHalfUp(upper))
+    }
+
+    /// The whole-point segment inside this one: the lower end rounded up and
+    /// the upper end rounded down.
+    ///
+    /// Rounding the ends of an *area* outward, or to the nearest point, could
+    /// put a window up to half a point outside it. A segment with no whole
+    /// point inside it becomes empty, at its rounded-up lower end.
+    func roundedInward() -> AxisSegment {
+        let lower = self.lower.rounded(.up)
+        return AxisSegment(lower: lower, upper: max(lower, upper.rounded(.down)))
     }
 
     /// Rounds to the nearest whole number, with halves going up (toward +∞).
@@ -102,7 +117,7 @@ extension AxisSegment {
     /// would round to -5...4 and grow to 9 points. Rounding halves up gives
     /// -4...4 instead. It shifts with the value (`x + 1` rounds to the rounding
     /// of `x`, plus 1), so whole-point distances survive anywhere on the desktop.
-    private static func roundHalfUp(_ value: CGFloat) -> CGFloat {
+    static func roundHalfUp(_ value: CGFloat) -> CGFloat {
         (value + 0.5).rounded(.down)
     }
 }

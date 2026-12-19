@@ -9,7 +9,8 @@ enum ResizeDirection: Hashable, Sendable {
 /// The "larger" and "smaller" actions: grow or shrink a window by one step.
 ///
 /// Every edge of the window moves `step` points, outward for larger and inward
-/// for smaller, so a free-floating window keeps its center. An edge that
+/// for smaller, so a free-floating window keeps its center and changes by
+/// twice the step in each dimension. An edge that
 /// touches the edge of the usable area is *pinned* and stays put instead: a
 /// window snapped to the left half grows to the right, and one snapped to the
 /// top-left quarter grows right and down. Without pins, "larger" would push a
@@ -20,16 +21,11 @@ enum ResizeDirection: Hashable, Sendable {
 /// the area's edges.
 struct WindowResize: Hashable, Sendable {
     let direction: ResizeDirection
-    /// How far each moving edge travels, in points. Never negative.
+    /// How far each moving edge travels, in points. Positive and finite:
+    /// ``SnapPlanner`` passes ``SnapOptions/resizeStep`` after
+    /// ``SnapOptions/validated()`` has forced it into range, so "larger" can
+    /// never shrink a window or "smaller" push one out of the area.
     let step: CGFloat
-
-    /// - Parameter step: How far each moving edge travels. A negative step
-    ///   (possible in a hand-edited config) counts as zero, so "larger" can
-    ///   never shrink a window or "smaller" push one out of the area.
-    init(direction: ResizeDirection, step: CGFloat) {
-        self.direction = direction
-        self.step = max(0, step)
-    }
 
     /// The smallest size "smaller" shrinks a window to in `area`: a quarter of
     /// the area in each dimension, but at least 200 × 150 points.
@@ -88,8 +84,10 @@ struct EdgePins: Hashable, Sendable {
 
     /// How close, in points, an end must be to the area's end to count as touching it.
     ///
-    /// Snapped frames are rounded to whole points, so a window snapped against
-    /// an area edge that isn't on a whole point sits up to half a point away from it.
+    /// Ruta's own snapped frames touch the (whole-point) area exactly, but a
+    /// window can end up a point off an edge: an app may nudge the frame it
+    /// was given, or the window was placed by hand or by another tool. A
+    /// point of slack still treats such a window as snapped to that edge.
     static let touchTolerance: CGFloat = 1
 
     /// How many ends are free to move: 0, 1 or 2.

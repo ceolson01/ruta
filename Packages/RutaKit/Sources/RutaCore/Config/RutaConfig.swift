@@ -12,15 +12,24 @@ public struct RutaConfig: Hashable, Sendable, Codable {
     /// The schema version this build writes. Bump it when a change needs a migration.
     public static let currentSchemaVersion = 1
 
+    /// The schema version of the file this came from, after migration: always
+    /// ``currentSchemaVersion`` once ``ConfigCodec`` has decoded it.
     public var schemaVersion: Int
+    /// App-wide options.
     public var general: GeneralOptions
+    /// Space between windows, and between windows and the screen edges.
     public var gaps: GapOptions
+    /// How the smart grid chooses and fills its shape.
     public var grid: GridOptions
+    /// How snapping a single window behaves.
     public var snap: SnapOptions
+    /// Saved app groups, each tiled together with one hotkey.
     public var groups: [AppGroup]
     /// Apps Ruta never moves, by bundle identifier.
     public var ignoredBundleIDs: [String]
 
+    /// A config with the defaults for anything not given. Any values are
+    /// accepted here; ``validated()`` forces them into range.
     public init(
         schemaVersion: Int = RutaConfig.currentSchemaVersion,
         general: GeneralOptions = GeneralOptions(),
@@ -39,13 +48,17 @@ public struct RutaConfig: Hashable, Sendable, Codable {
         self.ignoredBundleIDs = ignoredBundleIDs
     }
 
+    /// The config a fresh install uses, and the one used when there's no
+    /// config file yet.
     public static let `default` = RutaConfig()
 }
 
 /// App-wide options.
 public struct GeneralOptions: Hashable, Sendable, Codable {
+    /// Whether Ruta shows its icon in the menu bar.
     public var showMenuBarIcon: Bool
 
+    /// App-wide options; the menu bar icon shows by default.
     public init(showMenuBarIcon: Bool = true) {
         self.showMenuBarIcon = showMenuBarIcon
     }
@@ -58,21 +71,28 @@ public struct GapOptions: Hashable, Sendable, Codable {
     /// Space between windows and each edge of the visible screen area.
     public var screenEdge: EdgeInsets
 
+    /// Gaps of 8 points by default, between windows and at every screen edge.
+    /// Any values are accepted here; ``validated()`` forces them into range.
     public init(inner: CGFloat = 8, screenEdge: EdgeInsets = EdgeInsets(all: 8)) {
         self.inner = inner
         self.screenEdge = screenEdge
     }
 
+    /// No gaps at all: windows touch each other and the screen edges.
     public static let none = GapOptions(inner: 0, screenEdge: .zero)
 }
 
 /// A named set of apps that can be tiled together with one hotkey.
 public struct AppGroup: Hashable, Sendable, Codable, Identifiable {
+    /// A stable identity. Commands refer to a group by it (see
+    /// ``TileScope/group(_:)``), so renaming the group breaks nothing.
     public var id: UUID
+    /// The name shown in menus and settings.
     public var name: String
     /// The apps in the group. Their order is the order their windows fill the grid.
     public var apps: [AppIdentity]
 
+    /// A group with a fresh `id` unless one is given.
     public init(id: UUID = UUID(), name: String, apps: [AppIdentity]) {
         self.id = id
         self.name = name
@@ -82,10 +102,13 @@ public struct AppGroup: Hashable, Sendable, Codable, Identifiable {
 
 /// A persistent reference to an app.
 public struct AppIdentity: Hashable, Sendable, Codable {
+    /// The app's bundle identifier, such as `com.apple.Terminal`: what
+    /// matches the app's windows, since names can be localized or change.
     public var bundleID: String
     /// Saved for display, so the name still shows when the app isn't running.
     public var name: String
 
+    /// A reference to the app with `bundleID`, shown as `name`.
     public init(bundleID: String, name: String) {
         self.bundleID = bundleID
         self.name = name
