@@ -42,8 +42,7 @@ final class ApplicationObserverPool: ObserverAttaching {
             do {
                 observers[application.pid] = try ApplicationObserver.attach(to: application, publish: publish)
             } catch {
-                let reason = String(describing: error)
-                logger.info("Can't observe \(application.name, privacy: .public) yet: \(reason, privacy: .public)")
+                logger.info("Can't observe \(application.name, privacy: .public) yet: \(error, privacy: .public)")
             }
         }
     }

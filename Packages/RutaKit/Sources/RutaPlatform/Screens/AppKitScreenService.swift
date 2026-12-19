@@ -10,6 +10,7 @@ import RutaCore
 /// cache. Frames are converted to global display coordinates here, at the
 /// boundary, so nothing past this point sees AppKit's flipped y axis.
 public struct AppKitScreenService: ScreenProviding {
+    /// Creates the service. It holds no state: every call reads `NSScreen`.
     public init() {}
 
     /// Every connected display, in global display coordinates.

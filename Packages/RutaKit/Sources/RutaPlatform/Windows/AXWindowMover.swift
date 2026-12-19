@@ -39,7 +39,7 @@ struct AXWindowMover: Sendable {
         do {
             windows = try windowsByID(of: owner)
         } catch {
-            log.info("Couldn't read the windows of pid \(batch.pid): \(String(describing: error), privacy: .public)")
+            log.info("Couldn't read the windows of pid \(batch.pid): \(error, privacy: .public)")
             report.record(batch.placements, as: .failed(error.moveFailure))
             return
         }

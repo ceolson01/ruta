@@ -100,7 +100,7 @@ struct AXWindowReader: Sendable {
         } catch {
             guard error.scope != .application else { throw error }
             log.debug(
-                "Skipped a window of \(app.name, privacy: .public): \(String(describing: error), privacy: .public)")
+                "Skipped a window of \(app.name, privacy: .public): \(error, privacy: .public)")
             return nil
         }
         switch attributes.eligibility(onScreen: onScreen) {
@@ -132,7 +132,7 @@ struct AXWindowReader: Sendable {
         log.info(
             """
             Couldn't read the windows of \(app.name, privacy: .public) (pid \(app.pid)): \
-            \(String(describing: failure), privacy: .public)
+            \(failure, privacy: .public)
             """)
     }
 }

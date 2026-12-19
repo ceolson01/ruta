@@ -50,17 +50,18 @@ private let logger = Logger.ruta(.events)
 @AXActor
 final class ApplicationObserver {
     /// Why an observer is detaching, which decides how much cleanup it does.
-    enum DetachReason: Hashable, Sendable {
+    /// The raw value is how the reason reads in the log.
+    enum DetachReason: String, Hashable, Sendable {
         /// The app quit. Its registrations died with the process, so there's
         /// nothing to unregister. Its windows closed with it, but no
         /// destroyed notification will come for them, so the observer reports
         /// each tracked window as destroyed itself.
-        case applicationTerminated
+        case applicationTerminated = "the app quit"
         /// Ruta stopped observing (the monitor stopped, or Accessibility
         /// access was revoked). The app is still running, so every
         /// registration is removed from it. Its windows still exist, so
         /// nothing is reported.
-        case observationEnded
+        case observationEnded = "observation ended"
     }
 
     let application: RunningApplication
@@ -148,8 +149,8 @@ final class ApplicationObserver {
 
         self.callbackContext = nil
         callbackContext.release()  // Balances the passRetained in start().
-        let reasonText = String(describing: reason)
-        logger.debug("Stopped observing \(self.application.name, privacy: .public) (\(reasonText, privacy: .public))")
+        logger.debug(
+            "Stopped observing \(self.application.name, privacy: .public): \(reason.rawValue, privacy: .public)")
     }
 
     /// Handles one notification. Called by ``observerCallback`` on the AX thread.
@@ -203,9 +204,8 @@ final class ApplicationObserver {
         do {
             existing = try applicationElement.value(of: .windows) ?? []
         } catch {
-            let reason = String(describing: error)
             logger.debug(
-                "Couldn't list \(self.application.name, privacy: .public)'s windows: \(reason, privacy: .public)")
+                "Couldn't list \(self.application.name, privacy: .public)'s windows: \(error, privacy: .public)")
             return
         }
         for window in existing {
@@ -230,8 +230,7 @@ final class ApplicationObserver {
                 }
                 return
             } catch {
-                let reason = String(describing: error)
-                logger.debug("Couldn't register \(notification.name, privacy: .public): \(reason, privacy: .public)")
+                logger.debug("Couldn't register \(notification.name, privacy: .public): \(error, privacy: .public)")
             }
         }
     }
