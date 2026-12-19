@@ -5,10 +5,11 @@
 ```
 Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (AppEnvironment)
  │                              builds concrete adapters and injects them into use cases.
- ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver, UndoHistory,
- │                              CycleTracker, MarkedWindows, ConfigController,
- │                              AccessibilityStatus, GroupShortcutNames. Main actor.
- │                              Tested with fakes.
+ ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver and its
+ │                              TargetDisplayRule, UndoHistory, CycleTracker,
+ │                              MarkedWindows, ConfigController, AccessibilityStatus,
+ │                              GroupShortcutNames, and the app picker's AppPickerModel.
+ │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              CGEventTap, SMAppService, config file storage.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
@@ -43,7 +44,10 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    reads only those apps' windows, so a busy unrelated app can't slow it down.
 4. For tiling, `ScopeResolver` turns the scope (frontmost app, all visible, a group, picked
    apps, marked windows) into windows, a target display and its usable area, after dropping
-   ignored apps. Snapping uses the focused window and its display. Snapping a window of an
+   ignored apps. The target display is `TargetDisplayRule`: the focused window's display, or
+   without one the frontmost in-scope window's, and only windows on it are tiled. The app
+   picker applies the same rule to the apps it offers, so each row counts exactly the windows
+   tiling it moves. Snapping uses the focused window and its display. Snapping a window of an
    ignored app, or tiling an ignored frontmost app, ends in "nothing to do: <app> is ignored".
 5. A pure planner, `SnapPlanner` or `GridPlanner`, built from the current config, returns a
    `LayoutPlan`.

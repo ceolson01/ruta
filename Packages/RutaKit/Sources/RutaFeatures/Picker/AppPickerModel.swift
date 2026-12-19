@@ -62,7 +62,7 @@ public final class AppPickerModel {
     public private(set) var phase: Phase = .loading
 
     /// Every app on offer, in the order
-    /// ``PickableApp/apps(owning:ignoring:)`` gives them. Empty until
+    /// ``PickableApp/apps(owning:ignoring:on:)`` gives them. Empty until
     /// ``showApps(_:)``.
     public private(set) var apps: [PickableApp] = []
 

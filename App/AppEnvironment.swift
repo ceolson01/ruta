@@ -69,7 +69,7 @@ final class AppEnvironment {
         let hotkeys = HotkeyCatalog(configuration: configuration)
         let scenes = ScenePresenter()
         let appPicker = AppPickerController(
-            windows: windowService, configuration: configuration, perform: dispatcher.submit)
+            windows: windowService, screens: screens, configuration: configuration, perform: dispatcher.submit)
 
         self.permissionMonitor = permissionMonitor
         self.eventMonitor = eventMonitor

@@ -8,7 +8,8 @@
 //
 //   Commands/     CommandDispatcher, the one entry point for every command;
 //                 the outcomes it reports; CycleTracker for repeat presses.
-//   Scopes/       ScopeResolver: which windows a tile command arranges, where.
+//   Scopes/       ScopeResolver: which windows a tile command arranges, where;
+//                 TargetDisplayRule, the display rule it shares with the picker.
 //   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where.
 //   Marks/        MarkedWindows, kept current by window-destroyed events.
 //   Config/       ConfigController, the owner of the live config.

@@ -27,6 +27,13 @@ import os
 /// shows that it's loading. Nothing is cached: each opening reads the
 /// windows fresh.
 ///
+/// ## Which windows
+/// The tile command acts on one display (``TargetDisplayRule``), so the
+/// picker lists and counts only the windows on that display, applying the
+/// same rule to the focused window it read when opening and the displays
+/// it reads with the windows. A row's count is then exactly what tiling it
+/// moves.
+///
 /// ## Closing
 /// Escape, tiling, or clicking anywhere outside the panel closes it. The
 /// panel never activated Ruta, so the app the user was in is still the
@@ -45,6 +52,8 @@ final class AppPickerController {
 
     /// Lists the windows, and so the apps, to pick from.
     private let windows: any WindowProviding
+    /// Reads the displays, to find the one tiling will act on.
+    private let screens: any ScreenProviding
     /// Supplies the ignored apps and saves new groups.
     private let configuration: ConfigController
     /// Runs the tile command for the picked apps.
@@ -62,13 +71,15 @@ final class AppPickerController {
 
     /// - Parameters:
     ///   - windows: Lists the running apps.
+    ///   - screens: Reads the displays.
     ///   - configuration: The live config.
     ///   - perform: Runs the command the picker produces.
     init(
-        windows: any WindowProviding, configuration: ConfigController,
+        windows: any WindowProviding, screens: any ScreenProviding, configuration: ConfigController,
         perform: @escaping @MainActor (RutaCommand) -> Void
     ) {
         self.windows = windows
+        self.screens = screens
         self.configuration = configuration
         self.perform = perform
     }
@@ -109,20 +120,29 @@ final class AppPickerController {
         // Not cancelled if the picker closes first: Accessibility reads
         // can't be interrupted, and filling a model nobody shows is harmless.
         let windows = windows
+        let screens = screens
         let ignored = Set(configuration.config.ignoredBundleIDs)
         Task {
-            await Self.loadApps(into: model, from: windows, ignoring: ignored)
+            await Self.loadApps(
+                into: model, from: windows, on: screens, focusedWindowFrame: focusedWindowFrame, ignoring: ignored)
         }
     }
 
-    /// Reads the eligible windows once and offers their apps, or shows that
-    /// access is missing.
+    /// Reads the eligible windows and the displays once and offers the apps
+    /// with windows on the display tiling will act on, or shows that access
+    /// is missing.
+    ///
+    /// - Parameter focusedWindowFrame: The focused window's frame, read when
+    ///   the picker opened. The picker never activates Ruta, so it's still
+    ///   the focused window when the tile command runs.
     private static func loadApps(
-        into model: AppPickerModel, from windows: any WindowProviding, ignoring ignored: Set<String>
+        into model: AppPickerModel, from windows: any WindowProviding, on screens: any ScreenProviding,
+        focusedWindowFrame: CGRect?, ignoring ignored: Set<String>
     ) async {
         do {
             let found = try await windows.eligibleWindows(ownedBy: nil)
-            model.showApps(PickableApp.apps(owning: found, ignoring: ignored))
+            let rule = TargetDisplayRule(layout: await screens.currentLayout(), focusedWindowFrame: focusedWindowFrame)
+            model.showApps(PickableApp.apps(owning: found, ignoring: ignored, on: rule))
         } catch {
             // Only `.accessibilityNotTrusted` comes from this query: apps
             // that refuse Ruta are left out of the list instead.

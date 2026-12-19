@@ -121,7 +121,7 @@ struct AppPickerView: View {
             ContentUnavailableView(
                 "Nothing to Tile", systemImage: "macwindow",
                 description: Text(
-                    "No app has a window Ruta can arrange on this Space. Minimized windows, hidden apps and ignored apps aren't listed."
+                    "No app has a window Ruta can arrange on this display. Minimized windows, windows on other Spaces, hidden apps and ignored apps aren't listed."
                 ))
         case .ready where model.visibleApps.isEmpty:
             ContentUnavailableView.search(text: model.query)
