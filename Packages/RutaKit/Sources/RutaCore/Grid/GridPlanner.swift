@@ -1,12 +1,28 @@
 import CoreGraphics
 
-// CONTRACT STUB. Wave 1's `core-grid` slice implements the bodies.
-// The public signatures are the contract other slices build against.
-
 /// Lays windows out in a smart grid. Pure: no side effects.
+///
+/// Planning takes three steps, each in its own type:
+///
+/// 1. **Choose a shape.** ``GridShapeRanker`` scores every rows × columns
+///    shape that fits the window count and ranks them. Six windows on a wide
+///    display become 2×3, never 1×6.
+/// 2. **Order the windows.** ``WindowOrdering`` decides which window fills
+///    which slot: the focused window first, then grouped by app, by default.
+/// 3. **Place the slots.** The ``UnevenStrategy`` decides which cells each
+///    slot covers when the windows don't fill the grid, and ``GridAxis``
+///    turns cells into frames on whole points with exact gaps.
 public struct GridPlanner: Sendable {
+    /// How many of the best-ranked shapes pressing a tile hotkey again cycles
+    /// through. Each press should offer a real alternative, and the way back
+    /// to the best shape should stay short. With the default limits there are
+    /// never more than three candidates anyway; with higher limits, the shapes
+    /// past the third are slivers, such as one row of many narrow columns.
+    static let cycleVariantLimit = 3
+
     public var options: GridOptions
-    /// Space between neighboring cells, in points.
+    /// Space between neighboring cells, in points. Rounded to whole points,
+    /// and dropped if the gaps alone would fill the area.
     public var innerGap: CGFloat
 
     public init(options: GridOptions, innerGap: CGFloat) {
@@ -43,12 +59,45 @@ public struct GridPlanner: Sendable {
     /// The complete plan: orders `windows`, picks the `variant`-th ranked shape
     /// (wrapping around), and assigns each window a slot.
     ///
+    /// With no windows the plan is empty: no placements, shape 1×1, variant 0
+    /// and a `variantCount` of 0, which tells a caller there is nothing to
+    /// cycle through.
+    ///
     /// - Parameters:
     ///   - area: The usable area, with screen-edge gaps already removed.
+    ///   - variant: Which ranked shape to use, starting at 0 for the best.
+    ///     Any integer is allowed: it wraps around the variants, so a caller
+    ///     can just add 1 on each repeat press.
     ///   - appOrder: Bundle identifiers in the order their windows should
     ///     appear, for saved groups. Apps not listed follow, in order of first
     ///     appearance.
     public func plan(windows: [WindowSnapshot], in area: CGRect, variant: Int, appOrder: [String]) -> TilePlan {
-        fatalError("Not implemented: wave1/core-grid")
+        guard !windows.isEmpty else {
+            return TilePlan(layout: LayoutPlan(), shape: GridShape(rows: 1, columns: 1), variant: 0, variantCount: 0)
+        }
+        let variants = cycleVariants(count: windows.count, in: area.size)
+        let index = Self.wrap(variant, count: variants.count)
+        let shape = variants[index]
+
+        let ordered = WindowOrdering(options: options, appOrder: appOrder).ordered(windows)
+        let frames = slotFrames(shape: shape, count: ordered.count, in: area)
+        let placements = zip(ordered, frames).map { window, frame in
+            Placement(windowID: window.id, frame: frame)
+        }
+        return TilePlan(layout: LayoutPlan(placements), shape: shape, variant: index, variantCount: variants.count)
+    }
+
+    /// The shapes a repeat press cycles through, best first. Just the best one
+    /// when cycling is off.
+    private func cycleVariants(count: Int, in size: CGSize) -> [GridShape] {
+        let limit = options.cycleOnRepeat ? Self.cycleVariantLimit : 1
+        return Array(rankedShapes(count: count, in: size).prefix(limit))
+    }
+
+    /// `value` wrapped into `0..<count`, for negative values too. Swift's `%`
+    /// keeps the sign of the left side (-1 % 3 is -1), hence the second step.
+    private static func wrap(_ value: Int, count: Int) -> Int {
+        let remainder = value % count
+        return remainder < 0 ? remainder + count : remainder
     }
 }
