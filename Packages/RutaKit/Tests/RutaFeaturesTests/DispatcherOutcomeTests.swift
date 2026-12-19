@@ -154,9 +154,29 @@ struct CommandOutcomeTests {
         ]),
         shape: GridShape(rows: 1, columns: 2), variant: 1)
 
+    /// Windows 1 and 3 moved, 2 failed, and the report says nothing about 4.
+    let unreported = AppliedLayout(
+        plan: LayoutPlan((1...4).map { Placement(windowID: WindowID(rawValue: $0), frame: .zero) }),
+        report: ApplyReport(outcomes: [
+            WindowID(rawValue: 3): .placed(actualFrame: .zero), WindowID(rawValue: 2): .failed(.notMovable),
+            WindowID(rawValue: 1): .placed(actualFrame: .zero),
+        ]),
+        shape: GridShape(rows: 2, columns: 2))
+
     @Test("Failures are the windows that didn't move")
     func failures() {
         #expect(layout.failures == [WindowID(rawValue: 2): .appUnresponsive])
+    }
+
+    @Test("Every window moved only when each has a placed outcome")
+    func movedEveryWindow() {
+        let placed = ApplyReport(outcomes: [WindowID(rawValue: 1): .placed(actualFrame: .zero)])
+        let one = LayoutPlan([Placement(windowID: WindowID(rawValue: 1), frame: .zero)])
+        #expect(AppliedLayout(plan: one, report: placed).movedEveryWindow)
+        #expect(AppliedLayout(plan: LayoutPlan(), report: ApplyReport()).movedEveryWindow)
+        #expect(!layout.movedEveryWindow)
+        #expect(!unreported.movedEveryWindow)
+        #expect(!AppliedLayout(plan: one, report: ApplyReport()).movedEveryWindow)
     }
 
     @Test("Feedback: quiet on success, an alert otherwise, a request when access is missing")
@@ -164,6 +184,7 @@ struct CommandOutcomeTests {
         let complete = AppliedLayout(plan: LayoutPlan(), report: ApplyReport())
         #expect(CommandOutcome.applied(complete).feedback == .silent)
         #expect(CommandOutcome.applied(layout).feedback == .alert)
+        #expect(CommandOutcome.applied(unreported).feedback == .alert)
         #expect(CommandOutcome.markChanged(WindowID(rawValue: 1), isMarked: true).feedback == .silent)
         #expect(CommandOutcome.marksCleared(count: 1).feedback == .silent)
         #expect(CommandOutcome.nothingToDo(.nothingToUndo).feedback == .alert)
@@ -178,6 +199,13 @@ struct CommandOutcomeTests {
                 == "applied: moved 1 of 2 windows (1×2, variant 1); window#2 appUnresponsive")
         #expect(
             CommandOutcome.nothingToDo(.noFocusedWindow).description == "nothing to do: no focused window Ruta may move"
+        )
+    }
+
+    @Test("A window the report says nothing about counts as not moved, and is named")
+    func unreportedDescription() {
+        #expect(
+            unreported.description == "moved 2 of 4 windows (2×2, variant 0); window#2 notMovable; window#4 notReported"
         )
     }
 }
