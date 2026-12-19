@@ -47,7 +47,7 @@ display, y growing downward, in points.
     "command": "tile-all",
     "outcome": "applied",
     "parameters": {},
-    "summary": "moved 2 of 2 windows (1×2, variant 0)"
+    "summary": "applied: moved 1 of 2 windows (1×2, variant 0); window#3907 appUnresponsive"
   },
   "lastLayout": {
     "command": "tile-all",
@@ -140,7 +140,7 @@ Ignored apps are still listed: ignoring is a tiling policy, applied when a comma
 | `command` | string | The command's identifier, as in `ruta-dev://run?command=…` (`snap-left-half`, `tile-all`, …). |
 | `parameters` | object | Its parameters, such as `group` (a UUID) or `apps` (comma-separated bundle IDs). Empty for most commands. |
 | `outcome` | string | One of the outcomes below. |
-| `summary` | string | The outcome in words, as the `layout` log category states it, including the reason for `nothingToDo`. |
+| `summary` | string | The outcome in words, as the `layout` log category states it: the reason for `nothingToDo`, and for `applied` how many windows moved, the grid and variant, and each failed window with its failure. |
 
 | `outcome` | Meaning |
 |---|---|
@@ -168,4 +168,7 @@ Each placement:
 | `windowID` | integer | The window. |
 | `target` | Rect | Where Ruta asked it to go. |
 | `actualFrame` | Rect | Where it went. Can differ from `target`: some apps resize in steps (terminals snap to whole character cells) or have a minimum size. Absent if it didn't move. |
-| `failure` | string | Why it didn't move: `windowGone`, `notPermitted`, `appUnresponsive`, `notMovable`, or `other("…")`. Absent if it moved. |
+| `failure` | string | Why it didn't move: `windowGone`, `notPermitted`, `appUnresponsive`, `notMovable`, `other("…")`, or `notReported`. Absent if it moved. |
+
+`notReported` means the mover returned no outcome at all for a window in the plan. That points
+to a bug in Ruta rather than in the app; `summary` counts only the other failures.

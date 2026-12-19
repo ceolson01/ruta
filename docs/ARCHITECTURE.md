@@ -7,7 +7,8 @@ Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (App
  │                              builds concrete adapters and injects them into use cases.
  ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver, UndoHistory,
  │                              CycleTracker, MarkedWindows, ConfigController,
- │                              AccessibilityStatus. Main actor. Tested with fakes.
+ │                              AccessibilityStatus, GroupShortcutNames. Main actor.
+ │                              Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              CGEventTap, SMAppService, config file storage.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
@@ -24,7 +25,11 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    for example `.tile(.frontmostApp)`.
    - Hotkeys: `HotkeyCatalog` names one KeyboardShortcuts shortcut per command (plus one per
      saved group), and `HotkeyListener` consumes `KeyboardShortcuts.events(.keyDown, for:)` for
-     each. Ctrl+Opt+P opens the app picker instead, which is UI rather than a command.
+     each. Ctrl+Opt+P opens the app picker instead, which is UI rather than a command. Which
+     group gets which default, and when a group's shortcut may be erased, is the tested
+     `GroupShortcutNames` policy (RutaFeatures): a shortcut is erased only when the group is
+     deleted through `HotkeyCatalog.deleteGroup(_:)`, never because the group vanished from
+     the config for a while.
    - Menu items call the `performCommand` environment action.
    - URLs reach `AppDelegate.application(_:open:)`. `RutaURL` (RutaCore) parses them, using
      each command's stable `identifier` and parameters (`command=snap-left-half`,
@@ -34,18 +39,26 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    reads and writes. Commands submitted before it starts (a URL that launched Ruta, say) wait.
 3. The command reads fresh state through the ports: `WindowProviding` (frontmost app, focused
    window, eligible windows), `ScreenProviding` (displays). Nothing about windows is cached
-   between commands.
+   between commands. A scope that names its apps (the frontmost app, a group, picked apps)
+   reads only those apps' windows, so a busy unrelated app can't slow it down.
 4. For tiling, `ScopeResolver` turns the scope (frontmost app, all visible, a group, picked
    apps, marked windows) into windows, a target display and its usable area, after dropping
-   ignored apps. Snapping uses the focused window and its display.
+   ignored apps. Snapping uses the focused window and its display. Snapping a window of an
+   ignored app, or tiling an ignored frontmost app, ends in "nothing to do: <app> is ignored".
 5. A pure planner, `SnapPlanner` or `GridPlanner`, built from the current config, returns a
    `LayoutPlan`.
 6. `WindowMoving` applies it on `AXActor` and returns an `ApplyReport` with the frames the
    windows actually took. Apps can refuse a size (terminals resize in character steps).
 7. The dispatcher remembers what it needs for the next command, and checks each against fresh
    frames (2 pt tolerance) before relying on it:
-   - `UndoHistory` keeps the last 20 layouts' previous frames for "Undo Last Layout".
+   - `UndoHistory` keeps the last 20 layouts that moved something, with each window's frame
+     from before and after. Undo puts back the newest layout that still has windows where Ruta
+     left them, and only those windows; the others stay where they are now. A layout whose
+     windows have all moved since, or closed with their app, is forgotten. One whose windows
+     can't be read right now (minimized, on another Space, an app not responding) is kept
+     while its apps run, but doesn't block undoing the layouts before it.
    - `RestoreFrames` keeps each window's frame from before Ruta's current streak of moves.
+     The streak ends only when Restore actually moved the window back.
    - `CycleTracker` lets the same command again cycle to the next variant (a different shape
      or order), but only if the windows are still where the last plan put them.
 8. The command ends in a `CommandOutcome` (applied, nothing to do and why, needs
@@ -56,7 +69,8 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
 The composition root, `AppEnvironment`, creates the adapters and all of the above. `AppDelegate`
 owns it, starts it at launch and stops it at quit; `RutaApp` injects the actions and live state
 (`ConfigController`, `MarkedWindows`, `AccessibilityStatus`, `HotkeyCatalog`) into every scene
-through the environment.
+through the environment. A view outside those scenes (SwiftUI hosted in an AppKit panel) must
+apply `rutaEnvironment(_:)` itself: reading a value that wasn't injected logs a fault.
 
 ## Events
 
@@ -92,8 +106,12 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 
 ## Persistence
 
-- `RutaConfig` → `~/Library/Application Support/Ruta/config.json`. Versioned, tolerant of missing
-  keys, saved atomically, reloaded when edited by hand.
+- `RutaConfig` → `~/Library/Application Support/Ruta/config.json`, or
+  `~/Library/Application Support/Ruta Dev/config.json` for Debug builds (Ruta Dev), so
+  development never touches the real settings. Versioned, tolerant of missing keys, saved
+  atomically, reloaded when edited by hand. `ConfigController` never writes the file before it
+  has loaded it (a change made earlier is made again on top of what it loaded), and quitting
+  waits for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
 - Hotkeys → UserDefaults, through KeyboardShortcuts. Each shortcut is stored under its command's
   identifier (`snap-left-half`), or `tile-group-<UUID>` for a group.
 - Launch at login → `SMAppService.mainApp`. The system's login-item list is the source of truth.
