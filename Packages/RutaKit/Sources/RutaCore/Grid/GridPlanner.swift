@@ -27,8 +27,17 @@ public struct GridPlanner: Sendable {
     /// Frames for `count` slots laid out as `shape` inside `area`, in slot
     /// order (left to right, then top to bottom). Slot 0 is the primary slot:
     /// the larger one under ``UnevenStrategy/focusedLarger``.
+    ///
+    /// Every edge is a whole point, neighbors are exactly ``innerGap`` apart,
+    /// and no frame leaves `area` (a fractional area is first shrunk to whole
+    /// points). Frames never overlap.
+    ///
+    /// - Precondition: `count` is between 0 and `shape.capacity`.
     public func slotFrames(shape: GridShape, count: Int, in area: CGRect) -> [CGRect] {
-        fatalError("Not implemented: wave1/core-grid")
+        let rowAxis = GridAxis(from: area.minY, to: area.maxY, cellCount: shape.rows, gap: innerGap)
+        return options.unevenStrategy.slots(for: count, in: shape).map { slot in
+            slot.frame(in: area, rowAxis: rowAxis, gap: innerGap)
+        }
     }
 
     /// The complete plan: orders `windows`, picks the `variant`-th ranked shape
