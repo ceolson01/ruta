@@ -26,12 +26,17 @@ struct RutaApp: App {
         // `applicationDidFinishLaunching(_:)`, and connecting again on a
         // later evaluation changes nothing.
         let _ = environment.scenes.connect(openWindow: openWindow, openSettings: openSettings)
+        // Read here, during `body`, so SwiftUI evaluates `body` again when the
+        // setting changes (in Settings, or by a hand edit of the config file).
+        // The binding's getter alone isn't enough: SwiftUI calls it later,
+        // outside the evaluation it tracks.
+        let _ = environment.configuration.config.general.showMenuBarIcon
 
-        MenuBarExtra(isInserted: menuBarIconShown(in: environment)) {
+        // The title is what VoiceOver says for the icon; the menu bar shows
+        // only the image.
+        MenuBarExtra("Ruta", image: "MenuBarIcon", isInserted: menuBarIconShown(in: environment)) {
             MenuBarContent()
                 .rutaEnvironment(environment)
-        } label: {
-            Image("MenuBarIcon")
         }
         .menuBarExtraStyle(.menu)
 
@@ -55,8 +60,11 @@ struct RutaApp: App {
     }
 
     /// Whether the menu bar icon shows: the General setting "Show menu bar
-    /// icon". A binding because `MenuBarExtra` can write back to it; any write
-    /// goes through the config, so it's saved like every other change.
+    /// icon". A binding because `MenuBarExtra` writes back to it when the
+    /// user Command-drags the icon out of the menu bar; the write goes
+    /// through the config, so it's saved like every other change, even when
+    /// it comes before the config file has loaded (``ConfigController``
+    /// makes such a change again on top of the file).
     /// With the icon hidden, opening Ruta again shows Settings
     /// (``AppDelegate/applicationShouldHandleReopen(_:hasVisibleWindows:)``).
     private func menuBarIconShown(in environment: AppEnvironment) -> Binding<Bool> {
