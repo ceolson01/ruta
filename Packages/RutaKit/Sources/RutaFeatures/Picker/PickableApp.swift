@@ -3,20 +3,27 @@ import RutaCore
 /// One row of the app picker: a running app with at least one window Ruta
 /// can tile.
 ///
-/// A plain value with no AppKit in it, so the picker's rules
-/// (``AppPickerModel``) don't depend on the UI. The view finds the icon
-/// from ``bundleID`` (``AppIconCache``).
-nonisolated struct PickableApp: Hashable, Identifiable, Sendable {
+/// A plain value, so the picker's rules (``AppPickerModel``) don't depend
+/// on the UI. The app finds the icon from ``bundleID``.
+public struct PickableApp: Hashable, Identifiable, Sendable {
     /// What ``TileScope/apps(bundleIDs:)`` matches windows by, so it's also
     /// the row's identity.
-    let bundleID: String
+    public let bundleID: String
     /// The app's localized name, which the filter matches.
-    let name: String
+    public let name: String
     /// How many of the app's windows Ruta can tile right now, across all
     /// displays on the current Space.
-    let windowCount: Int
+    public let windowCount: Int
 
-    var id: String { bundleID }
+    /// The row's identity: the bundle identifier.
+    public var id: String { bundleID }
+
+    /// A row for the app with `bundleID`.
+    public init(bundleID: String, name: String, windowCount: Int) {
+        self.bundleID = bundleID
+        self.name = name
+        self.windowCount = windowCount
+    }
 }
 
 extension PickableApp {
@@ -35,7 +42,7 @@ extension PickableApp {
     ///   ``TileScope/apps(bundleIDs:)`` has no way to name them.
     /// - Apps in `ignored` are left out: Ruta never moves their windows, so
     ///   picking one would tile nothing.
-    static func apps(owning windows: [WindowSnapshot], ignoring ignored: Set<String>) -> [PickableApp] {
+    public static func apps(owning windows: [WindowSnapshot], ignoring ignored: Set<String>) -> [PickableApp] {
         var firstSeen: [(bundleID: String, name: String)] = []
         var counts: [String: Int] = [:]
         for window in windows {

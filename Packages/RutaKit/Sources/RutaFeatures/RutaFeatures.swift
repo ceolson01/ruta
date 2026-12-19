@@ -15,6 +15,8 @@
 //   Hotkeys/      GroupShortcutNames: which groups get a hotkey, and when one
 //                 may be erased. The app does the KeyboardShortcuts calls.
 //   Permissions/  AccessibilityStatus, the access level for the UI.
+//   Picker/       AppPickerModel and PickableApp: the app picker's rows, filter,
+//                 checks and keys. The app draws them and does the AppKit work.
 //   Support/      SerialQueue and FrameMatch, shared by the above.
 //
 // Types here are main-actor isolated by default (see Package.swift): they hold

@@ -1,3 +1,4 @@
+import RutaFeatures
 import SwiftUI
 
 /// What the picker's buttons do beyond changing the model.

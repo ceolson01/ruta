@@ -1,4 +1,5 @@
 import AppKit
+import RutaFeatures
 import SwiftUI
 
 /// One app in the picker's list: its check mark, icon, name and window

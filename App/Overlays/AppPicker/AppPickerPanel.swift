@@ -1,5 +1,6 @@
 import AppKit
 import KeyboardShortcuts
+import RutaFeatures
 import SwiftUI
 
 /// The floating window the app picker lives in: a borderless panel that

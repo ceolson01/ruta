@@ -8,7 +8,9 @@ import os
 /// ``TileScope/apps(bundleIDs:)``.
 ///
 /// ## The parts
-/// - ``AppPickerModel`` holds the picker's state and rules, free of AppKit.
+/// - ``AppPickerModel`` holds the picker's state and rules, and
+///   ``PickableApp`` turns windows into its rows. Both live in RutaFeatures,
+///   free of AppKit, where they're unit-tested.
 /// - ``AppPickerView`` draws the model. Its buttons call back here through
 ///   ``AppPickerActions``.
 /// - ``AppPickerPanel`` is the window. It shows over the user's app without

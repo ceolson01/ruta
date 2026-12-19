@@ -1,3 +1,4 @@
+import RutaFeatures
 import SwiftUI
 
 /// The bottom of the picker: the Tile button and "Save as Group…", or,

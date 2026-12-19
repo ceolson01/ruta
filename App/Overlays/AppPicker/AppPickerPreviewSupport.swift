@@ -1,6 +1,8 @@
 // Sample data for the app picker's previews. Nothing here is used in the
 // running app: the controller fills the model from the real windows.
 
+import RutaFeatures
+
 extension PickableApp {
     /// Apps that come with macOS, so their real icons show in previews.
     static let samples: [PickableApp] = [
