@@ -1,3 +1,4 @@
+import AppKit
 import RutaCore
 import RutaFeatures
 import SwiftUI
@@ -10,6 +11,8 @@ struct IgnoredAppsSection: View {
     @Environment(\.configController) private var configController
     /// Whether the list of running apps is showing.
     @State private var isPickingApp = false
+    /// The ignored apps' names and icons, looked up once each.
+    @State private var icons = AppIconProvider()
 
     var body: some View {
         Section {
@@ -18,7 +21,10 @@ struct IgnoredAppsSection: View {
                     .foregroundStyle(.secondary)
             }
             ForEach(configController.config.ignoredBundleIDs, id: \.self) { bundleID in
-                IgnoredAppRow(bundleID: bundleID) { remove(bundleID) }
+                IgnoredAppRow(
+                    bundleID: bundleID, name: icons.name(forBundleID: bundleID),
+                    icon: icons.icon(forBundleID: bundleID)
+                ) { remove(bundleID) }
             }
             Button("Add App…", systemImage: "plus") { isPickingApp = true }
                 .popover(isPresented: $isPickingApp, arrowEdge: .bottom) {
@@ -48,19 +54,22 @@ struct IgnoredAppsSection: View {
 
 /// One ignored app: icon, name (or just the bundle ID when the app isn't
 /// installed) and a remove button.
+///
+/// The config stores only bundle IDs for ignored apps, since a name can be
+/// localized or change, so the section looks the name up and hands it in.
 private struct IgnoredAppRow: View {
     let bundleID: String
+    /// The installed app's name, or nil when it isn't installed.
+    let name: String?
+    let icon: NSImage
     let onRemove: () -> Void
 
     var body: some View {
-        let info = InstalledAppInfo(bundleID: bundleID)
         HStack(spacing: Theme.Spacing.sm) {
-            Image(nsImage: info.icon)
-                .resizable()
-                .frame(width: 24, height: 24)
+            AppIconView(icon: icon)
             VStack(alignment: .leading) {
-                Text(info.name ?? bundleID)
-                if info.name != nil {
+                Text(name ?? bundleID)
+                if name != nil {
                     Text(bundleID)
                         .font(Theme.Typography.caption)
                         .foregroundStyle(.secondary)
@@ -70,7 +79,7 @@ private struct IgnoredAppRow: View {
             Button("Remove", systemImage: "minus.circle", action: onRemove)
                 .labelStyle(.iconOnly)
                 .buttonStyle(.borderless)
-                .help("Stop ignoring \(info.name ?? bundleID)")
+                .help("Stop ignoring \(name ?? bundleID)")
         }
     }
 }

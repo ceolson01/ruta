@@ -13,15 +13,18 @@ struct AddAppsSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     /// Nil until the folders have been read.
-    @State private var apps: [InstalledApp]?
+    @State private var apps: [AppIdentity]?
     @State private var searchText = ""
-    @State private var selection = Set<InstalledApp.ID>()
+    /// The bundle identifiers of the selected apps.
+    @State private var selection = Set<String>()
+    /// The icons of the listed apps, looked up once each.
+    @State private var icons = AppIconProvider()
 
     /// The apps matching the search that the group doesn't have yet.
-    private var visibleApps: [InstalledApp] {
-        let available = (apps ?? []).filter { !existingBundleIDs.contains($0.id) }
+    private var visibleApps: [AppIdentity] {
+        let available = (apps ?? []).filter { !existingBundleIDs.contains($0.bundleID) }
         guard !searchText.isEmpty else { return available }
-        return available.filter { $0.identity.name.localizedStandardContains(searchText) }
+        return available.filter { $0.name.localizedStandardContains(searchText) }
     }
 
     var body: some View {
@@ -37,8 +40,8 @@ struct AddAppsSheet: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 Button("Add \(selection.count) App\(selection.count == 1 ? "" : "s")") {
-                    let chosen = visibleApps.filter { selection.contains($0.id) }
-                    onAdd(chosen.map(\.identity))
+                    let chosen = visibleApps.filter { selection.contains($0.bundleID) }
+                    onAdd(chosen)
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
@@ -63,11 +66,11 @@ struct AddAppsSheet: View {
                         ? "Every app Ruta found is already in this group."
                         : "No app matches \u{201C}\(searchText)\u{201D}."))
         } else {
-            List(visibleApps, selection: $selection) { app in
+            List(visibleApps, id: \.bundleID, selection: $selection) { app in
                 Label {
-                    Text(app.identity.name)
+                    Text(app.name)
                 } icon: {
-                    AppIconView(url: app.url)
+                    AppIconView(icon: icons.icon(forBundleID: app.bundleID))
                 }
             }
         }

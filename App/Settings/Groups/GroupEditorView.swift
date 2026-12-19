@@ -25,6 +25,8 @@ struct GroupEditorView: View {
     @State private var nameDraft: String
     @State private var selectedApps = Set<String>()
     @State private var isAddingApps = false
+    /// The icons of the group's apps, looked up once each.
+    @State private var icons = AppIconProvider()
 
     /// An editor starting from `group`'s current name.
     init(
@@ -84,7 +86,7 @@ struct GroupEditorView: View {
                     Label {
                         Text(app.name)
                     } icon: {
-                        AppIconView(bundleID: app.bundleID)
+                        AppIconView(icon: icons.icon(forBundleID: app.bundleID))
                     }
                 }
                 .onMove { source, destination in
