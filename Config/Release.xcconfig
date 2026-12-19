@@ -1,0 +1,12 @@
+// Release builds are the "Ruta" you install in /Applications with `make install`.
+
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = Ruta
+PRODUCT_BUNDLE_IDENTIFIER = com.curtisolson.Ruta
+RUTA_URL_SCHEME = ruta
+
+SWIFT_OPTIMIZATION_LEVEL = -O
+SWIFT_COMPILATION_MODE = wholemodule
+DEBUG_INFORMATION_FORMAT = dwarf-with-dsym
+VALIDATE_PRODUCT = YES

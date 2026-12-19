@@ -1,0 +1,14 @@
+// Copy this file to Config/Signing.xcconfig (gitignored) and fill in your team ID.
+//
+// Why: macOS ties Accessibility permission to the app's code signature. A build
+// signed with a stable Apple Development certificate keeps the permission across
+// rebuilds; an ad-hoc signed build loses it every time.
+//
+// Get a certificate: Xcode ▸ Settings ▸ Accounts ▸ add your Apple ID. That creates
+// a free "Personal Team" and its Apple Development certificate.
+//
+// Find your team ID (the OU field of the certificate's subject):
+//   security find-certificate -c "Apple Development" -p | openssl x509 -noout -subject
+
+DEVELOPMENT_TEAM = ABCDE12345
+CODE_SIGN_IDENTITY = Apple Development

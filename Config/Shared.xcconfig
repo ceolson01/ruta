@@ -1,0 +1,37 @@
+// Build settings shared by the Debug and Release configurations.
+// project.yml uses `settingPresets: project`, so these files, not XcodeGen's
+// target presets, define the app target's settings.
+
+SDKROOT = macosx
+MACOSX_DEPLOYMENT_TARGET = 26.0
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+DEVELOPMENT_LANGUAGE = en
+
+// Swift 6 with complete concurrency checking. "Approachable concurrency" turns
+// on the upcoming features Apple recommends for app targets, and the app
+// target's code is main-actor isolated by default.
+SWIFT_VERSION = 6.0
+SWIFT_STRICT_CONCURRENCY = complete
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+OTHER_SWIFT_FLAGS = $(inherited) -enable-upcoming-feature ExistentialAny -enable-upcoming-feature MemberImportVisibility
+
+INFOPLIST_FILE = App/Info.plist
+GENERATE_INFOPLIST_FILE = NO
+CODE_SIGN_ENTITLEMENTS = App/Ruta.entitlements
+ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
+ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
+LD_RUNPATH_SEARCH_PATHS = $(inherited) @executable_path/../Frameworks
+COMBINE_HIDPI_IMAGES = YES
+DEAD_CODE_STRIPPING = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+
+// Hardened Runtime is on. The App Sandbox is off (see App/Ruta.entitlements).
+ENABLE_HARDENED_RUNTIME = YES
+CODE_SIGN_STYLE = Automatic
+
+// Signing: your team ID lives in the gitignored Config/Signing.xcconfig (see
+// Signing.xcconfig.example). Without it, `make build` builds unsigned, which is
+// enough to compile but not to keep Accessibility permission between builds.
+#include? "Signing.xcconfig"

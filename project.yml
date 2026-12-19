@@ -1,0 +1,57 @@
+# XcodeGen spec for Ruta. `make gen` turns this into Ruta.xcodeproj, which is
+# gitignored: this file is the source of truth for the Xcode project.
+#
+# Build settings live in Config/*.xcconfig, not here, so they're plain text
+# with comments. `settingPresets: project` keeps XcodeGen's target presets from
+# overriding them.
+
+name: Ruta
+
+options:
+  deploymentTarget:
+    macOS: "26.0"
+  settingPresets: project
+  developmentLanguage: en
+  groupSortPosition: top
+
+packages:
+  RutaKit:
+    path: Packages/RutaKit
+  KeyboardShortcuts:
+    url: https://github.com/sindresorhus/KeyboardShortcuts
+    from: 3.1.0
+
+targets:
+  Ruta:
+    type: application
+    platform: macOS
+    configFiles:
+      Debug: Config/Debug.xcconfig
+      Release: Config/Release.xcconfig
+    sources:
+      # A synchronized folder: Xcode picks up new files under App/ by itself,
+      # so adding a file never needs a project change.
+      - path: App
+        type: syncedFolder
+    dependencies:
+      - package: RutaKit
+        product: RutaCore
+      - package: RutaKit
+        product: RutaPlatform
+      - package: RutaKit
+        product: RutaFeatures
+      - package: KeyboardShortcuts
+
+schemes:
+  Ruta:
+    build:
+      targets:
+        Ruta: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
