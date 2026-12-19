@@ -29,10 +29,15 @@ XCODEBUILD = xcodebuild -quiet -project $(PROJECT) -scheme $(SCHEME) -configurat
 	-derivedDataPath $(DERIVED_DATA) -clonedSourcePackagesDirPath $(SPM_CACHE) $(SIGNING)
 
 # Quits a running app by bundle ID without launching it if it isn't running.
-# Quits the app with bundle ID $(1) if it's running. The try block covers an
-# app macOS has never seen (Release before the first `make install`), whose
-# bundle ID AppleScript can't resolve.
-quit_app = osascript -e 'try' -e 'if application id "$(1)" is running then tell application id "$(1)" to quit' -e 'end try'
+# Quits the app with bundle ID $(1) if it's running, and waits (up to 5 s)
+# until it has exited: Ruta finishes its last config save before quitting,
+# and launching again while it's still on its way out fails. `lsappinfo`
+# checks first, because AppleScript can't even compile a reference to an
+# app macOS has never seen (Release before the first `make install`).
+quit_app = if lsappinfo find bundleid="$(1)" | grep -q ASN; then \
+	osascript -e 'tell application id "$(1)" to quit' \
+	-e 'repeat 50 times' -e 'if application id "$(1)" is not running then exit repeat' -e 'delay 0.1' -e 'end repeat'; \
+	fi
 
 .DEFAULT_GOAL := help
 .PHONY: help gen build test run install e2e format lint clean
