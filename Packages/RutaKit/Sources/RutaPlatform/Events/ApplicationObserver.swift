@@ -39,6 +39,14 @@ private let logger = Logger.ruta(.events)
 ///
 /// So every successful `attach` must be balanced by exactly one `detach`, or
 /// the observer leaks. ``ApplicationObserverPool`` guarantees that.
+///
+/// ## Hung apps
+/// Registering a notification is a call to the app, like any other
+/// Accessibility call, so a hung app could stall the AX thread. Every call
+/// gives up after the process-wide messaging timeout
+/// (``AXElement/defaultMessagingTimeout``), which the app sets once at launch.
+/// The observer doesn't set a timeout of its own: one set on the app element
+/// would cover only that element object, not the per-window registrations.
 @AXActor
 final class ApplicationObserver {
     /// Why an observer is detaching, which decides how much cleanup it does.
@@ -51,11 +59,6 @@ final class ApplicationObserver {
         /// removed from it.
         case observationEnded
     }
-
-    /// How long any one Accessibility call to the app may wait for an answer.
-    /// The system default is about six seconds, which a hung app would spend
-    /// blocking the AX thread on every call.
-    static let messagingTimeout: Float = 0.5
 
     let application: RunningApplication
     private let applicationElement: AXElement
@@ -99,7 +102,6 @@ final class ApplicationObserver {
         guard let created else { throw .other(code: error.rawValue) }
 
         let applicationElement = AXElement.application(pid: application.pid)
-        try applicationElement.setMessagingTimeout(messagingTimeout)
 
         let observer = ApplicationObserver(
             application: application,

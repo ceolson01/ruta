@@ -18,6 +18,15 @@ import RutaCore
 ///   IPC to another app. Running them on the AX thread keeps the main thread
 ///   (and so Ruta's menu) responsive even when an app hangs.
 ///
+/// ## Hung apps
+///
+/// A call to an app that doesn't answer gives up after the process-wide
+/// messaging timeout (``AXElement/defaultMessagingTimeout``). The service
+/// doesn't set it: the app sets it once at launch with
+/// ``AXElement/configureGlobalMessagingTimeout(_:)``, because a timeout set
+/// on an app element would cover only that element object, not the windows
+/// read through it.
+///
 /// ## Freshness
 ///
 /// Nothing is cached between calls. Each call reads the system again, since
@@ -29,11 +38,6 @@ import RutaCore
 /// Ruta's process is left out of everything: queries never return its
 /// windows and plans never move them.
 public struct AXWindowService: WindowProviding, WindowMoving {
-    /// How long one Accessibility call waits for an app before Ruta gives up
-    /// on it. Long enough for a busy app to answer, short enough that a hung
-    /// one doesn't make a hotkey feel broken.
-    static let messagingTimeout: Float = 0.5
-
     private let ownPID: ProcessID
     private let reader: AXWindowReader
     private let mover: AXWindowMover
@@ -42,8 +46,8 @@ public struct AXWindowService: WindowProviding, WindowMoving {
     public init() {
         let ownPID = ProcessInfo.processInfo.processIdentifier
         self.ownPID = ownPID
-        reader = AXWindowReader(messagingTimeout: Self.messagingTimeout)
-        mover = AXWindowMover(messagingTimeout: Self.messagingTimeout, ownPID: ownPID)
+        reader = AXWindowReader()
+        mover = AXWindowMover(ownPID: ownPID)
     }
 
     // MARK: WindowProviding

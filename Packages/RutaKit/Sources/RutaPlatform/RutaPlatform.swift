@@ -13,5 +13,8 @@
 // - Convert coordinates at the boundary. Everything returned uses global
 //   display coordinates (see `CoordinateConversion`).
 // - Accessibility calls are blocking IPC. They run on `AXActor`, never on the
-//   main thread, with a messaging timeout so a hung app can't stall Ruta.
+//   main thread. A hung app can't stall Ruta because every call gives up after
+//   the process-wide messaging timeout, which the app sets once at launch
+//   (`AXElement.configureGlobalMessagingTimeout()`). Never set a timeout on
+//   another element: it would cover only that one element object.
 // - React to notifications and observers. Never poll or use timers.

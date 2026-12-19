@@ -6,14 +6,12 @@ private let log = Logger.ruta(.ax)
 /// Reads other apps' windows through Accessibility, one app at a time.
 ///
 /// Every read runs on ``AXActor``, which is serial, so apps are read one
-/// after another. A hung app costs at most a messaging timeout before it's
-/// skipped. Nothing is cached: each call asks the apps again, because
-/// Accessibility is the source of truth and windows change between commands.
+/// after another. A hung app costs at most one process-wide messaging
+/// timeout (``AXElement/defaultMessagingTimeout``) before it's skipped: the
+/// first call that times out rules out the whole app (``AXFailure/Scope``).
+/// Nothing is cached: each call asks the apps again, because Accessibility
+/// is the source of truth and windows change between commands.
 struct AXWindowReader: Sendable {
-    /// How long one Accessibility call may wait for an app.
-    /// See ``AXElement/windowOwner(pid:messagingTimeout:)``.
-    let messagingTimeout: Float
-
     /// The focused window of `app`, if it's eligible for layout.
     ///
     /// Returns nil when the app has no focused window, the window isn't
@@ -24,8 +22,8 @@ struct AXWindowReader: Sendable {
     @AXActor
     func focusedWindow(of app: RunningApplication) throws(WindowQueryError) -> WindowSnapshot? {
         let onScreen = WindowServer.onScreenWindows()
+        let owner = AXElement.application(pid: app.pid)
         do {
-            let owner = try AXElement.windowOwner(pid: app.pid, messagingTimeout: messagingTimeout)
             guard let window = try owner.value(of: .focusedWindow) else { return nil }
             let attributes = try WindowAttributes(reading: window)
             switch attributes.eligibility(onScreen: onScreen) {
@@ -77,8 +75,8 @@ struct AXWindowReader: Sendable {
         readingFocus: Bool,
         onScreen: OnScreenWindows
     ) -> ApplicationWindows {
+        let owner = AXElement.application(pid: app.pid)
         do {
-            let owner = try AXElement.windowOwner(pid: app.pid, messagingTimeout: messagingTimeout)
             let elements = try owner.value(of: .windows) ?? []
             var eligible: [EligibleWindow] = []
             for element in elements {
