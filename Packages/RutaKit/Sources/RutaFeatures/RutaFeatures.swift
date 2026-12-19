@@ -8,13 +8,16 @@
 //
 //   Commands/     CommandDispatcher, the one entry point for every command;
 //                 the outcomes it reports; CycleTracker for repeat presses.
-//   Scopes/       ScopeResolver: which windows a tile command arranges, where.
+//   Scopes/       ScopeResolver: which windows a tile command arranges, where;
+//                 TargetDisplayRule, the display rule it shares with the picker.
 //   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where.
 //   Marks/        MarkedWindows, kept current by window-destroyed events.
 //   Config/       ConfigController, the owner of the live config.
 //   Hotkeys/      GroupShortcutNames: which groups get a hotkey, and when one
 //                 may be erased. The app does the KeyboardShortcuts calls.
 //   Permissions/  AccessibilityStatus, the access level for the UI.
+//   Picker/       AppPickerModel and PickableApp: the app picker's rows, filter,
+//                 checks and keys. The app draws them and does the AppKit work.
 //   Support/      SerialQueue and FrameMatch, shared by the above.
 //
 // Types here are main-actor isolated by default (see Package.swift): they hold

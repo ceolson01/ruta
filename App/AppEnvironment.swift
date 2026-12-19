@@ -38,6 +38,10 @@ final class AppEnvironment {
     let scenes: ScenePresenter
     /// Carries out URLs in Ruta's scheme.
     let urls: URLHandler
+    #if DEBUG
+        /// Writes the debug dump, for the `debug/dump` URL and the Debug menu.
+        let debugDump: DebugDumpWriter
+    #endif
 
     // MARK: Internals
 
@@ -69,7 +73,7 @@ final class AppEnvironment {
         let hotkeys = HotkeyCatalog(configuration: configuration)
         let scenes = ScenePresenter()
         let appPicker = AppPickerController(
-            windows: windowService, configuration: configuration, perform: dispatcher.submit)
+            windows: windowService, screens: screens, configuration: configuration, perform: dispatcher.submit)
 
         self.permissionMonitor = permissionMonitor
         self.eventMonitor = eventMonitor
@@ -84,16 +88,18 @@ final class AppEnvironment {
         self.hotkeyListener = HotkeyListener(catalog: hotkeys) { action in
             switch action {
             case .command(let command): dispatcher.submit(command)
-            case .showAppPicker: appPicker.show()
+            // The hotkey that opens the picker also closes it.
+            case .showAppPicker: appPicker.toggle()
             }
         }
 
         let scheme = bundle.object(forInfoDictionaryKey: "RutaURLScheme") as? String
         #if DEBUG
-            let dumpWriter = DebugDumpWriter(
+            let debugDump = DebugDumpWriter(
                 windows: windowService, screens: screens, permissions: permissionMonitor, marks: marks,
                 dispatcher: dispatcher)
-            self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: dumpWriter.requestDump)
+            self.debugDump = debugDump
+            self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: debugDump.requestDump)
         #else
             self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: nil)
         #endif

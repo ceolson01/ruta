@@ -1,3 +1,4 @@
+import RutaFeatures
 import SwiftUI
 
 /// What the picker's buttons do beyond changing the model.
@@ -24,9 +25,9 @@ nonisolated enum AppPickerField: Hashable {
 /// footer with the actions.
 ///
 /// Keys don't come through SwiftUI: ``AppPickerPanel`` hands the picker's
-/// keys to the model before the text fields see them. This view keeps focus
-/// in the field that should get the typing: the search field, or the group
-/// name while one is being typed.
+/// keys to the model before the focused view sees them. This view keeps
+/// focus in the field that should get the typing: the search field, or the
+/// group name while one is being typed.
 ///
 /// The size is fixed, so the panel never resizes as the list filters. The
 /// panel is transparent and the view draws its own rounded backdrop.
@@ -120,7 +121,7 @@ struct AppPickerView: View {
             ContentUnavailableView(
                 "Nothing to Tile", systemImage: "macwindow",
                 description: Text(
-                    "No app has a window Ruta can arrange on this Space. Minimized windows, hidden apps and ignored apps aren't listed."
+                    "No app has a window Ruta can arrange on this display. Minimized windows, windows on other Spaces, hidden apps and ignored apps aren't listed."
                 ))
         case .ready where model.visibleApps.isEmpty:
             ContentUnavailableView.search(text: model.query)

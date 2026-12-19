@@ -2,30 +2,12 @@ import Foundation
 import Observation
 import RutaCore
 
-/// A key the picker acts on itself, before the text field with focus sees it.
-///
-/// ``AppPickerPanel`` turns key presses into these, and
-/// ``AppPickerModel/press(_:)`` decides what each one does, so the decision
-/// stays free of AppKit.
-nonisolated enum AppPickerKey: Hashable, Sendable {
-    /// The up arrow: highlight the app above.
-    case up
-    /// The down arrow: highlight the app below.
-    case down
-    /// Space: check or uncheck the highlighted app.
-    case space
-    /// Return or Enter: tile, or save the group being named.
-    case confirm
-    /// Escape: close, or stop naming a group.
-    case cancel
-}
-
 /// The app picker's state and rules: the apps on offer, the filter, the
 /// highlighted row, and which apps are checked, in what order.
 ///
-/// It has no AppKit dependency. ``AppPickerController`` reads the windows
-/// and carries out what the model asks for (a ``KeyResponse``), and
-/// ``AppPickerView`` draws it, so every rule here is a plain function of the
+/// It has no AppKit dependency. The app's picker controller reads the
+/// windows and carries out what the model asks for (a ``KeyResponse``), and
+/// the picker's views draw it, so every rule here is a plain function of the
 /// state.
 ///
 /// ## Rules
@@ -40,14 +22,21 @@ nonisolated enum AppPickerKey: Hashable, Sendable {
 ///   their windows fill the grid. Filtering hides rows but never unchecks
 ///   them, so the user can filter, check, and filter again.
 /// - **What Return tiles.** The checked apps, or the highlighted app when
-///   none is checked (``appsToTile``).
+///   none is checked (``appsToTile``). Checked apps the filter hides are
+///   tiled too: the filter only finds apps, it doesn't choose them.
+/// - **Escape.** Clears the filter first, so a mistyped filter costs one
+///   key, and closes the picker only once the filter is empty.
 /// - **Naming a group.** While the user types a group name, Space and the
 ///   arrows belong to the name field, Return saves, and Escape goes back to
-///   the list instead of closing.
+///   the list instead of closing. The picker stays open after saving, so
+///   Return can tile the same apps right away.
+/// - **Focus.** Space and Return act on the picker only while a text field
+///   has focus (``AppPickerFocus``). When the user has tabbed to a button,
+///   they press that button instead.
 @Observable
-final class AppPickerModel {
+public final class AppPickerModel {
     /// Where the picker is in reading the windows.
-    nonisolated enum Phase: Hashable, Sendable {
+    public enum Phase: Hashable, Sendable {
         /// The windows are being read.
         case loading
         /// Ruta has no Accessibility access, so it can't see any windows.
@@ -59,12 +48,12 @@ final class AppPickerModel {
 
     /// What a key press asks of the picker beyond the changes the model
     /// makes itself.
-    nonisolated enum KeyResponse: Hashable, Sendable {
-        /// The key isn't the picker's: the text field with focus gets it,
-        /// such as a space typed into a group name.
+    public enum KeyResponse: Hashable, Sendable {
+        /// The key isn't the picker's: the view with focus gets it, such as
+        /// a space typed into a group name, or Space pressing a button.
         case passThrough
         /// The model has dealt with the key, or deliberately ignores it
-        /// (Return with nothing to tile). The text field mustn't get it.
+        /// (Return with nothing to tile). The view with focus mustn't get it.
         case handled
         /// Tile ``AppPickerModel/appsToTile`` and close.
         case tile
@@ -75,14 +64,15 @@ final class AppPickerModel {
     }
 
     /// Where the picker is in reading the windows.
-    private(set) var phase: Phase = .loading
+    public private(set) var phase: Phase = .loading
 
-    /// Every app on offer, in the order ``PickableApp/apps(owning:ignoring:)``
-    /// gives them. Empty until ``showApps(_:)``.
-    private(set) var apps: [PickableApp] = []
+    /// Every app on offer, in the order
+    /// ``PickableApp/apps(owning:ignoring:on:)`` gives them. Empty until
+    /// ``showApps(_:)``.
+    public private(set) var apps: [PickableApp] = []
 
     /// The filter typed into the search field. See "Filter" above.
-    var query = "" {
+    public var query = "" {
         didSet {
             if query != oldValue {
                 highlightedID = visibleApps.first?.id
@@ -91,54 +81,54 @@ final class AppPickerModel {
     }
 
     /// The app Space toggles and, with nothing checked, Return tiles.
-    private(set) var highlightedID: PickableApp.ID?
+    public private(set) var highlightedID: PickableApp.ID?
 
     /// The checked apps, in the order they were checked.
     ///
     /// Until the apps load this holds the checks the model was created with,
     /// unconfirmed, so closing the picker before then doesn't forget them.
-    private(set) var checkedIDs: [PickableApp.ID]
+    public private(set) var checkedIDs: [PickableApp.ID]
 
     /// Whether the user is typing a name for a new group.
-    private(set) var isNamingGroup = false
+    public private(set) var isNamingGroup = false
 
     /// The name typed for the new group.
-    var groupName = ""
+    public var groupName = ""
 
     /// The group saved last, to confirm it. Cleared when the checks change or
     /// another group is started, so it never describes other apps.
-    private(set) var savedGroupName: String?
+    public private(set) var savedGroupName: String?
 
     /// - Parameter checkedIDs: The apps to start checked, such as the ones
     ///   checked when the picker last closed. Those not on offer once the
     ///   apps load are dropped.
-    init(checkedIDs: [PickableApp.ID] = []) {
+    public init(checkedIDs: [PickableApp.ID] = []) {
         self.checkedIDs = checkedIDs
     }
 
     // MARK: Derived state
 
     /// The apps that match ``query``, in ``apps`` order.
-    var visibleApps: [PickableApp] {
+    public var visibleApps: [PickableApp] {
         let filter = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !filter.isEmpty else { return apps }
         return apps.filter { $0.name.localizedStandardContains(filter) }
     }
 
     /// The highlighted app, if any.
-    var highlightedApp: PickableApp? {
+    public var highlightedApp: PickableApp? {
         highlightedID.flatMap(app(withID:))
     }
 
     /// The checked apps that are on offer, in the order they were checked.
-    var checkedApps: [PickableApp] {
+    public var checkedApps: [PickableApp] {
         checkedIDs.compactMap(app(withID:))
     }
 
     /// The bundle identifiers Return tiles, in the order their windows fill
     /// the grid: the checked apps, or else the highlighted one. Empty when
     /// there's nothing to tile.
-    var appsToTile: [String] {
+    public var appsToTile: [String] {
         let checked = checkedApps
         if !checked.isEmpty {
             return checked.map(\.bundleID)
@@ -148,13 +138,13 @@ final class AppPickerModel {
 
     /// Where the app comes in the check order, starting at 1, or nil when
     /// it isn't checked. Rows show it, because it's the order the grid fills.
-    func checkPosition(of id: PickableApp.ID) -> Int? {
+    public func checkPosition(of id: PickableApp.ID) -> Int? {
         checkedIDs.firstIndex(of: id).map { $0 + 1 }
     }
 
     /// Whether ``finishNamingGroup()`` would save a group: there's a name and
     /// at least one checked app.
-    var canSaveGroup: Bool {
+    public var canSaveGroup: Bool {
         isNamingGroup && !trimmedGroupName.isEmpty && !checkedApps.isEmpty
     }
 
@@ -162,7 +152,7 @@ final class AppPickerModel {
 
     /// Offers `apps`, keeps the checks that are among them, and highlights
     /// the first visible app.
-    func showApps(_ apps: [PickableApp]) {
+    public func showApps(_ apps: [PickableApp]) {
         self.apps = apps
         let offered = Set(apps.map(\.id))
         checkedIDs = checkedIDs.filter(offered.contains)
@@ -172,7 +162,7 @@ final class AppPickerModel {
 
     /// Shows that the windows can't be read without Accessibility access.
     /// The checks stay as they are, to be confirmed another time.
-    func showAccessMissing() {
+    public func showAccessMissing() {
         phase = .accessMissing
     }
 
@@ -180,7 +170,7 @@ final class AppPickerModel {
 
     /// Moves the highlight `offset` rows down (up when negative), stopping
     /// at the first and last visible app.
-    func moveHighlight(by offset: Int) {
+    public func moveHighlight(by offset: Int) {
         let visible = visibleApps
         guard !visible.isEmpty else { return }
         let current = highlightedID.flatMap { id in visible.firstIndex { $0.id == id } } ?? 0
@@ -191,7 +181,7 @@ final class AppPickerModel {
     /// Checks the app, or unchecks it if it's checked, and highlights it so
     /// the keyboard carries on from there. Does nothing for an app that
     /// isn't visible.
-    func toggle(_ id: PickableApp.ID) {
+    public func toggle(_ id: PickableApp.ID) {
         guard visibleApps.contains(where: { $0.id == id }) else { return }
         highlightedID = id
         if let index = checkedIDs.firstIndex(of: id) {
@@ -206,7 +196,7 @@ final class AppPickerModel {
 
     /// Starts naming a new group of the checked apps. Does nothing when no
     /// app is checked.
-    func beginNamingGroup() {
+    public func beginNamingGroup() {
         guard !checkedApps.isEmpty else { return }
         groupName = ""
         savedGroupName = nil
@@ -214,14 +204,14 @@ final class AppPickerModel {
     }
 
     /// Goes back to the list without saving.
-    func cancelNamingGroup() {
+    public func cancelNamingGroup() {
         isNamingGroup = false
     }
 
     /// Ends naming and returns the group to save: the checked apps, in check
     /// order, under the name without surrounding spaces. Nil, still naming,
     /// when ``canSaveGroup`` is false.
-    func finishNamingGroup() -> AppGroup? {
+    public func finishNamingGroup() -> AppGroup? {
         guard canSaveGroup else { return nil }
         let name = trimmedGroupName
         let members = checkedApps.map { AppIdentity(bundleID: $0.bundleID, name: $0.name) }
@@ -234,7 +224,15 @@ final class AppPickerModel {
 
     /// Carries out what `key` does in the current state (see "Rules" above)
     /// and says what's left for the picker to do.
-    func press(_ key: AppPickerKey) -> KeyResponse {
+    ///
+    /// - Parameters:
+    ///   - key: The key the user pressed.
+    ///   - focus: What had keyboard focus when they pressed it.
+    public func press(_ key: AppPickerKey, in focus: AppPickerFocus) -> KeyResponse {
+        // A focused button takes Space and Return, as everywhere in macOS.
+        if focus == .control, key == .space || key == .confirm {
+            return .passThrough
+        }
         if isNamingGroup {
             switch key {
             case .confirm: return canSaveGroup ? .saveGroup : .handled
@@ -257,7 +255,10 @@ final class AppPickerModel {
             }
             return .handled
         case .confirm: return appsToTile.isEmpty ? .handled : .tile
-        case .cancel: return .close
+        case .cancel:
+            guard !query.isEmpty else { return .close }
+            query = ""
+            return .handled
         }
     }
 

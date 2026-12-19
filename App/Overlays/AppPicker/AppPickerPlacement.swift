@@ -5,8 +5,9 @@ import RutaCore
 /// working on.
 ///
 /// That's the display with the focused window, because the tile command the
-/// picker ends with lays the windows out there too (see `ScopeResolver`).
-/// Without a focused window it's the screen with the mouse pointer.
+/// picker ends with lays the windows out there too (see `TargetDisplayRule`).
+/// Without a focused window it's the screen with the mouse pointer: the
+/// picker opens before it has read the windows that would decide.
 enum AppPickerPlacement {
     /// The screen showing most of `focusedWindowFrame`, or the screen with
     /// the mouse pointer when there's no focused window or it's off every

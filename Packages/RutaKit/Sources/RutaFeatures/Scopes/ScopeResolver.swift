@@ -45,14 +45,12 @@ struct TileTarget: Hashable, Sendable {
 ///   that app is ignored reports ``NothingToDoReason/ignoredApp(_:)``, the
 ///   same as snapping one of its windows, because the command is about that
 ///   one app.
-/// - **Target display.** The focused window's display, because that's where
-///   the user is looking, even when the focused window itself isn't in the
-///   scope. Without a focused window, the display of the frontmost window in
-///   the scope. Only windows that belong to the target display (overlap it
-///   the most, as ``ScreenLayout/display(for:)`` decides) are tiled, so one
-///   key press never drags windows across displays. (Falling back further, to
-///   the primary display, would change nothing: with no window in the scope
-///   there is nothing to tile on any display.)
+/// - **Target display.** ``TargetDisplayRule``, which the app picker shares:
+///   the focused window's display, even when the focused window itself isn't
+///   in the scope, or without one, the display of the frontmost window in the
+///   scope. Only the scope's windows on that display are tiled. (Falling back
+///   further, to the primary display, would change nothing: with no window in
+///   the scope there is nothing to tile on any display.)
 /// - **Area.** The target display's visible frame minus the screen-edge gaps
 ///   (``Display/usableFrame(gaps:)``).
 struct ScopeResolver {
@@ -75,8 +73,11 @@ struct ScopeResolver {
         }
 
         guard !context.layout.displays.isEmpty else { throw .noDisplays }
-        guard let display = targetDisplay(for: inScope, in: context) else { throw .noWindowsInScope }
-        let windows = inScope.filter { context.layout.display(for: $0.frame)?.id == display.id }
+        let rule = TargetDisplayRule(layout: context.layout, focusedWindowFrame: context.focusedWindow?.frame)
+        guard let display = rule.targetDisplay(for: Self.stackingOrder(of: inScope, in: context)) else {
+            throw .noWindowsInScope
+        }
+        let windows = rule.windows(inScope, on: display)
         guard !windows.isEmpty else { throw .noWindowsInScope }
 
         let area = display.usableFrame(gaps: config.gaps.validated())
@@ -144,18 +145,13 @@ struct ScopeResolver {
         }
     }
 
-    /// The display to tile on: see "Target display" in the type's discussion.
-    /// Nil when there's no focused window and no window in the scope.
+    /// `windows` front to back, as ``TargetDisplayRule`` wants them.
     ///
-    /// The frontmost window in the scope is looked up in the eligible windows,
-    /// which are in stacking order, because marked windows come in mark order.
-    private func targetDisplay(for windows: [WindowSnapshot], in context: WindowContext) -> Display? {
-        let layout = context.layout
-        if let focused = context.focusedWindow {
-            return layout.display(for: focused.frame)
-        }
-        let inScope = Set(windows.map(\.id))
-        return context.eligibleWindows.first { inScope.contains($0.id) }.flatMap { layout.display(for: $0.frame) }
+    /// They're looked up in the eligible windows, which are in stacking
+    /// order, because marked windows come in mark order.
+    private static func stackingOrder(of windows: [WindowSnapshot], in context: WindowContext) -> [WindowSnapshot] {
+        let ids = Set(windows.map(\.id))
+        return context.eligibleWindows.filter { ids.contains($0.id) }
     }
 
     /// `bundleIDs` without repeats, each where it first appears.

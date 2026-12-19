@@ -9,6 +9,11 @@ open -g "ruta-dev://debug/dump"
 The file is `~/Library/Logs/Ruta/windows.json`. It's replaced atomically, so a reader never
 sees half a dump. Release builds ignore the URL, because the dump contains window titles.
 
+The menu bar menu's Debug ▸ Dump Windows writes the same dump. It asks for it directly rather
+than opening the URL, because opening a URL brings the app that handles it to the front (which
+`open -g` avoids), here Ruta itself, and with Ruta in front the dump would have no
+`frontmostApp` or `focusedWindowID`.
+
 The dump waits in the same queue as commands, so it describes the windows *after* every
 command sent before it has finished. That makes it usable for end-to-end checks:
 
@@ -140,7 +145,7 @@ Ignored apps are still listed: ignoring is a tiling policy, applied when a comma
 | `command` | string | The command's identifier, as in `ruta-dev://run?command=…` (`snap-left-half`, `tile-all`, …). |
 | `parameters` | object | Its parameters, such as `group` (a UUID) or `apps` (comma-separated bundle IDs). Empty for most commands. |
 | `outcome` | string | One of the outcomes below. |
-| `summary` | string | The outcome in words, as the `layout` log category states it: the reason for `nothingToDo`, and for `applied` how many windows moved, the grid and variant, and each failed window with its failure. |
+| `summary` | string | The outcome in words, as the `layout` log category states it: the reason for `nothingToDo`, and for `applied` how many windows moved, the grid and variant, and each window that didn't move with its failure (`notReported` included). |
 
 | `outcome` | Meaning |
 |---|---|
@@ -171,4 +176,6 @@ Each placement:
 | `failure` | string | Why it didn't move: `windowGone`, `notPermitted`, `appUnresponsive`, `notMovable`, `other("…")`, or `notReported`. Absent if it moved. |
 
 `notReported` means the mover returned no outcome at all for a window in the plan. That points
-to a bug in Ruta rather than in the app; `summary` counts only the other failures.
+to a bug in Ruta rather than in the app. Nothing says the window moved, so it counts as a failure
+like the others: `summary` doesn't count it as moved and names it (`window#3907 notReported`),
+and the command alerts as it does for any failure.

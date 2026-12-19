@@ -5,10 +5,11 @@
 ```
 Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (AppEnvironment)
  │                              builds concrete adapters and injects them into use cases.
- ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver, UndoHistory,
- │                              CycleTracker, MarkedWindows, ConfigController,
- │                              AccessibilityStatus, GroupShortcutNames. Main actor.
- │                              Tested with fakes.
+ ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver and its
+ │                              TargetDisplayRule, UndoHistory, CycleTracker,
+ │                              MarkedWindows, ConfigController, AccessibilityStatus,
+ │                              GroupShortcutNames, and the app picker's AppPickerModel.
+ │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              CGEventTap, SMAppService, config file storage.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
@@ -25,7 +26,8 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    for example `.tile(.frontmostApp)`.
    - Hotkeys: `HotkeyCatalog` names one KeyboardShortcuts shortcut per command (plus one per
      saved group), and `HotkeyListener` consumes `KeyboardShortcuts.events(.keyDown, for:)` for
-     each. Ctrl+Opt+P opens the app picker instead, which is UI rather than a command. Which
+     each. Ctrl+Opt+P opens the app picker instead (or closes it when it's open), which is UI
+     rather than a command: it ends in `.tile(.apps(bundleIDs:))` for the apps picked. Which
      group gets which default, and when a group's shortcut may be erased, is the tested
      `GroupShortcutNames` policy (RutaFeatures): a shortcut is erased only when the group is
      deleted through `HotkeyCatalog.deleteGroup(_:)`, never because the group vanished from
@@ -43,7 +45,10 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
    reads only those apps' windows, so a busy unrelated app can't slow it down.
 4. For tiling, `ScopeResolver` turns the scope (frontmost app, all visible, a group, picked
    apps, marked windows) into windows, a target display and its usable area, after dropping
-   ignored apps. Snapping uses the focused window and its display. Snapping a window of an
+   ignored apps. The target display is `TargetDisplayRule`: the focused window's display, or
+   without one the frontmost in-scope window's, and only windows on it are tiled. The app
+   picker applies the same rule to the apps it offers, so each row counts exactly the windows
+   tiling it moves. Snapping uses the focused window and its display. Snapping a window of an
    ignored app, or tiling an ignored frontmost app, ends in "nothing to do: <app> is ignored".
 5. A pure planner, `SnapPlanner` or `GridPlanner`, built from the current config, returns a
    `LayoutPlan`.
@@ -110,8 +115,9 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
   `~/Library/Application Support/Ruta Dev/config.json` for Debug builds (Ruta Dev), so
   development never touches the real settings. Versioned, tolerant of missing keys, saved
   atomically, reloaded when edited by hand. `ConfigController` never writes the file before it
-  has loaded it (a change made earlier is made again on top of what it loaded), and quitting
-  waits for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
+  has loaded it: a change made earlier runs again, as written, on top of what it loaded (so a
+  change that writes a whole collection writes what it saw then; see its doc). Quitting waits
+  for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
 - Hotkeys → UserDefaults, through KeyboardShortcuts. Each shortcut is stored under its command's
   identifier (`snap-left-half`), or `tile-group-<UUID>` for a group.
 - Launch at login → `SMAppService.mainApp`. The system's login-item list is the source of truth.
@@ -119,8 +125,11 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 ## Debugging
 
 Debug builds answer `ruta-dev://debug/dump` by writing everything Ruta sees (displays, windows,
-marks, the last command and its outcome) to `~/Library/Logs/Ruta/windows.json`. The dump runs in
-the command queue, after any command sent before it. See `docs/debug-dump.md` for the format.
+marks, the last command and its outcome) to `~/Library/Logs/Ruta/windows.json`. The menu's
+Debug ▸ Dump Windows writes the same dump through the `dumpWindows` environment action rather
+than the URL, because opening Ruta's own URL would bring Ruta to the front and hide the app
+the user was in. The dump runs in the command queue, after any command sent before it. See
+`docs/debug-dump.md` for the format.
 
 ## Why a private API
 

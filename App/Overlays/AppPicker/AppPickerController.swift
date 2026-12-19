@@ -8,11 +8,13 @@ import os
 /// ``TileScope/apps(bundleIDs:)``.
 ///
 /// ## The parts
-/// - ``AppPickerModel`` holds the picker's state and rules, free of AppKit.
+/// - ``AppPickerModel`` holds the picker's state and rules, and
+///   ``PickableApp`` turns windows into its rows. Both live in RutaFeatures,
+///   free of AppKit, where they're unit-tested.
 /// - ``AppPickerView`` draws the model. Its buttons call back here through
 ///   ``AppPickerActions``.
 /// - ``AppPickerPanel`` is the window. It shows over the user's app without
-///   activating Ruta and hands the picker's keys to ``handle(_:)``.
+///   activating Ruta and hands the picker's keys to ``handle(_:in:)``.
 /// - This controller opens and closes the panel, reads the windows once per
 ///   opening, and carries out what the user chose: a tile command through
 ///   `perform`, or a new group through the config.
@@ -25,12 +27,20 @@ import os
 /// shows that it's loading. Nothing is cached: each opening reads the
 /// windows fresh.
 ///
+/// ## Which windows
+/// The tile command acts on one display (``TargetDisplayRule``), so the
+/// picker lists and counts only the windows on that display, applying the
+/// same rule to the focused window it read when opening and the displays
+/// it reads with the windows. A row's count is then exactly what tiling it
+/// moves.
+///
 /// ## Closing
-/// Escape, tiling, or clicking anywhere outside the panel closes it. The
-/// panel never activated Ruta, so the app the user was in is still the
-/// active app and gets key focus back the moment the panel is ordered out.
-/// The checked apps are remembered, in memory, and checked again the next
-/// time the picker opens.
+/// Escape once the filter is empty, the picker's hotkey (``toggle()``),
+/// tiling, or clicking anywhere outside the panel closes it. Saving a group
+/// doesn't. The panel never activated Ruta, so the app the user was in is
+/// still the active app and gets key focus back the moment the panel is
+/// ordered out. The checked apps are remembered, in memory, and checked
+/// again the next time the picker opens.
 final class AppPickerController {
     /// Where the picker is in its life.
     private enum Phase {
@@ -43,6 +53,8 @@ final class AppPickerController {
 
     /// Lists the windows, and so the apps, to pick from.
     private let windows: any WindowProviding
+    /// Reads the displays, to find the one tiling will act on.
+    private let screens: any ScreenProviding
     /// Supplies the ignored apps and saves new groups.
     private let configuration: ConfigController
     /// Runs the tile command for the picked apps.
@@ -60,15 +72,28 @@ final class AppPickerController {
 
     /// - Parameters:
     ///   - windows: Lists the running apps.
+    ///   - screens: Reads the displays.
     ///   - configuration: The live config.
     ///   - perform: Runs the command the picker produces.
     init(
-        windows: any WindowProviding, configuration: ConfigController,
+        windows: any WindowProviding, screens: any ScreenProviding, configuration: ConfigController,
         perform: @escaping @MainActor (RutaCommand) -> Void
     ) {
         self.windows = windows
+        self.screens = screens
         self.configuration = configuration
         self.perform = perform
+    }
+
+    /// Shows the picker when it's closed, and closes it when it's open: what
+    /// the picker's hotkey does, so the same key that summoned it sends it
+    /// away, as with Spotlight.
+    func toggle() {
+        if case .open = phase {
+            close()
+        } else {
+            show()
+        }
     }
 
     /// Shows the picker, or brings it to the front.
@@ -107,20 +132,29 @@ final class AppPickerController {
         // Not cancelled if the picker closes first: Accessibility reads
         // can't be interrupted, and filling a model nobody shows is harmless.
         let windows = windows
+        let screens = screens
         let ignored = Set(configuration.config.ignoredBundleIDs)
         Task {
-            await Self.loadApps(into: model, from: windows, ignoring: ignored)
+            await Self.loadApps(
+                into: model, from: windows, on: screens, focusedWindowFrame: focusedWindowFrame, ignoring: ignored)
         }
     }
 
-    /// Reads the eligible windows once and offers their apps, or shows that
-    /// access is missing.
+    /// Reads the eligible windows and the displays once and offers the apps
+    /// with windows on the display tiling will act on, or shows that access
+    /// is missing.
+    ///
+    /// - Parameter focusedWindowFrame: The focused window's frame, read when
+    ///   the picker opened. The picker never activates Ruta, so it's still
+    ///   the focused window when the tile command runs.
     private static func loadApps(
-        into model: AppPickerModel, from windows: any WindowProviding, ignoring ignored: Set<String>
+        into model: AppPickerModel, from windows: any WindowProviding, on screens: any ScreenProviding,
+        focusedWindowFrame: CGRect?, ignoring ignored: Set<String>
     ) async {
         do {
             let found = try await windows.eligibleWindows(ownedBy: nil)
-            model.showApps(PickableApp.apps(owning: found, ignoring: ignored))
+            let rule = TargetDisplayRule(layout: await screens.currentLayout(), focusedWindowFrame: focusedWindowFrame)
+            model.showApps(PickableApp.apps(owning: found, ignoring: ignored, on: rule))
         } catch {
             // Only `.accessibilityNotTrusted` comes from this query: apps
             // that refuse Ruta are left out of the list instead.
@@ -140,11 +174,12 @@ final class AppPickerController {
 
     // MARK: Actions
 
-    /// Carries out one of the picker's keys. Returns false to let the text
-    /// field with focus have it instead.
-    private func handle(_ key: AppPickerKey) -> Bool {
+    /// Carries out one of the picker's keys, pressed while `focus` had
+    /// keyboard focus. Returns false to let the view with focus have it
+    /// instead.
+    private func handle(_ key: AppPickerKey, in focus: AppPickerFocus) -> Bool {
         guard case .open(let model) = phase else { return false }
-        switch model.press(key) {
+        switch model.press(key, in: focus) {
         case .passThrough: return false
         case .handled: break
         case .tile: tile()
@@ -178,8 +213,8 @@ final class AppPickerController {
 
     private func makePanel() -> AppPickerPanel {
         let panel = AppPickerPanel()
-        panel.keyHandler = { [weak self] key in
-            self?.handle(key) ?? false
+        panel.keyHandler = { [weak self] key, focus in
+            self?.handle(key, in: focus) ?? false
         }
         panel.onResignKey = { [weak self] in
             self?.close()

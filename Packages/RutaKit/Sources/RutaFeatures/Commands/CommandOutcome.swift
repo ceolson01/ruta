@@ -44,7 +44,7 @@ public enum CommandOutcome: Hashable, Sendable {
     /// is the one problem the user can fix right away.
     public var feedback: UserFeedback {
         switch self {
-        case .applied(let layout): layout.failures.isEmpty ? .silent : .alert
+        case .applied(let layout): layout.movedEveryWindow ? .silent : .alert
         case .markChanged, .marksCleared: .silent
         case .nothingToDo, .accessDenied: .alert
         case .needsAccessibility: .requestAccess
@@ -79,6 +79,11 @@ public enum UserFeedback: Hashable, Sendable {
 }
 
 /// A layout Ruta applied: where it asked each window to go, and what happened.
+///
+/// A window in the plan that the report says nothing about counts as not
+/// moved, in ``movedEveryWindow`` and in the summary (``description``):
+/// nothing says it moved, so neither may claim it did. The mover reports
+/// every window it's given, so this only happens through a bug in Ruta.
 public struct AppliedLayout: Hashable, Sendable {
     /// Where each window was asked to go.
     public let plan: LayoutPlan
@@ -105,20 +110,39 @@ public struct AppliedLayout: Hashable, Sendable {
             if case .failed(let failure) = outcome { failure } else { nil }
         }
     }
+
+    /// Whether every window in the plan moved: none failed, and the report
+    /// has an outcome for each.
+    public var movedEveryWindow: Bool {
+        plan.placements.allSatisfy { placement in
+            if case .placed = report.outcomes[placement.windowID] { true } else { false }
+        }
+    }
 }
 
 extension AppliedLayout: CustomStringConvertible {
-    /// For example "moved 5 of 6 windows (2×3, variant 1); window#42 appUnresponsive".
+    /// For example "moved 4 of 6 windows (2×3, variant 1); window#42
+    /// appUnresponsive; window#57 notReported". Every window in the plan
+    /// that didn't move is named, ordered by ID, with its failure, or
+    /// `notReported` when the report has nothing on it.
     public var description: String {
-        let failures = failures
-        var text = "moved \(plan.placements.count - failures.count) of \(plan.placements.count) windows"
+        var notMoved: [(id: WindowID, reason: String)] = []
+        for placement in plan.placements {
+            switch report.outcomes[placement.windowID] {
+            case .placed: continue
+            case .failed(let failure): notMoved.append((placement.windowID, "\(failure)"))
+            case nil: notMoved.append((placement.windowID, "notReported"))
+            }
+        }
+        let total = plan.placements.count
+        var text = "moved \(total - notMoved.count) of \(total) windows"
         if let shape {
             text += " (\(shape), variant \(variant))"
         } else if variant > 0 {
             text += " (variant \(variant))"
         }
-        for (id, failure) in failures.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-            text += "; \(id) \(failure)"
+        for window in notMoved.sorted(by: { $0.id.rawValue < $1.id.rawValue }) {
+            text += "; \(window.id) \(window.reason)"
         }
         return text
     }
