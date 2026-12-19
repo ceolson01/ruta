@@ -1,0 +1,84 @@
+import CoreGraphics
+import Foundation
+import Testing
+
+@testable import RutaCore
+
+/// Pins the shapes the default options choose, so a change to the scoring
+/// that alters what people see has to change this table, and
+/// `docs/grid-golden-table.md` with it, on purpose.
+@Suite("Grid golden table")
+struct GridGoldenTableTests {
+    /// The shapes for one window count, as a repeat press cycles through them
+    /// (best first, joined with " → "), on each display.
+    struct Row: Sendable, CustomTestStringConvertible {
+        let count: Int
+        let largeDisplay: String
+        let laptop: String
+
+        var testDescription: String { "\(count) windows" }
+    }
+
+    static let table = [
+        Row(count: 1, largeDisplay: "1×1", laptop: "1×1"),
+        Row(count: 2, largeDisplay: "1×2 → 2×1", laptop: "1×2 → 2×1"),
+        Row(count: 3, largeDisplay: "2×2 → 1×3 → 3×1", laptop: "2×2 → 1×3 → 3×1"),
+        Row(count: 4, largeDisplay: "2×2 → 2×3 → 1×4", laptop: "2×2 → 2×3 → 1×4"),
+        Row(count: 5, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4"),
+        Row(count: 6, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4"),
+        Row(count: 7, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4"),
+        Row(count: 8, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4"),
+        Row(count: 9, largeDisplay: "3×3 → 3×4", laptop: "3×3 → 3×4"),
+        Row(count: 10, largeDisplay: "3×4", laptop: "3×4"),
+        Row(count: 11, largeDisplay: "3×4", laptop: "3×4"),
+        Row(count: 12, largeDisplay: "3×4", laptop: "3×4"),
+    ]
+
+    /// `docs/grid-golden-table.md`, found from this source file's location.
+    static let documentURL = URL(filePath: #filePath)
+        .deletingLastPathComponent()  // RutaCoreTests
+        .deletingLastPathComponent()  // Tests
+        .deletingLastPathComponent()  // RutaKit
+        .deletingLastPathComponent()  // Packages
+        .deletingLastPathComponent()  // the repository
+        .appending(path: "docs/grid-golden-table.md")
+
+    /// The default options and the default 8 pt gaps, as a fresh install has.
+    let planner = GridFixtures.defaultPlanner()
+
+    func plan(_ count: Int, in area: CGRect, variant: Int = 0) -> TilePlan {
+        planner.plan(windows: GridFixtures.cascadedWindows(count), in: area, variant: variant, appOrder: [])
+    }
+
+    /// Every shape a repeat press cycles through, best first, joined with " → ".
+    func cycle(_ count: Int, in area: CGRect) -> String {
+        (0..<plan(count, in: area).variantCount)
+            .map { plan(count, in: area, variant: $0).shape.description }
+            .joined(separator: " → ")
+    }
+
+    @Test("Shapes on a large 3360×1890 display", arguments: table)
+    func largeDisplay(row: Row) {
+        #expect(cycle(row.count, in: GridFixtures.largeDisplayArea) == row.largeDisplay)
+    }
+
+    @Test("Shapes on a 1512×982 laptop display", arguments: table)
+    func laptopDisplay(row: Row) {
+        #expect(cycle(row.count, in: GridFixtures.laptopArea) == row.laptop)
+    }
+
+    @Test("The golden-table document shows the same shapes and layouts")
+    func documentMatches() throws {
+        let document = try String(contentsOf: Self.documentURL, encoding: .utf8)
+        for row in Self.table {
+            let line = "| \(row.count) | \(row.largeDisplay) | \(row.laptop) |"
+            #expect(document.contains(line), "Missing or outdated table row: \(line)")
+        }
+        let area = GridFixtures.largeDisplayArea
+        for count in 1...9 {
+            let frames = plan(count, in: area).layout.placements.map(\.frame)
+            let sketch = GridFixtures.sketch(frames, in: area, gap: planner.innerGap)
+            #expect(document.contains(sketch), "Missing or outdated sketch for \(count) windows:\n\(sketch)")
+        }
+    }
+}

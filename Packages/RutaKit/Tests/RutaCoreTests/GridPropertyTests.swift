@@ -1,0 +1,71 @@
+import CoreGraphics
+import Testing
+
+@testable import RutaCore
+
+/// Invariants that must hold for every window count, display, strategy and
+/// gap, for every shape a repeat press can cycle to.
+@Suite("Grid properties")
+struct GridPropertyTests {
+    /// The display sizes the grid is checked on. Several sit away from the
+    /// origin, as secondary displays do, including at negative coordinates.
+    static let areas: [CGRect] = [
+        CGRect(x: 0, y: 25, width: 1920, height: 1080),
+        CGRect(x: 0, y: 0, width: 1512, height: 982),
+        CGRect(x: -3440, y: -200, width: 3440, height: 1440),
+        CGRect(x: 1512, y: -1920, width: 1080, height: 1920),
+        CGRect(x: 0, y: 0, width: 3360, height: 1890),
+    ]
+
+    /// One combination of strategy and gap, run against every area and count.
+    struct Setup: Sendable, CustomTestStringConvertible {
+        let strategy: UnevenStrategy
+        let gap: CGFloat
+
+        var testDescription: String { "\(strategy.rawValue), gap \(Int(gap))" }
+
+        static let all = UnevenStrategy.allCases.flatMap { strategy in
+            [0, 8].map { Setup(strategy: strategy, gap: $0) }
+        }
+    }
+
+    @Test("Every plan places each window exactly once, inside the area, without overlaps", arguments: Setup.all, areas)
+    func invariants(setup: Setup, area: CGRect) {
+        let options = GridOptions(unevenStrategy: setup.strategy)
+        let planner = GridPlanner(options: options, innerGap: setup.gap)
+        for count in 1...16 {
+            let windows = GridFixtures.cascadedWindows(count)
+            let best = planner.plan(windows: windows, in: area, variant: 0, appOrder: [])
+            for variant in 0..<best.variantCount {
+                let plan = planner.plan(windows: windows, in: area, variant: variant, appOrder: [])
+                check(plan, windows: windows, area: area, setup: setup, options: options)
+            }
+        }
+    }
+
+    private func check(
+        _ plan: TilePlan, windows: [WindowSnapshot], area: CGRect, setup: Setup, options: GridOptions
+    ) {
+        let context: Comment = "\(windows.count) windows, \(plan.shape), \(setup.testDescription), \(area)"
+        let frames = plan.layout.placements.map(\.frame)
+
+        #expect(frames.count == windows.count, context)
+        #expect(Set(plan.layout.windowIDs) == Set(windows.map(\.id)), context)
+        #expect(frames.allSatisfy { area.contains($0) }, context)
+        #expect(frames.allSatisfy(GridFixtures.hasWholePointEdges), context)
+        #expect(frames.allSatisfy { $0.width > 0 && $0.height > 0 }, context)
+        #expect(GridFixtures.areSeparated(frames, by: setup.gap), context)
+
+        let isRelaxed = windows.count > options.maxRows * options.maxColumns
+        if isRelaxed {
+            #expect(plan.shape.columns == options.maxColumns, context)
+        } else {
+            #expect(plan.shape.rows <= options.maxRows && plan.shape.columns <= options.maxColumns, context)
+        }
+
+        // Without gaps, strategies that leave no cell empty cover the area exactly.
+        if setup.gap == 0 && setup.strategy != .uniform {
+            #expect(GridFixtures.totalArea(frames) == area.width * area.height, context)
+        }
+    }
+}
