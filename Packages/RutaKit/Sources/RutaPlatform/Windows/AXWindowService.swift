@@ -80,7 +80,7 @@ public struct AXWindowService: WindowProviding, WindowMoving {
 
     /// Every running regular app except Ruta, sorted by name.
     public func runningApplications() async -> [RunningApplication] {
-        await WorkspaceSnapshot.current(excluding: ownPID).regularApplications
+        await WorkspaceSnapshot.current(excluding: ownPID).applicationsByName
     }
 
     // MARK: WindowMoving

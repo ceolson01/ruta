@@ -110,12 +110,13 @@ public final class SystemEventMonitor: SystemEventSource {
             NotificationObservation(
                 notification.name,
                 on: center(for: notification),
+                // NSRunningApplication is Sendable, so it can cross to the
+                // main-actor handler, which copies its facts there.
                 extract: { posted in
-                    (posted.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)
-                        .map(WorkspaceApplication.init)
+                    posted.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
                 },
-                handler: { [weak self] application in
-                    self?.receive(notification, application: application)
+                handler: { [weak self] running in
+                    self?.receive(notification, application: running.map(WorkspaceApplication.init))
                 }
             )
         }
@@ -163,7 +164,7 @@ public final class SystemEventMonitor: SystemEventSource {
         // An autoclosure: the running apps are only listed if trust was just granted.
         let action = policy.trustChanged(
             to: trusted,
-            runningApplications: NSWorkspace.shared.runningApplications.map(WorkspaceApplication.init)
+            runningApplications: WorkspaceApplication.allRunning(in: .shared)
         )
         if let action {
             perform(action)

@@ -2,62 +2,55 @@ import AppKit
 import Foundation
 import RutaCore
 
-/// The running apps and which one is frontmost, as AppKit reports them at
-/// one moment, with Ruta itself already left out.
+/// The apps Ruta works with and which one is frontmost, as AppKit reports
+/// them at one moment.
 ///
 /// AppKit updates `NSRunningApplication` on the main thread, so Ruta reads
 /// it there (``current(excluding:)``) and copies what it needs into this
 /// `Sendable` value. The value then crosses to the AX actor, where the
 /// Accessibility work happens. Everything else here is pure selection logic.
 struct WorkspaceSnapshot: Hashable, Sendable {
-    /// One running app and the AppKit state that decides whether Ruta uses it.
-    struct Application: Hashable, Sendable {
-        let app: RunningApplication
-        /// The app has a Dock icon (`activationPolicy == .regular`). Menu bar
-        /// extras and background agents aren't regular and have no windows
-        /// worth tiling.
-        let isRegular: Bool
-        /// The user hid the app (⌘H). Its windows are invisible.
-        let isHidden: Bool
-    }
-
-    /// In AppKit's order.
-    let applications: [Application]
-    /// The frontmost app's process, or nil when nothing or Ruta itself is in
-    /// front. It can name an app that isn't regular; ``frontmostApplication``
-    /// checks that.
+    /// The eligible apps (see ``WorkspaceApplication/isEligible(ownPID:)``),
+    /// hidden or not, in AppKit's order.
+    let applications: [WorkspaceApplication]
+    /// The frontmost app's process, or nil when no eligible app is in front:
+    /// nothing is, Ruta itself is (its Settings window), or an app that isn't
+    /// regular is.
     let frontmostPID: ProcessID?
 
-    /// - Parameter ownPID: Ruta's own process. It's dropped here, at the
-    ///   source, so no query can ever return or move one of Ruta's windows.
-    init(applications: [Application], frontmostPID: ProcessID?, excluding ownPID: ProcessID) {
-        self.applications = applications.filter { $0.app.pid != ownPID }
-        self.frontmostPID = frontmostPID == ownPID ? nil : frontmostPID
+    /// - Parameters:
+    ///   - applications: Every running app, eligible or not.
+    ///   - ownPID: Ruta's own process. It's dropped here, at the source, so
+    ///     no query can ever return or move one of Ruta's windows.
+    init(applications: [WorkspaceApplication], frontmostPID: ProcessID?, excluding ownPID: ProcessID) {
+        let eligible = applications.filter { $0.isEligible(ownPID: ownPID) }
+        self.applications = eligible
+        self.frontmostPID = eligible.contains { $0.pid == frontmostPID } ? frontmostPID : nil
     }
 }
 
 // MARK: - Selection
 
 extension WorkspaceSnapshot {
-    /// The frontmost app, if it's a regular app.
+    /// The frontmost app, if it's eligible.
     ///
     /// Nil while Ruta's own Settings window is in front: no other app's
     /// window has focus then.
     var frontmostApplication: RunningApplication? {
-        applications.first { $0.app.pid == frontmostPID && $0.isRegular }?.app
+        applications.first { $0.pid == frontmostPID }?.runningApplication
     }
 
-    /// Every regular app, hidden or not, sorted by name the way Finder sorts.
-    var regularApplications: [RunningApplication] {
-        applications.filter(\.isRegular).map(\.app).sorted(by: Self.nameOrder)
+    /// Every eligible app, hidden or not, sorted by name the way Finder sorts.
+    var applicationsByName: [RunningApplication] {
+        applications.map(\.runningApplication).sorted(by: Self.nameOrder)
     }
 
-    /// The apps whose windows may be laid out: regular and not hidden,
+    /// The apps whose windows may be laid out: eligible and not hidden,
     /// optionally limited to `pids`, in AppKit's order.
     func layoutCandidates(limitedTo pids: Set<ProcessID>?) -> [RunningApplication] {
         applications
-            .filter { $0.isRegular && !$0.isHidden && (pids?.contains($0.app.pid) ?? true) }
-            .map(\.app)
+            .filter { !$0.isHidden && (pids?.contains($0.pid) ?? true) }
+            .map(\.runningApplication)
     }
 
     /// Finder's name order ("App 2" before "App 10"), then process ID so two
@@ -79,36 +72,9 @@ extension WorkspaceSnapshot {
     static func current(excluding ownPID: ProcessID) -> WorkspaceSnapshot {
         let workspace = NSWorkspace.shared
         return WorkspaceSnapshot(
-            applications: workspace.runningApplications
-                .filter { !$0.isTerminated }
-                .map(Application.init),
+            applications: WorkspaceApplication.allRunning(in: workspace),
             frontmostPID: workspace.frontmostApplication?.processIdentifier,
             excluding: ownPID
         )
-    }
-}
-
-extension WorkspaceSnapshot.Application {
-    @MainActor
-    init(_ running: NSRunningApplication) {
-        self.init(
-            app: RunningApplication(
-                pid: running.processIdentifier,
-                bundleID: running.bundleIdentifier,
-                name: Self.displayName(
-                    localizedName: running.localizedName, bundleID: running.bundleIdentifier,
-                    pid: running.processIdentifier)
-            ),
-            isRegular: running.activationPolicy == .regular,
-            isHidden: running.isHidden
-        )
-    }
-
-    /// The name to show for an app. `localizedName` is missing only for
-    /// unusual processes, such as a bare executable; fall back to something
-    /// that still identifies it.
-    static func displayName(localizedName: String?, bundleID: String?, pid: ProcessID) -> String {
-        if let localizedName, !localizedName.isEmpty { return localizedName }
-        return bundleID ?? "Process \(pid)"
     }
 }

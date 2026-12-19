@@ -4,10 +4,10 @@ import Testing
 @testable import RutaPlatform
 
 private let rutaPID: ProcessID = 1
-private let safari = WorkspaceApplication(pid: 200, bundleID: "com.apple.Safari", name: "Safari", isRegular: true)
-private let terminal = WorkspaceApplication(pid: 201, bundleID: "com.apple.Terminal", name: "Terminal", isRegular: true)
-private let agent = WorkspaceApplication(pid: 300, bundleID: "com.example.agent", name: "Agent", isRegular: false)
-private let ruta = WorkspaceApplication(pid: rutaPID, bundleID: "com.curtisolson.Ruta", name: "Ruta", isRegular: true)
+private let safari = WorkspaceApplication.fixture(pid: 200, name: "Safari")
+private let terminal = WorkspaceApplication.fixture(pid: 201, name: "Terminal")
+private let agent = WorkspaceApplication.fixture(pid: 300, name: "Agent", isRegular: false)
+private let ruta = WorkspaceApplication.fixture(pid: rutaPID, name: "Ruta")
 
 /// A policy that has already been told Accessibility is trusted.
 private func trustedPolicy() -> ObserverAttachmentPolicy {

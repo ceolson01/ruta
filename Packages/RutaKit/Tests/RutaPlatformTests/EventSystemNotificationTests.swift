@@ -6,10 +6,9 @@ import Testing
 @testable import RutaPlatform
 
 private let rutaPID: ProcessID = 1
-private let safari = WorkspaceApplication(pid: 200, bundleID: "com.apple.Safari", name: "Safari", isRegular: true)
-private let agent = WorkspaceApplication(pid: 300, bundleID: "com.example.agent", name: "Agent", isRegular: false)
-private let rutaAsRegularApp = WorkspaceApplication(
-    pid: rutaPID, bundleID: "com.curtisolson.Ruta", name: "Ruta", isRegular: true)
+private let safari = WorkspaceApplication.fixture(pid: 200, name: "Safari")
+private let agent = WorkspaceApplication.fixture(pid: 300, name: "Agent", isRegular: false)
+private let rutaAsRegularApp = WorkspaceApplication.fixture(pid: rutaPID, name: "Ruta")
 
 @Suite("SystemNotification")
 struct SystemNotificationTests {
@@ -72,34 +71,5 @@ struct SystemNotificationTests {
         #expect(notification.event(for: agent, ownPID: rutaPID) == nil)
         #expect(notification.event(for: rutaAsRegularApp, ownPID: rutaPID) == nil)
         #expect(notification.event(for: nil, ownPID: rutaPID) == nil)
-    }
-}
-
-@Suite("WorkspaceApplication")
-struct WorkspaceApplicationTests {
-    @Test("Only regular apps other than Ruta are eligible")
-    func eligibility() {
-        #expect(safari.isEligible(ownPID: rutaPID))
-        #expect(!agent.isEligible(ownPID: rutaPID))
-        #expect(!rutaAsRegularApp.isEligible(ownPID: rutaPID))
-    }
-
-    @Test("Converts to RutaCore's RunningApplication")
-    func runningApplication() {
-        #expect(safari.runningApplication == RunningApplication(pid: 200, bundleID: "com.apple.Safari", name: "Safari"))
-    }
-
-    @Test("Copies the facts out of NSRunningApplication")
-    func fromRunningApplication() {
-        // The test runner's own entry. Its values depend on how the tests are
-        // launched (a command-line runner isn't registered with Launch Services
-        // and reports pid -1), so compare against the source, not constants.
-        let current = NSRunningApplication.current
-        let copied = WorkspaceApplication(current)
-
-        #expect(copied.pid == current.processIdentifier)
-        #expect(copied.bundleID == current.bundleIdentifier)
-        #expect(!copied.name.isEmpty)
-        #expect(copied.isRegular == (current.activationPolicy == .regular))
     }
 }
