@@ -45,7 +45,15 @@ extension AccessibilityStatus {
 
 extension HotkeyCatalog {
     /// The environment's default: the built-in hotkeys and no groups.
-    static let placeholder = HotkeyCatalog(configuration: .placeholder)
+    static let placeholder = preview()
+
+    /// A catalog over `configuration`, for previews. It's never started, so
+    /// it lists only the built-in hotkeys, but deleting a group through it
+    /// (``deleteGroup(_:)``) changes `configuration`: inject the same
+    /// controller as `\.configController` so a preview sees the change.
+    static func preview(_ configuration: ConfigController = .placeholder) -> HotkeyCatalog {
+        HotkeyCatalog(configuration: configuration)
+    }
 }
 
 /// A config store without a file: loads the defaults, forgets every save,

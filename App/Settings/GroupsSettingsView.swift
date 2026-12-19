@@ -95,41 +95,49 @@ struct GroupsSettingsView: View {
 
     /// Adds a group and selects it, ready to be named.
     private func addGroup() {
-        var newID: AppGroup.ID?
-        configController.update { newID = $0.groups.addGroup() }
-        selection = newID
+        let id = AppGroup.ID()
+        configController.update { $0.groups.addGroup(id: id) }
+        selection = id
     }
 
-    /// Deletes the selected group and clears the selection.
+    /// Deletes the selected group, and its stored shortcut, and clears the
+    /// selection.
+    ///
+    /// Goes through the hotkey catalog rather than editing the config: a
+    /// group that merely disappears from the config keeps its shortcut in
+    /// case it comes back, so only ``HotkeyCatalog/deleteGroup(_:)`` erases
+    /// it.
     private func deleteSelected() {
         guard let id = selection else { return }
         selection = nil
-        configController.update { $0.groups.removeGroup(id: id) }
+        catalog.deleteGroup(id)
     }
 }
 
 #Preview("Groups") {
+    let configuration = ConfigController.preview(
+        RutaConfig(groups: [
+            AppGroup(
+                name: "Coding",
+                apps: [
+                    AppIdentity(bundleID: "com.apple.dt.Xcode", name: "Xcode"),
+                    AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal"),
+                ]),
+            AppGroup(name: "Reading", apps: []),
+        ]))
     GroupsSettingsView()
-        .environment(
-            \.configController,
-            .preview(
-                RutaConfig(groups: [
-                    AppGroup(
-                        name: "Coding",
-                        apps: [
-                            AppIdentity(bundleID: "com.apple.dt.Xcode", name: "Xcode"),
-                            AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal"),
-                        ]),
-                    AppGroup(name: "Reading", apps: []),
-                ]))
-        )
+        .environment(\.configController, configuration)
+        // Deleting goes through the catalog, so it must share the config.
+        .environment(\.hotkeyCatalog, .preview(configuration))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }
 
 #Preview("Groups, empty") {
+    let configuration = ConfigController.preview(RutaConfig(groups: []))
     GroupsSettingsView()
-        .environment(\.configController, .preview(RutaConfig(groups: [])))
+        .environment(\.configController, configuration)
+        .environment(\.hotkeyCatalog, .preview(configuration))
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }

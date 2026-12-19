@@ -5,7 +5,9 @@ import SwiftUI
 /// views stay thin and the rules live in one place.
 ///
 /// Every operation is a plain mutation of a value; the views run them inside
-/// `ConfigController.update`, which saves the result.
+/// `ConfigController.update`, which saves the result. Deleting a group is not
+/// here: it goes through `HotkeyCatalog.deleteGroup(_:)`, which also erases
+/// the group's stored shortcut.
 extension [AppGroup] {
     /// The name given to a group before the user renames it.
     static let defaultGroupName = "New Group"
@@ -26,18 +28,16 @@ extension [AppGroup] {
         return candidate
     }
 
-    /// Appends an empty group with a unique default name and returns its id,
-    /// so the caller can select it.
-    @discardableResult
-    mutating func addGroup() -> AppGroup.ID {
-        let group = AppGroup(name: uniqueDefaultName, apps: [])
-        append(group)
-        return group.id
-    }
-
-    /// Removes the group with `id`, if there is one.
-    mutating func removeGroup(id: AppGroup.ID) {
-        removeAll { $0.id == id }
+    /// Appends an empty group with `id` and a unique default name.
+    ///
+    /// The caller chooses the id, outside the change, so it can select the
+    /// group and so making the change again adds the same group:
+    /// `ConfigController.update(_:)` replays a change made before the config
+    /// file has loaded, and a fresh id on each run would leave the selection
+    /// pointing at a group that doesn't exist. The name is still worked out
+    /// here, against the groups the change actually lands on.
+    mutating func addGroup(id: AppGroup.ID) {
+        append(AppGroup(id: id, name: uniqueDefaultName, apps: []))
     }
 
     /// Moves the groups at `source` to `destination`, with the offsets

@@ -13,7 +13,11 @@ struct GroupEditorView: View {
     /// and the hotkey catalog learning about it.
     let hotkey: HotkeyEntry?
     /// Applies a change to the stored group.
-    let onChange: ((inout AppGroup) -> Void) -> Void
+    ///
+    /// The change is escaping because it ends up in
+    /// `ConfigController.update(_:)`, which keeps a change made before the
+    /// config file has loaded and makes it again on top of the loaded file.
+    let onChange: (@escaping (inout AppGroup) -> Void) -> Void
 
     /// What the name field shows. It is a copy because the config trims names,
     /// which would swallow the space typed between two words if the field read
@@ -24,7 +28,8 @@ struct GroupEditorView: View {
 
     /// An editor starting from `group`'s current name.
     init(
-        group: AppGroup, hotkey: HotkeyEntry?, onChange: @escaping ((inout AppGroup) -> Void) -> Void
+        group: AppGroup, hotkey: HotkeyEntry?,
+        onChange: @escaping (@escaping (inout AppGroup) -> Void) -> Void
     ) {
         self.group = group
         self.hotkey = hotkey
