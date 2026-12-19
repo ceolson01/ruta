@@ -36,6 +36,11 @@ public final class CommandDispatcher {
     /// Only for reporting: commands never consult it, since the windows may
     /// have moved since.
     public private(set) var lastResult: CommandResult?
+    /// The most recent command that moved windows (its outcome is
+    /// ``CommandOutcome/applied(_:)``), for diagnostics: it shows which
+    /// layout Ruta last asked for, even after later commands did nothing.
+    /// Only for reporting, like ``lastResult``.
+    public private(set) var lastAppliedResult: CommandResult?
 
     private let windows: any WindowProviding
     private let mover: any WindowMoving
@@ -146,6 +151,9 @@ public final class CommandDispatcher {
         log(outcome, of: command)
         let result = CommandResult(command: command, outcome: outcome)
         lastResult = result
+        if case .applied = outcome {
+            lastAppliedResult = result
+        }
         broadcaster.yield(result)
     }
 

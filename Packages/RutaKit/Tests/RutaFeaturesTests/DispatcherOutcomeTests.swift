@@ -120,6 +120,18 @@ struct DispatcherOutcomeTests {
         #expect(result.command == .snap(.leftHalf))
         #expect(harness.dispatcher.lastResult == result)
     }
+
+    @Test("The last applied result survives commands that did nothing")
+    func lastApplied() async throws {
+        let harness = await DispatcherHarness(FakeDesktop(windows: F.cascade(1)))
+        #expect(harness.dispatcher.lastAppliedResult == nil)
+        let outcome = try await harness.run(.snap(.leftHalf))
+        #expect(harness.dispatcher.lastAppliedResult == CommandResult(command: .snap(.leftHalf), outcome: outcome))
+
+        #expect(try await harness.run(.clearMarks) == .nothingToDo(.noMarkedWindows))
+        #expect(harness.dispatcher.lastResult?.command == .clearMarks)
+        #expect(harness.dispatcher.lastAppliedResult?.command == .snap(.leftHalf))
+    }
 }
 
 @Suite("Command outcomes")
