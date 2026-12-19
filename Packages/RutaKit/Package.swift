@@ -66,6 +66,11 @@ let package = Package(
             swiftSettings: sharedSwiftSettings
         ),
         .testTarget(
+            name: "RutaPlatformTests",
+            dependencies: ["RutaPlatform", "RutaCore"],
+            swiftSettings: sharedSwiftSettings
+        ),
+        .testTarget(
             name: "RutaFeaturesTests",
             dependencies: ["RutaFeatures", "RutaCore"],
             swiftSettings: sharedSwiftSettings + [.defaultIsolation(MainActor.self)]

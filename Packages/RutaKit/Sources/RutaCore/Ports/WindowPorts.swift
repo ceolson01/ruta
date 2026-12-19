@@ -12,8 +12,11 @@ public protocol WindowProviding: Sendable {
     /// Eligible windows on the current Space, across all displays.
     ///
     /// A window is eligible when it's a standard window (not a panel, sheet or
-    /// popover), isn't minimized or full screen, its app isn't hidden or
-    /// ignored, and it isn't one of Ruta's own windows.
+    /// popover), is on screen in the current Space, isn't minimized or full
+    /// screen, its app isn't hidden, and it isn't one of Ruta's own windows.
+    ///
+    /// Apps the user chose to ignore are *not* filtered here: that's a policy,
+    /// so RutaFeatures applies it from the config.
     ///
     /// - Parameter pids: Only include windows of these processes; nil for all
     ///   regular apps.
