@@ -1,7 +1,7 @@
-/// A key the picker acts on itself, before the text field with focus sees it.
+/// A key the picker acts on itself, before the view with focus sees it.
 ///
 /// The app's panel turns key presses into these, and
-/// ``AppPickerModel/press(_:)`` decides what each one does, so the
+/// ``AppPickerModel/press(_:in:)`` decides what each one does, so the
 /// decision stays free of AppKit and is tested here.
 public enum AppPickerKey: Hashable, Sendable {
     /// The up arrow: highlight the app above.
@@ -14,4 +14,18 @@ public enum AppPickerKey: Hashable, Sendable {
     case confirm
     /// Escape: close, or stop naming a group.
     case cancel
+}
+
+/// What has keyboard focus in the picker when a key is pressed.
+///
+/// Space and Return mean "check" and "tile" only while the user is typing
+/// in a field. When a button has focus instead, they're the keys that press
+/// it, as everywhere else in macOS.
+public enum AppPickerFocus: Hashable, Sendable {
+    /// A text field: the search field, or the group name field while a group
+    /// is being named.
+    case textField
+    /// Anything else, usually a button the user reached with Tab while Full
+    /// Keyboard Access is on.
+    case control
 }

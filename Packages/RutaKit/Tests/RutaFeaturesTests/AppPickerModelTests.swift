@@ -55,7 +55,7 @@ struct AppPickerModelTests {
         let model = model([])
         #expect(model.phase == .ready)
         #expect(model.highlightedID == nil)
-        #expect(model.press(.confirm) == .handled)
+        #expect(model.press(.confirm, in: .textField) == .handled)
     }
 
     // MARK: Filter
@@ -89,13 +89,13 @@ struct AppPickerModelTests {
     @Test("Up and Down move the highlight and stop at the ends")
     func moveHighlight() {
         let model = model()
-        #expect(model.press(.up) == .handled)
+        #expect(model.press(.up, in: .textField) == .handled)
         #expect(model.highlightedID == Self.safari.id)
         for _ in 0..<5 {
-            _ = model.press(.down)
+            _ = model.press(.down, in: .textField)
         }
         #expect(model.highlightedID == Self.resume.id)
-        _ = model.press(.up)
+        _ = model.press(.up, in: .textField)
         #expect(model.highlightedID == Self.notes.id)
     }
 
@@ -103,10 +103,10 @@ struct AppPickerModelTests {
     func moveHighlightFiltered() {
         let model = model()
         model.query = "e"  // Terminal, Notes, Résumé Builder
-        _ = model.press(.down)
+        _ = model.press(.down, in: .textField)
         #expect(model.highlightedID == Self.notes.id)
         model.query = "Photoshop"
-        _ = model.press(.down)
+        _ = model.press(.down, in: .textField)
         #expect(model.highlightedID == nil)
     }
 
@@ -143,9 +143,9 @@ struct AppPickerModelTests {
     func checksSurviveFiltering() {
         let model = model()
         model.query = "saf"
-        _ = model.press(.space)
+        _ = model.press(.space, in: .textField)
         model.query = "term"
-        _ = model.press(.space)
+        _ = model.press(.space, in: .textField)
         model.query = ""
         #expect(model.checkedIDs == [Self.safari.id, Self.terminal.id])
     }
@@ -153,14 +153,14 @@ struct AppPickerModelTests {
     @Test("Space toggles the highlighted app, and does nothing with no app highlighted")
     func space() {
         let model = model()
-        _ = model.press(.down)
-        #expect(model.press(.space) == .handled)
+        _ = model.press(.down, in: .textField)
+        #expect(model.press(.space, in: .textField) == .handled)
         #expect(model.checkedIDs == [Self.terminal.id])
-        #expect(model.press(.space) == .handled)
+        #expect(model.press(.space, in: .textField) == .handled)
         #expect(model.checkedIDs.isEmpty)
 
         model.query = "Photoshop"
-        #expect(model.press(.space) == .handled)
+        #expect(model.press(.space, in: .textField) == .handled)
         #expect(model.checkedIDs.isEmpty)
     }
 
@@ -169,7 +169,7 @@ struct AppPickerModelTests {
     @Test("Return tiles the checked apps in check order")
     func confirmTilesChecked() {
         let model = model(checked: [Self.terminal, Self.safari])
-        #expect(model.press(.confirm) == .tile)
+        #expect(model.press(.confirm, in: .textField) == .tile)
         #expect(model.appsToTile == [Self.terminal.bundleID, Self.safari.bundleID])
     }
 
@@ -177,7 +177,7 @@ struct AppPickerModelTests {
     func confirmTilesHighlighted() {
         let model = model()
         model.query = "note"
-        #expect(model.press(.confirm) == .tile)
+        #expect(model.press(.confirm, in: .textField) == .tile)
         #expect(model.appsToTile == [Self.notes.bundleID])
     }
 
@@ -185,7 +185,7 @@ struct AppPickerModelTests {
     func confirmTilesHiddenChecks() {
         let model = model(checked: [Self.terminal, Self.notes])
         model.query = "Photoshop"
-        #expect(model.press(.confirm) == .tile)
+        #expect(model.press(.confirm, in: .textField) == .tile)
         #expect(model.appsToTile == [Self.terminal.bundleID, Self.notes.bundleID])
     }
 
@@ -194,7 +194,7 @@ struct AppPickerModelTests {
         let model = model()
         model.query = "Photoshop"
         #expect(model.appsToTile.isEmpty)
-        #expect(model.press(.confirm) == .handled)
+        #expect(model.press(.confirm, in: .textField) == .handled)
     }
 
     // MARK: Escape
@@ -203,7 +203,29 @@ struct AppPickerModelTests {
     func escapeCloses() {
         let model = model()
         model.query = "term"
-        #expect(model.press(.cancel) == .close)
+        #expect(model.press(.cancel, in: .textField) == .close)
+    }
+
+    // MARK: Focus
+
+    @Test("With a button focused, Space and Return press it instead", arguments: [AppPickerKey.space, .confirm])
+    func focusedControlTakesSpaceAndReturn(key: AppPickerKey) {
+        let model = model(checked: [Self.safari])
+        #expect(model.press(key, in: .control) == .passThrough)
+        #expect(model.checkedIDs == [Self.safari.id])
+
+        model.beginNamingGroup()
+        model.groupName = "Web"
+        #expect(model.press(key, in: .control) == .passThrough)
+        #expect(model.isNamingGroup)
+    }
+
+    @Test("With a button focused, the arrows and Escape still belong to the picker")
+    func focusedControlLeavesArrowsAndEscape() {
+        let model = model()
+        #expect(model.press(.down, in: .control) == .handled)
+        #expect(model.highlightedID == Self.terminal.id)
+        #expect(model.press(.cancel, in: .control) == .close)
     }
 
     // MARK: Naming a group
@@ -251,7 +273,7 @@ struct AppPickerModelTests {
         model.beginNamingGroup()
         model.groupName = "Coding"
         _ = model.finishNamingGroup()
-        #expect(model.press(.confirm) == .tile)
+        #expect(model.press(.confirm, in: .textField) == .tile)
         #expect(model.appsToTile == [Self.terminal.bundleID, Self.safari.bundleID])
     }
 
@@ -276,7 +298,7 @@ struct AppPickerModelTests {
     func namingPassesThrough(key: AppPickerKey) {
         let model = model(checked: [Self.safari])
         model.beginNamingGroup()
-        #expect(model.press(key) == .passThrough)
+        #expect(model.press(key, in: .textField) == .passThrough)
         #expect(model.checkedIDs == [Self.safari.id])
         #expect(model.highlightedID == Self.safari.id)
     }
@@ -285,9 +307,9 @@ struct AppPickerModelTests {
     func namingConfirm() {
         let model = model(checked: [Self.safari])
         model.beginNamingGroup()
-        #expect(model.press(.confirm) == .handled)
+        #expect(model.press(.confirm, in: .textField) == .handled)
         model.groupName = "Web"
-        #expect(model.press(.confirm) == .saveGroup)
+        #expect(model.press(.confirm, in: .textField) == .saveGroup)
     }
 
     @Test("While naming, Escape goes back to the list instead of closing")
@@ -295,7 +317,7 @@ struct AppPickerModelTests {
         let model = model(checked: [Self.safari])
         model.query = "saf"
         model.beginNamingGroup()
-        #expect(model.press(.cancel) == .handled)
+        #expect(model.press(.cancel, in: .textField) == .handled)
         #expect(!model.isNamingGroup)
         #expect(model.query == "saf")
     }

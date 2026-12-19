@@ -14,7 +14,7 @@ import os
 /// - ``AppPickerView`` draws the model. Its buttons call back here through
 ///   ``AppPickerActions``.
 /// - ``AppPickerPanel`` is the window. It shows over the user's app without
-///   activating Ruta and hands the picker's keys to ``handle(_:)``.
+///   activating Ruta and hands the picker's keys to ``handle(_:in:)``.
 /// - This controller opens and closes the panel, reads the windows once per
 ///   opening, and carries out what the user chose: a tile command through
 ///   `perform`, or a new group through the config.
@@ -162,11 +162,12 @@ final class AppPickerController {
 
     // MARK: Actions
 
-    /// Carries out one of the picker's keys. Returns false to let the text
-    /// field with focus have it instead.
-    private func handle(_ key: AppPickerKey) -> Bool {
+    /// Carries out one of the picker's keys, pressed while `focus` had
+    /// keyboard focus. Returns false to let the view with focus have it
+    /// instead.
+    private func handle(_ key: AppPickerKey, in focus: AppPickerFocus) -> Bool {
         guard case .open(let model) = phase else { return false }
-        switch model.press(key) {
+        switch model.press(key, in: focus) {
         case .passThrough: return false
         case .handled: break
         case .tile: tile()
@@ -200,8 +201,8 @@ final class AppPickerController {
 
     private func makePanel() -> AppPickerPanel {
         let panel = AppPickerPanel()
-        panel.keyHandler = { [weak self] key in
-            self?.handle(key) ?? false
+        panel.keyHandler = { [weak self] key, focus in
+            self?.handle(key, in: focus) ?? false
         }
         panel.onResignKey = { [weak self] in
             self?.close()

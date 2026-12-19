@@ -28,6 +28,9 @@ import RutaCore
 ///   arrows belong to the name field, Return saves, and Escape goes back to
 ///   the list instead of closing. The picker stays open after saving, so
 ///   Return can tile the same apps right away.
+/// - **Focus.** Space and Return act on the picker only while a text field
+///   has focus (``AppPickerFocus``). When the user has tabbed to a button,
+///   they press that button instead.
 @Observable
 public final class AppPickerModel {
     /// Where the picker is in reading the windows.
@@ -44,11 +47,11 @@ public final class AppPickerModel {
     /// What a key press asks of the picker beyond the changes the model
     /// makes itself.
     public enum KeyResponse: Hashable, Sendable {
-        /// The key isn't the picker's: the text field with focus gets it,
-        /// such as a space typed into a group name.
+        /// The key isn't the picker's: the view with focus gets it, such as
+        /// a space typed into a group name, or Space pressing a button.
         case passThrough
         /// The model has dealt with the key, or deliberately ignores it
-        /// (Return with nothing to tile). The text field mustn't get it.
+        /// (Return with nothing to tile). The view with focus mustn't get it.
         case handled
         /// Tile ``AppPickerModel/appsToTile`` and close.
         case tile
@@ -219,7 +222,15 @@ public final class AppPickerModel {
 
     /// Carries out what `key` does in the current state (see "Rules" above)
     /// and says what's left for the picker to do.
-    public func press(_ key: AppPickerKey) -> KeyResponse {
+    ///
+    /// - Parameters:
+    ///   - key: The key the user pressed.
+    ///   - focus: What had keyboard focus when they pressed it.
+    public func press(_ key: AppPickerKey, in focus: AppPickerFocus) -> KeyResponse {
+        // A focused button takes Space and Return, as everywhere in macOS.
+        if focus == .control, key == .space || key == .confirm {
+            return .passThrough
+        }
         if isNamingGroup {
             switch key {
             case .confirm: return canSaveGroup ? .saveGroup : .handled

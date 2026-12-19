@@ -17,17 +17,20 @@ import SwiftUI
 /// by itself.
 ///
 /// ## Keys
-/// Every key press reaches ``sendEvent(_:)`` before the focused text field.
-/// The picker's own keys (``AppPickerKey``) go to ``keyHandler`` first, so
-/// Return, Escape, Space and the arrows mean the same thing whichever field
-/// has focus, and the field editor never turns Escape into autocompletion.
-/// Anything the handler declines, and every key with Command, Control or
-/// Option held, goes on to the text field as usual, so editing shortcuts
-/// like Command-A keep working.
+/// Every key press reaches ``sendEvent(_:)`` before the view with focus.
+/// The picker's own keys (``AppPickerKey``) go to ``keyHandler`` first,
+/// along with what has focus (``AppPickerFocus``), and the picker's model
+/// decides: the arrows and Escape always belong to the picker, so the field
+/// editor never turns Escape into autocompletion, while Space and Return
+/// belong to it only while a text field has focus, so a button reached with
+/// Tab still presses with Space. Anything the handler declines, and every
+/// key with Command, Control or Option held, goes on as usual, so editing
+/// shortcuts like Command-A keep working.
 final class AppPickerPanel: NSPanel {
-    /// Decides what one of the picker's keys does. Returns true when it
-    /// handled the key, false to let the text field with focus have it.
-    var keyHandler: ((AppPickerKey) -> Bool)?
+    /// Decides what one of the picker's keys does, given what has focus.
+    /// Returns true when it handled the key, false to let the view with
+    /// focus have it.
+    var keyHandler: ((AppPickerKey, AppPickerFocus) -> Bool)?
 
     /// Called when the panel stops being the key window: the user clicked
     /// another window or the desktop, or another app activated. The picker
@@ -91,7 +94,9 @@ final class AppPickerPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .keyDown, !isComposingText, let key = AppPickerKey(event), keyHandler?(key) == true {
+        if event.type == .keyDown, !isComposingText, let key = AppPickerKey(event),
+            keyHandler?(key, focus) == true
+        {
             return
         }
         super.sendEvent(event)
@@ -107,6 +112,13 @@ final class AppPickerPanel: NSPanel {
     /// input method then, to confirm the text.
     private var isComposingText: Bool {
         (firstResponder as? NSTextView)?.hasMarkedText() == true
+    }
+
+    /// What has keyboard focus. A text field edits through the window's
+    /// field editor, so while one has focus the field editor is the first
+    /// responder; anything else means a button or another control has it.
+    private var focus: AppPickerFocus {
+        (firstResponder as? NSTextView)?.isFieldEditor == true ? .textField : .control
     }
 }
 
