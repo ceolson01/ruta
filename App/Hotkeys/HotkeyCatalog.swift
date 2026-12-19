@@ -131,8 +131,7 @@ final class HotkeyCatalog {
 
         let entries = zip(groups, names).map { group, name in
             HotkeyEntry(
-                name: name, title: group.name.isEmpty ? "Untitled Group" : group.name,
-                symbolName: TileScope.group(group.id).symbolName, section: .groups,
+                name: name, title: group.displayName, symbolName: TileScope.groupSymbolName, section: .groups,
                 action: .command(.tile(.group(group.id))))
         }
         if entries != groupEntries {
@@ -190,7 +189,8 @@ final class HotkeyCatalog {
         HotkeyEntry(
             name: KeyboardShortcuts.Name(
                 "pick-apps", initial: KeyboardShortcuts.Shortcut(.p, modifiers: controlOption)),
-            title: "Pick Apps to Tile…", symbolName: "checklist", section: .tiling, action: .showAppPicker),
+            title: "Pick Apps to Tile…", symbolName: TileScope.pickedAppsSymbolName, section: .tiling,
+            action: .showAppPicker),
         entry(.toggleMark, .tiling, default: .m),
         entry(.tile(.marked), .tiling, default: .m, plus: .shift),
         entry(.clearMarks, .tiling, default: nil),

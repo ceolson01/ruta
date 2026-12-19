@@ -9,7 +9,7 @@ struct GroupsMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Menu("Groups", systemImage: TileScope.group(UUID()).symbolName) {
+        Menu("Groups", systemImage: TileScope.groupSymbolName) {
             let groups = configController.config.groups
             if groups.isEmpty {
                 Text("No groups yet")
@@ -36,7 +36,7 @@ private struct GroupMenuItem: View {
     var body: some View {
         let command = RutaCommand.tile(.group(group.id))
         HotkeyHintButton(
-            title: group.name.isEmpty ? "Untitled Group" : group.name, symbolName: command.symbolName,
+            title: group.displayName, symbolName: command.symbolName,
             hotkey: hotkeyCatalog.entry(for: .command(command))?.name
         ) {
             performCommand(command)

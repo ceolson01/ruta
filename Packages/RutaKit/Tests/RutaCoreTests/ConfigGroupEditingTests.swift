@@ -131,3 +131,24 @@ struct GroupAppEditingTests {
         #expect(group.apps == [Sample.terminal, Sample.xcode, Sample.safari])
     }
 }
+
+@Suite("Group display name")
+struct GroupDisplayNameTests {
+    @Test("A named group shows its name")
+    func named() {
+        #expect(AppGroup(name: "Coding", apps: []).displayName == "Coding")
+    }
+
+    @Test("A group without a name, or with only spaces, shows as Untitled Group", arguments: ["", "   ", "\n\t"])
+    func untitled(name: String) {
+        #expect(AppGroup(name: name, apps: []).displayName == AppGroup.untitledName)
+        #expect(AppGroup.untitledName == "Untitled Group")
+    }
+
+    @Test("A name is shown and stored without surrounding whitespace, keeping inner spaces")
+    func cleaned() {
+        #expect(AppGroup(name: "  Web  Work \n", apps: []).displayName == "Web  Work")
+        #expect(AppGroup.cleanedName("  Web Work ") == "Web Work")
+        #expect(AppGroup.cleanedName("Web ") == "Web")
+    }
+}

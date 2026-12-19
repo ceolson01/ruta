@@ -30,7 +30,7 @@ struct GroupsSettingsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .confirmationDialog(
-            "Delete \u{201C}\(selectedGroup?.name ?? "")\u{201D}?", isPresented: $isConfirmingDelete,
+            "Delete \u{201C}\(selectedGroup?.displayName ?? "")\u{201D}?", isPresented: $isConfirmingDelete,
             titleVisibility: .visible
         ) {
             Button("Delete Group", role: .destructive, action: deleteSelected)
@@ -45,7 +45,7 @@ struct GroupsSettingsView: View {
         VStack(spacing: 0) {
             List(selection: $selection) {
                 ForEach(groups) { group in
-                    Text(group.name.isEmpty ? "Untitled Group" : group.name)
+                    Text(group.displayName)
                 }
                 .onMove { source, destination in
                     configController.update { $0.groups.moveGroups(from: source, to: destination) }

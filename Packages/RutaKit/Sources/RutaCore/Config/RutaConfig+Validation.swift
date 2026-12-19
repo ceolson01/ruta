@@ -14,8 +14,9 @@ extension RutaConfig {
     ///   numbers that aren't finite get their defaults. The planners apply the
     ///   same methods, so the rules exist in one place only.
     /// - Groups with an already-seen `id` are dropped, keeping the first.
-    /// - Group names are trimmed. App bundle identifiers, in groups and in
-    ///   ``ignoredBundleIDs``, are trimmed and empty ones dropped.
+    /// - Group names are trimmed (``AppGroup/cleanedName(_:)``). App bundle
+    ///   identifiers, in groups and in ``ignoredBundleIDs``, are trimmed and
+    ///   empty ones dropped.
     /// - ``ignoredBundleIDs`` keeps only the first of any duplicates.
     public func validated() -> RutaConfig {
         var result = self
@@ -27,7 +28,7 @@ extension RutaConfig {
         result.groups = groups.compactMap { group in
             guard seenGroupIDs.insert(group.id).inserted else { return nil }
             var cleaned = group
-            cleaned.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            cleaned.name = AppGroup.cleanedName(group.name)
             cleaned.apps = group.apps.compactMap { app in
                 Self.cleanedBundleID(app.bundleID).map { AppIdentity(bundleID: $0, name: app.name) }
             }
