@@ -44,7 +44,7 @@ private let logger = Logger.ruta(.events)
 /// Registering a notification is a call to the app, like any other
 /// Accessibility call, so a hung app could stall the AX thread. Every call
 /// gives up after the process-wide messaging timeout
-/// (``AXElement/defaultMessagingTimeout``), which the app sets once at launch.
+/// (``AXElement/messagingTimeout``), which ``AXActor`` sets when its thread starts.
 /// The observer doesn't set a timeout of its own: one set on the app element
 /// would cover only that element object, not the per-window registrations.
 @AXActor

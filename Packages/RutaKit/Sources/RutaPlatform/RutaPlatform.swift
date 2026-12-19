@@ -16,7 +16,7 @@
 //   display coordinates (see `CoordinateConversion`).
 // - Accessibility calls are blocking IPC. They run on `AXActor`, never on the
 //   main thread. A hung app can't stall Ruta because every call gives up after
-//   the process-wide messaging timeout, which the app sets once at launch
-//   (`AXElement.configureGlobalMessagingTimeout()`). Never set a timeout on
-//   another element: it would cover only that one element object.
+//   the process-wide messaging timeout (`AXElement.messagingTimeout`), which
+//   `AXActor` sets when its thread starts. Don't set timeouts on other
+//   elements: one would cover only that single element object.
 // - React to notifications and observers. Never poll or use timers.

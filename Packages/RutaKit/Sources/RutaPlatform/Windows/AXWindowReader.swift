@@ -7,7 +7,7 @@ private let log = Logger.ruta(.ax)
 ///
 /// Every read runs on ``AXActor``, which is serial, so apps are read one
 /// after another. A hung app costs at most one process-wide messaging
-/// timeout (``AXElement/defaultMessagingTimeout``) before it's skipped: the
+/// timeout (``AXElement/messagingTimeout``) before it's skipped: the
 /// first call that times out rules out the whole app (``AXFailure/Scope``).
 /// Nothing is cached: each call asks the apps again, because Accessibility
 /// is the source of truth and windows change between commands.

@@ -20,10 +20,9 @@ import RutaCore
 /// ## Hung apps
 ///
 /// A call to an app that doesn't answer gives up after the process-wide
-/// messaging timeout (``AXElement/defaultMessagingTimeout``). The service
-/// doesn't set it: the app sets it once at launch with
-/// ``AXElement/configureGlobalMessagingTimeout(_:)``, because a timeout set
-/// on an app element would cover only that element object, not the windows
+/// messaging timeout (``AXElement/messagingTimeout``). The service doesn't
+/// set it: ``AXActor`` does when its thread starts, because a timeout set on
+/// an app element would cover only that element object, not the windows
 /// read through it.
 ///
 /// ## Accessibility access

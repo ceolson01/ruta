@@ -41,8 +41,8 @@ Ruta never polls. These sources drive everything outside a command:
 | `AXObserver` per app | `SystemEvent.window*` | Marked windows (removal on destroy), drag-to-snap |
 | `NSWorkspace` notifications | `SystemEvent.application*`, `.activeSpaceChanged` | Attaching and detaching AX observers, menu state |
 | `didChangeScreenParametersNotification` | `SystemEvent.displaysChanged` | Overlays, drag-to-snap zones |
-| `com.apple.accessibility.api` + app activation | `AccessibilityAuthorizing.trustChanges()` | Onboarding, command gating |
-| `DispatchSource` on `config.json` | `ConfigStoring.externalChanges()` | Live reload of hand edits |
+| `com.apple.accessibility.api` + any app activating | `AccessibilityAuthorizing.accessChanges()` (none / some apps / all apps) | Onboarding, command gating |
+| `DispatchSource` on `config.json` and its folder | `ConfigStoring.externalChanges()` | Live reload of hand edits |
 | `CGEventTap` (listen-only) | mouse down, drag, up | Drag-to-snap |
 
 `SystemEventSource.events()` returns an independent stream per caller, backed by
@@ -61,7 +61,7 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 |---|---|
 | RutaCore | Nonisolated, `Sendable` value types |
 | RutaFeatures, App | `@MainActor` by default |
-| RutaPlatform AX calls | `AXActor`, a global actor on its own serial executor, with a 0.5 s messaging timeout |
+| RutaPlatform AX calls | `AXActor`, a global actor on its own serial executor, with a 0.5 s process-wide messaging timeout set when its thread starts |
 | RutaPlatform AppKit calls | `@MainActor` |
 
 ## Persistence
