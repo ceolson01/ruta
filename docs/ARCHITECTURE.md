@@ -115,8 +115,9 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
   `~/Library/Application Support/Ruta Dev/config.json` for Debug builds (Ruta Dev), so
   development never touches the real settings. Versioned, tolerant of missing keys, saved
   atomically, reloaded when edited by hand. `ConfigController` never writes the file before it
-  has loaded it (a change made earlier is made again on top of what it loaded), and quitting
-  waits for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
+  has loaded it: a change made earlier runs again, as written, on top of what it loaded (so a
+  change that writes a whole collection writes what it saw then; see its doc). Quitting waits
+  for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
 - Hotkeys → UserDefaults, through KeyboardShortcuts. Each shortcut is stored under its command's
   identifier (`snap-left-half`), or `tile-group-<UUID>` for a group.
 - Launch at login → `SMAppService.mainApp`. The system's login-item list is the source of truth.

@@ -22,8 +22,19 @@ import os
 /// menu bar icon's binding, or a Settings window opened while Ruta launches.
 /// Such a change shows in ``config`` at once and is remembered; once the file
 /// has loaded, it's made again on top of what the file holds, and saved. So
-/// an early change is never lost, and never saved on top of the defaults,
-/// which would overwrite the user's groups and settings.
+/// the file is never overwritten with the defaults in place of the user's
+/// groups and settings.
+///
+/// A remembered change is the closure passed to ``update(_:)``, and it runs
+/// again exactly as written. One that names what it changes (sets one value,
+/// inserts or removes one item, edits the group with a given ID) lands on the
+/// loaded config as the user meant. One that writes a whole collection, or a
+/// value worked out from what it saw (every enabled snap zone but one),
+/// writes what it saw then: the defaults and the earlier changes, not the
+/// file. One that finds items by their position (an `onMove` reorder) may
+/// move other items, once the file's are in those places. The window for
+/// this is the moment before the file loads, but it's why a change should
+/// name what it changes where it can.
 ///
 /// ## Saving
 /// Saves happen one at a time, after ``update(_:)`` returns. Each writes the
