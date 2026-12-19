@@ -17,25 +17,65 @@ import os
 /// user has chosen Ruta's copy. A missing file is no problem: the store
 /// returns the defaults.
 ///
+/// ## Changes before the file has loaded
+/// SwiftUI can write a setting before ``start()`` has finished loading: the
+/// menu bar icon's binding, or a Settings window opened while Ruta launches.
+/// Such a change shows in ``config`` at once and is remembered; once the file
+/// has loaded, it's made again on top of what the file holds, and saved. So
+/// an early change is never lost, and never saved on top of the defaults,
+/// which would overwrite the user's groups and settings.
+///
+/// ## Saving
+/// Saves happen one at a time, after ``update(_:)`` returns. Each writes the
+/// config as it is when the save starts, so changes made while a save is in
+/// progress (a slider dragged through twenty values) cost one more save, not
+/// twenty. A save is skipped when the file already holds that config.
+///
+/// A hand edit that arrives while Ruta's own save is being written may end
+/// up under that save on disk. So when a save finds that the config changed
+/// while it was writing, it saves again: the file always ends up matching
+/// ``config``.
+///
 /// ## Lifecycle
-/// Call ``start()`` once at launch, before showing UI that changes settings,
-/// and ``stop()`` when quitting. Saves happen in order, one at a time, after
-/// ``update(_:)`` returns; a save still in progress at ``stop()`` isn't
-/// waited for.
+/// Call ``start()`` once at launch. When quitting, call ``finishSaving()``
+/// and wait for it, so a change made just before quitting still reaches the
+/// disk. ``stop()`` ends the controller without waiting; saves already asked
+/// for still happen.
 @Observable
 public final class ConfigController {
     /// The current config, always validated (``RutaConfig/validated()``).
-    /// The defaults until ``start()`` has loaded the file.
+    /// The defaults until ``start()`` has loaded the file, plus any change
+    /// made before then.
     public private(set) var config: RutaConfig = .default
 
+    /// Where the controller is in its life. See "Lifecycle" above.
+    private enum Phase {
+        /// Created; ``start()`` hasn't been called.
+        case idle
+        /// ``start()`` is waiting for the store to load the file.
+        case loading
+        /// Loaded: saving changes and following hand edits.
+        case running
+        /// ``stop()`` or ``finishSaving()`` was called.
+        case stopped
+    }
+
     @ObservationIgnored private let store: any ConfigStoring
-    /// Saves configs one at a time, in order. Only the newest waiting config
-    /// matters, so a slider dragged through twenty values while a save is in
-    /// progress costs one more save, not twenty.
-    @ObservationIgnored private let saves = SerialQueue<RutaConfig>(bufferingPolicy: .bufferingNewest(1))
-    /// Follows the store's external changes while started.
+    @ObservationIgnored private var phase = Phase.idle
+    /// Changes made before the file loaded, in order, to make again on top of
+    /// it. See "Changes before the file has loaded" above.
+    @ObservationIgnored private var changesBeforeLoad: [(inout RutaConfig) -> Void] = []
+    /// Requests to save ``config``. A request carries nothing: the save
+    /// writes the config as it is when the request is handled. Keeping only
+    /// the newest waiting request merges every change made during a save
+    /// into one more save.
+    @ObservationIgnored private let saves = SerialQueue<Void>(bufferingPolicy: .bufferingNewest(1))
+    /// The config the file is known to hold: what was last loaded, saved, or
+    /// adopted from a hand edit. Nil when the file couldn't be loaded, so
+    /// any config differs from it.
+    @ObservationIgnored private var fileConfig: RutaConfig?
+    /// Follows the store's external changes while running.
     @ObservationIgnored private var externalEdits: Task<Void, Never>?
-    @ObservationIgnored private var isStarted = false
     @ObservationIgnored private let logger = Logger.ruta(.config)
 
     /// A controller for the config in `store`. Nothing is read until ``start()``.
@@ -49,30 +89,36 @@ public final class ConfigController {
         externalEdits?.cancel()
     }
 
-    /// Loads the config, then starts saving changes and following edits made
-    /// outside Ruta. Does nothing after the first call.
+    // MARK: Lifecycle
+
+    /// Loads the config, makes any changes from before the load again on top
+    /// of it, then starts saving changes and following edits made outside
+    /// Ruta. Does nothing after the first call.
     ///
     /// Never fails: see "A file that can't be read" above.
     public func start() async {
-        guard !isStarted else { return }
-        isStarted = true
-        do {
-            config = try await store.load().validated()
-            logger.info("Loaded the config")
-        } catch {
-            logger.error(
-                "Using the default config: the saved one can't be loaded (\(String(describing: error), privacy: .public)). The file is left as it is until a setting changes."
-            )
+        guard phase == .idle else { return }
+        phase = .loading
+        let loaded = await load()
+        // stop() may have been called while the file was loading.
+        guard phase == .loading else { return }
+        phase = .running
+        fileConfig = loaded
+
+        let base = loaded ?? .default
+        let replayed = changesBeforeLoad.reduce(base) { config, change in Self.applying(change, to: config) }
+        changesBeforeLoad = []
+        if replayed != config {
+            config = replayed
         }
 
-        let store = store
-        let logger = logger
-        saves.start { config in
-            do {
-                try await store.save(config)
-            } catch {
-                logger.error("Cannot save the config: \(String(describing: error), privacy: .public)")
-            }
+        saves.start { [weak self] _ in
+            await self?.saveConfig()
+        }
+        // Only a change the user made replaces the file, and only if it
+        // changed something: an unreadable file stays as it is otherwise.
+        if replayed != base {
+            saves.submit(())
         }
 
         // Subscribed after loading: the store compares each external change
@@ -87,33 +133,104 @@ public final class ConfigController {
         }
     }
 
-    /// Stops saving and following external edits.
+    /// Stops following edits made outside Ruta and stops taking saves. A
+    /// save already asked for still happens, but this doesn't wait for it:
+    /// see ``finishSaving()``. Safe to call more than once.
     public func stop() {
-        saves.stop()
+        phase = .stopped
+        saves.finish()
         externalEdits?.cancel()
         externalEdits = nil
     }
 
-    /// Changes the config: applies `transform` to a copy, validates the
-    /// result, publishes it and saves it.
+    /// Stops like ``stop()``, then returns once every change made before it
+    /// has been saved. Call it when quitting and wait for it, so a setting
+    /// changed just before quitting isn't lost.
+    public func finishSaving() async {
+        stop()
+        await saves.waitUntilDone()
+    }
+
+    // MARK: Changing
+
+    /// Changes the config: applies `change` to a copy, validates the result,
+    /// publishes it and saves it.
     ///
-    /// A transform that changes nothing (after validation) is ignored, so
-    /// nothing is published or written.
-    public func update(_ transform: (inout RutaConfig) -> Void) {
-        var changed = config
-        transform(&changed)
-        changed = changed.validated()
-        guard changed != config else { return }
-        config = changed
-        saves.submit(changed)
+    /// A change that alters nothing (after validation) is ignored, so nothing
+    /// is published or written. Before the file has loaded, `change` is also
+    /// kept, to be made again on top of the file (see "Changes before the
+    /// file has loaded" above); that's why it's escaping.
+    public func update(_ change: @escaping (inout RutaConfig) -> Void) {
+        let changed = Self.applying(change, to: config)
+        switch phase {
+        case .idle, .loading:
+            // Kept even when it alters nothing here: setting a value the
+            // defaults already have can still change the loaded config.
+            changesBeforeLoad.append(change)
+            if changed != config {
+                config = changed
+            }
+        case .running, .stopped:
+            guard changed != config else { return }
+            config = changed
+            if !saves.submit(()) {
+                logger.notice("Not saving a config change made after stopping")
+            }
+        }
+    }
+
+    // MARK: Loading and saving
+
+    /// The validated config from the store, or nil when it can't be loaded.
+    private func load() async -> RutaConfig? {
+        do {
+            let loaded = try await store.load().validated()
+            logger.info("Loaded the config")
+            return loaded
+        } catch {
+            logger.error(
+                "Using the default config: the saved one can't be loaded (\(String(describing: error), privacy: .public)). The file is left as it is until a setting changes."
+            )
+            return nil
+        }
+    }
+
+    /// Writes ``config`` unless the file already holds it. Runs on the save
+    /// queue, one save at a time.
+    private func saveConfig() async {
+        let saving = config
+        guard saving != fileConfig else { return }
+        do {
+            try await store.save(saving)
+            fileConfig = saving
+        } catch {
+            logger.error("Cannot save the config: \(String(describing: error), privacy: .public)")
+        }
+        // The config can change while the file is being written. A change
+        // made in Ruta has already asked for its own save, but a hand edit
+        // adopted meanwhile hasn't, and this save may have landed on top of
+        // it. Asking again covers both: waiting requests merge into one, and
+        // the next save is skipped if the file already holds the config.
+        if config != saving {
+            saves.submit(())
+        }
     }
 
     /// Replaces the config with one edited outside Ruta. Not saved: it came
     /// from the file.
     private func adopt(externalChange: RutaConfig) {
         let changed = externalChange.validated()
+        fileConfig = changed
         guard changed != config else { return }
         config = changed
         logger.info("Reloaded the config after an external edit")
+    }
+
+    /// `config` with `change` made to it, validated, the way ``update(_:)``
+    /// makes every change.
+    private static func applying(_ change: (inout RutaConfig) -> Void, to config: RutaConfig) -> RutaConfig {
+        var changed = config
+        change(&changed)
+        return changed.validated()
     }
 }
