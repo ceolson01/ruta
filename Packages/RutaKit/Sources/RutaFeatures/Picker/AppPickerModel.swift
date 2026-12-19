@@ -229,8 +229,10 @@ public final class AppPickerModel {
     ///   - key: The key the user pressed.
     ///   - focus: What had keyboard focus when they pressed it.
     public func press(_ key: AppPickerKey, in focus: AppPickerFocus) -> KeyResponse {
-        // A focused button takes Space and Return, as everywhere in macOS.
-        if focus == .control, key == .space || key == .confirm {
+        // A focused button takes Space, as everywhere in macOS. Return stays
+        // the picker's: in macOS it presses the window's default button, never
+        // the focused one, so passing it through would make it do nothing.
+        if focus == .control, key == .space {
             return .passThrough
         }
         if isNamingGroup {

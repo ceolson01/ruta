@@ -211,16 +211,26 @@ struct AppPickerModelTests {
 
     // MARK: Focus
 
-    @Test("With a button focused, Space and Return press it instead", arguments: [AppPickerKey.space, .confirm])
-    func focusedControlTakesSpaceAndReturn(key: AppPickerKey) {
+    @Test("With a button focused, Space presses it instead")
+    func focusedControlTakesSpace() {
         let model = model(checked: [Self.safari])
-        #expect(model.press(key, in: .control) == .passThrough)
+        #expect(model.press(.space, in: .control) == .passThrough)
         #expect(model.checkedIDs == [Self.safari.id])
 
         model.beginNamingGroup()
         model.groupName = "Web"
-        #expect(model.press(key, in: .control) == .passThrough)
+        #expect(model.press(.space, in: .control) == .passThrough)
         #expect(model.isNamingGroup)
+    }
+
+    @Test("With a button focused, Return still tiles or saves the group")
+    func focusedControlLeavesReturn() {
+        let model = model(checked: [Self.safari])
+        #expect(model.press(.confirm, in: .control) == .tile)
+
+        model.beginNamingGroup()
+        model.groupName = "Web"
+        #expect(model.press(.confirm, in: .control) == .saveGroup)
     }
 
     @Test("With a button focused, the arrows and Escape still belong to the picker")

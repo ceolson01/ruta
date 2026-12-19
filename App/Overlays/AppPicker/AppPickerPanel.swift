@@ -21,9 +21,9 @@ import SwiftUI
 /// The picker's own keys (``AppPickerKey``) go to ``keyHandler`` first,
 /// along with what has focus (``AppPickerFocus``), and the picker's model
 /// decides: the arrows and Escape always belong to the picker, so the field
-/// editor never turns Escape into autocompletion, while Space and Return
-/// belong to it only while a text field has focus, so a button reached with
-/// Tab still presses with Space. Anything the handler declines, and every
+/// editor never turns Escape into autocompletion. Return always confirms.
+/// Space belongs to the picker only while a text field has focus, so a
+/// button reached with Tab still presses with Space. Anything the handler declines, and every
 /// key with Command, Control or Option held, goes on as usual.
 ///
 /// Keys with Command meet Ruta's main menu first, which the picker mostly
@@ -90,9 +90,14 @@ final class AppPickerPanel: NSPanel {
         contentView = hostingView
         setContentSize(hostingView.fittingSize)
         if let screen {
-            setFrameOrigin(AppPickerPlacement.origin(for: frame.size, centeredIn: screen.visibleFrame))
+            center(on: screen)
         }
         makeKeyAndOrderFront(nil)
+    }
+
+    /// Centers the panel on `screen`'s visible area, keeping its size.
+    func center(on screen: NSScreen) {
+        setFrameOrigin(AppPickerPlacement.origin(for: frame.size, centeredIn: screen.visibleFrame))
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -140,9 +145,13 @@ final class AppPickerPanel: NSPanel {
 
     /// What has keyboard focus. A text field edits through the window's
     /// field editor, so while one has focus the field editor is the first
-    /// responder; anything else means a button or another control has it.
+    /// responder. When the panel itself is first responder nothing has
+    /// focus, and the picker keeps its keys; anything else is a control.
     private var focus: AppPickerFocus {
-        (firstResponder as? NSTextView)?.isFieldEditor == true ? .textField : .control
+        if firstResponder === self || (firstResponder as? NSTextView)?.isFieldEditor == true {
+            return .textField
+        }
+        return .control
     }
 }
 
