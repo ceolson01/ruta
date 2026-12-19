@@ -55,11 +55,38 @@ struct AxisSliceTests {
         #expect(slice.firstCell == expected)
     }
 
-    @Test("A gap too big for the segment gives empty cells, never negative ones")
+    @Test(
+        "A slice covers the cells its anchor and size say",
+        arguments: [
+            (AxisSlice(fraction: .third, anchor: .center), 1..<2),
+            (AxisSlice(fraction: .twoThirds, anchor: .trailing), 1..<3),
+            (AxisSlice(fraction: .half, anchor: .leading), 0..<1),
+            (AxisSlice.whole, 0..<1),
+        ]
+    )
+    func cells(slice: AxisSlice, expected: Range<Int>) {
+        #expect(slice.cells == expected)
+    }
+
+    @Test("A gap too big for the segment is dropped, so the thirds touch instead of vanishing")
     func oversizedGap() {
         let tiny = AxisSegment(lower: 0, length: 10)
-        let third = tiny.slice(AxisSlice(fraction: .third, anchor: .leading), gap: 8)
-        #expect(third.length == 0)
+        let thirds = [SnapAnchor.leading, .center, .trailing].map { anchor in
+            tiny.slice(AxisSlice(fraction: .third, anchor: anchor), gap: 8)
+        }
+        #expect(
+            thirds == [
+                AxisSegment(lower: 0, upper: 3), AxisSegment(lower: 3, upper: 7), AxisSegment(lower: 7, upper: 10),
+            ])
+    }
+
+    @Test("A slice of a fractional segment stays inside it, on whole points")
+    func fractionalSegment() {
+        let segment = AxisSegment(lower: 7.5, upper: 1504.5)
+        #expect(segment.slice(.whole, gap: 8) == AxisSegment(lower: 8, upper: 1504))
+        #expect(
+            segment.slice(AxisSlice(fraction: .half, anchor: .trailing), gap: 8) == AxisSegment(lower: 760, upper: 1504)
+        )
     }
 }
 
@@ -118,6 +145,21 @@ struct SnapRoundingTests {
     )
     func roundsEnds(segment: AxisSegment, expected: AxisSegment) {
         #expect(segment.roundedToWholePoints() == expected)
+    }
+
+    @Test(
+        "Rounding inward keeps only the whole points inside a segment",
+        arguments: [
+            (AxisSegment(lower: 0.5, upper: 2.4), AxisSegment(lower: 1, upper: 2)),
+            (AxisSegment(lower: 7.5, upper: 1504.5), AxisSegment(lower: 8, upper: 1504)),
+            (AxisSegment(lower: -4.5, upper: -0.5), AxisSegment(lower: -4, upper: -1)),
+            (AxisSegment(lower: 10, upper: 20), AxisSegment(lower: 10, upper: 20)),
+            // No whole point inside: empty, at the rounded-up lower end.
+            (AxisSegment(lower: 0.2, upper: 0.8), AxisSegment(lower: 1, upper: 1)),
+        ]
+    )
+    func roundsInward(segment: AxisSegment, expected: AxisSegment) {
+        #expect(segment.roundedInward() == expected)
     }
 
     @Test("A whole-point gap survives rounding on both sides of zero")

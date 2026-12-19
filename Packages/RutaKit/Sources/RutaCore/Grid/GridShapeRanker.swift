@@ -76,7 +76,7 @@ struct GridShapeRanker: Sendable {
     /// How long each of `cellCount` cells is when `length` points are split
     /// the way ``GridPlanner`` will split them, gaps taken out.
     private func cellLength(dividing length: CGFloat, into cellCount: Int) -> CGFloat {
-        GridAxis(from: 0, to: length, cellCount: cellCount, gap: gap).cellLength
+        AxisDivision(AxisSegment(lower: 0, length: length), cellCount: cellCount, gap: gap).cellLength
     }
 
     /// Every shape within the limits with no empty row or column.

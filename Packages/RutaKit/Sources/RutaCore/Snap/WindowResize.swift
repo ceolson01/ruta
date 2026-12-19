@@ -83,8 +83,10 @@ struct EdgePins: Hashable, Sendable {
 
     /// How close, in points, an end must be to the area's end to count as touching it.
     ///
-    /// Snapped frames are rounded to whole points, so a window snapped against
-    /// an area edge that isn't on a whole point sits up to half a point away from it.
+    /// Ruta's own snapped frames touch the (whole-point) area exactly, but a
+    /// window can end up a point off an edge: an app may nudge the frame it
+    /// was given, or the window was placed by hand or by another tool. A
+    /// point of slack still treats such a window as snapped to that edge.
     static let touchTolerance: CGFloat = 1
 
     /// How many ends are free to move: 0, 1 or 2.

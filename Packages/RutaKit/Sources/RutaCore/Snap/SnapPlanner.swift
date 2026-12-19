@@ -6,12 +6,15 @@ import CoreGraphics
 /// (without the menu bar and Dock) minus the screen-edge gaps, as
 /// ``Display/usableFrame(gaps:)`` defines it. Tiling actions (halves,
 /// quarters, thirds, maximize) split that area into equal cells with
-/// ``GapOptions/inner`` points between neighbors. So two windows snapped side
-/// by side meet with exactly one gap between them, and a ⅔ window next to a ⅓
-/// window fills the area.
+/// ``GapOptions/inner`` points between neighbors, exactly as the smart grid
+/// does. So two windows snapped side by side meet with exactly one gap between
+/// them, and a ⅔ window next to a ⅓ window fills the area.
 ///
-/// Frames come back rounded to whole points, edge by edge, so the gaps stay
-/// exact after rounding too.
+/// Frames come back on whole points. The planner first shrinks the usable
+/// area to whole points (a screen-edge gap of 7.5 leaves it on half points),
+/// then rounds each result edge by edge. Rounding to the nearest whole point
+/// never crosses one, so a frame inside the whole-point area is still inside
+/// it after rounding, and the gaps stay exact too.
 ///
 /// The planner itself is a dispatcher: ``SnapAction/behavior`` says what each
 /// action means, and ``TileRule``, ``WindowResize`` and ``SnapGeometry`` do
@@ -65,7 +68,7 @@ public struct SnapPlanner: Sendable {
         let target: CGRect?
         switch action.behavior {
         case .tile(let rule):
-            let size = rule.sizes[cycleIndex(of: variant, for: action)]
+            let size = rule.sizes[variant.wrapped(into: variantCount(for: action))]
             target = rule.frame(size: size, in: area, gap: gaps.inner, orientation: DisplayOrientation(of: display))
         case .center:
             target = SnapGeometry.center(window, in: area)
@@ -91,21 +94,15 @@ public struct SnapPlanner: Sendable {
         return SnapGeometry.transfer(window, from: area, to: destinationArea)
     }
 
-    /// `display`'s usable area, or nil when the screen-edge gaps leave no room.
+    /// `display`'s usable area shrunk to whole points, or nil when the
+    /// screen-edge gaps leave no room.
     ///
-    /// An empty area has nowhere to put a window, and mapping a window out of
-    /// it would divide by zero, so the planner treats it as "doesn't apply".
+    /// Every action works inside this whole-point area, which is what keeps
+    /// rounded frames inside the usable area (see the type's discussion). An
+    /// empty area has nowhere to put a window, and mapping a window out of it
+    /// would divide by zero, so the planner treats it as "doesn't apply".
     private func usableArea(of display: Display) -> CGRect? {
-        let area = display.usableFrame(gaps: gaps)
+        let area = SnapGeometry.roundedInward(display.usableFrame(gaps: gaps))
         return area.isEmpty ? nil : area
-    }
-
-    /// `variant` wrapped into `0..<variantCount(for: action)`.
-    ///
-    /// Swift's `%` keeps the sign of the left side (-1 % 3 is -1), so adding
-    /// the count and taking `%` again maps negative variants onto the cycle too.
-    private func cycleIndex(of variant: Int, for action: SnapAction) -> Int {
-        let count = variantCount(for: action)
-        return (variant % count + count) % count
     }
 }

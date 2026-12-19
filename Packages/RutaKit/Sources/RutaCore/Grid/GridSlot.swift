@@ -4,8 +4,8 @@ import CoreGraphics
 ///
 /// Slots separate a layout's *topology* (which cells each window gets) from
 /// its *geometry* (where those cells are, in points). Each ``UnevenStrategy``
-/// only has to say which cells its slots cover; ``GridAxis`` turns cells into
-/// rounded edges the same way for all of them.
+/// only has to say which cells its slots cover; ``AxisDivision`` turns cells
+/// into rounded edges the same way for all of them, and for snapping too.
 struct GridSlot: Hashable, Sendable {
     /// The rows the slot covers, top to bottom.
     let rows: Range<Int>
@@ -28,17 +28,11 @@ extension GridSlot {
 
     /// Where the slot sits in `area`.
     ///
-    /// - Parameter rowAxis: The grid's rows across the area's height. Every
-    ///   slot shares it, so rows line up across the whole grid.
-    func frame(in area: CGRect, rowAxis: GridAxis, gap: CGFloat) -> CGRect {
-        let columnAxis = GridAxis(from: area.minX, to: area.maxX, cellCount: columnsInRow, gap: gap)
-        let horizontal = columnAxis.span(of: columns)
-        let vertical = rowAxis.span(of: rows)
-        return CGRect(
-            x: horizontal.lowerBound,
-            y: vertical.lowerBound,
-            width: horizontal.upperBound - horizontal.lowerBound,
-            height: vertical.upperBound - vertical.lowerBound)
+    /// - Parameter rowDivision: The area's height split into the grid's rows.
+    ///   Every slot shares it, so rows line up across the whole grid.
+    func frame(in area: CGRect, rowDivision: AxisDivision, gap: CGFloat) -> CGRect {
+        let columnDivision = AxisDivision(area.horizontalSegment, cellCount: columnsInRow, gap: gap)
+        return CGRect(horizontal: columnDivision.span(of: columns), vertical: rowDivision.span(of: rows))
     }
 }
 

@@ -10,8 +10,9 @@ import CoreGraphics
 /// 2. **Order the windows.** ``WindowOrdering`` decides which window fills
 ///    which slot: the focused window first, then grouped by app, by default.
 /// 3. **Place the slots.** The ``UnevenStrategy`` decides which cells each
-///    slot covers when the windows don't fill the grid, and ``GridAxis``
-///    turns cells into frames on whole points with exact gaps.
+///    slot covers when the windows don't fill the grid, and ``AxisDivision``
+///    turns cells into frames on whole points with exact gaps, by the same
+///    rules snapping uses.
 public struct GridPlanner: Sendable {
     /// How many of the best-ranked shapes pressing a tile hotkey again cycles
     /// through. Each press should offer a real alternative, and the way back
@@ -66,9 +67,9 @@ public struct GridPlanner: Sendable {
     ///
     /// - Precondition: `count` is between 0 and `shape.capacity`.
     public func slotFrames(shape: GridShape, count: Int, in area: CGRect) -> [CGRect] {
-        let rowAxis = GridAxis(from: area.minY, to: area.maxY, cellCount: shape.rows, gap: innerGap)
+        let rowDivision = AxisDivision(area.verticalSegment, cellCount: shape.rows, gap: innerGap)
         return options.unevenStrategy.slots(for: count, in: shape).map { slot in
-            slot.frame(in: area, rowAxis: rowAxis, gap: innerGap)
+            slot.frame(in: area, rowDivision: rowDivision, gap: innerGap)
         }
     }
 
@@ -92,7 +93,7 @@ public struct GridPlanner: Sendable {
             return TilePlan(layout: LayoutPlan(), shape: GridShape(rows: 1, columns: 1), variant: 0, variantCount: 0)
         }
         let variants = cycleVariants(count: windows.count, in: area.size)
-        let index = Self.wrap(variant, count: variants.count)
+        let index = variant.wrapped(into: variants.count)
         let shape = variants[index]
 
         let ordered = WindowOrdering(options: options, appOrder: appOrder).ordered(windows)
@@ -108,12 +109,5 @@ public struct GridPlanner: Sendable {
     private func cycleVariants(count: Int, in size: CGSize) -> [GridShape] {
         let limit = options.cycleOnRepeat ? Self.cycleVariantLimit : 1
         return Array(rankedShapes(count: count, in: size).prefix(limit))
-    }
-
-    /// `value` wrapped into `0..<count`, for negative values too. Swift's `%`
-    /// keeps the sign of the left side (-1 % 3 is -1), hence the second step.
-    private static func wrap(_ value: Int, count: Int) -> Int {
-        let remainder = value % count
-        return remainder < 0 ? remainder + count : remainder
     }
 }
