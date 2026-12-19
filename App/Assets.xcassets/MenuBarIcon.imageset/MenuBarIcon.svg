@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 18 18">
+  <!-- A 2 x 3 grid of rounded cells; the top-left one spans two rows. Solid black so macOS tints it. -->
+  <g fill="#000000">
+    <rect x="1" y="1" width="7" height="10" rx="1.5"/>
+    <rect x="10" y="1" width="7" height="4" rx="1.5"/>
+    <rect x="10" y="7" width="7" height="4" rx="1.5"/>
+    <rect x="1" y="13" width="7" height="4" rx="1.5"/>
+    <rect x="10" y="13" width="7" height="4" rx="1.5"/>
+  </g>
+</svg>
