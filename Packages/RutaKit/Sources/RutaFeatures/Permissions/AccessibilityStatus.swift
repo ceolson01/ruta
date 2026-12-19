@@ -57,8 +57,9 @@ public final class AccessibilityStatus {
         updates = nil
     }
 
-    /// Shows the system prompt that sends the user to System Settings. The
-    /// change, if the user makes it, arrives through ``access``.
+    /// Asks the system to prompt the user, where it allows that (see
+    /// ``AccessibilityAuthorizing/requestAccess()``). The change, if the user
+    /// makes it, arrives through ``access``.
     public func requestAccess() {
         permissions.requestAccess()
     }

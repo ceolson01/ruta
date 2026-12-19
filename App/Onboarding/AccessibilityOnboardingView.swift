@@ -11,6 +11,8 @@ import SwiftUI
 struct AccessibilityOnboardingView: View {
     /// How much Accessibility access Ruta has right now.
     let access: AccessibilityAccess
+    /// The name to look for in System Settings ("Ruta Dev" in Debug builds).
+    var appName = "Ruta"
     /// Sends the user to the switch in System Settings.
     let onAllow: () -> Void
     /// Closes the window.
@@ -30,12 +32,13 @@ struct AccessibilityOnboardingView: View {
             Text(line)
                 .font(Theme.Typography.body)
                 .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
 
             actions
                 .padding(.top, Theme.Spacing.lg)
         }
         .padding(Theme.Spacing.xl)
-        .frame(width: 400, alignment: .leading)
+        .frame(width: 420, alignment: .leading)
         .background(Theme.background)
         .tint(Theme.accent)
     }
@@ -58,10 +61,21 @@ struct AccessibilityOnboardingView: View {
         }
     }
 
+    /// One instruction, naming the exact control in System Settings.
+    ///
+    /// From macOS 27.3 Ruta can't add itself to the list (see
+    /// `AccessibilityTrustAPI.showPrompt`), so the user adds it with +, and
+    /// macOS asks whether it may control every app ("Override System
+    /// Protections") or chosen ones.
     private var line: String {
         switch access {
-        case .none: "Turn it on in Privacy & Security › Accessibility."
-        case .someApps: "Allow all apps in Privacy & Security › Accessibility."
+        case .none:
+            if #available(macOS 27.3, *) {
+                "Add \(appName) with +, then Override System Protections."
+            } else {
+                "Turn it on in Privacy & Security › Accessibility."
+            }
+        case .someApps: "Choose Override System Protections for \(appName)."
         case .allApps: "Find it in the menu bar."
         }
     }
@@ -94,11 +108,11 @@ struct AccessibilityOnboardingView: View {
 }
 
 #Preview("No access") {
-    AccessibilityOnboardingView(access: .none, onAllow: {}, onDone: {})
+    AccessibilityOnboardingView(access: .none, appName: "Ruta Dev", onAllow: {}, onDone: {})
 }
 
 #Preview("Some apps") {
-    AccessibilityOnboardingView(access: .someApps, onAllow: {}, onDone: {})
+    AccessibilityOnboardingView(access: .someApps, appName: "Ruta Dev", onAllow: {}, onDone: {})
 }
 
 #Preview("All apps, dark") {

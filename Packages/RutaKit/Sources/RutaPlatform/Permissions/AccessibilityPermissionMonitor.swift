@@ -122,11 +122,11 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
         return stream
     }
 
-    /// Shows the system prompt that sends the user to System Settings to grant
-    /// access. On macOS 27.3 and later it asks for every app. The change, if
-    /// the user makes it, arrives through ``accessChanges()``.
+    /// Asks the system to prompt the user, where it allows that (before
+    /// macOS 27.3; see ``AccessibilityAuthorizing/requestAccess()``). The
+    /// change, if the user makes it, arrives through ``accessChanges()``.
     public nonisolated func requestAccess() {
-        logger.info("Asking the user for Accessibility permission")
+        logger.info("Requesting Accessibility permission")
         trustAPI.prompt()
     }
 

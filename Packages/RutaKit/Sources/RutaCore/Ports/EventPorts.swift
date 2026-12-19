@@ -84,11 +84,14 @@ public protocol AccessibilityAuthorizing: Sendable {
     /// grants or revokes access in System Settings.
     func accessChanges() -> AsyncStream<AccessibilityAccess>
 
-    /// Shows the system prompt that sends the user to System Settings.
+    /// Asks the system to prompt the user for access, where the system allows
+    /// it.
     ///
-    /// On macOS 27.3 and later the prompt asks for every app, because a
-    /// window manager needs to reach them all. A change, if the user makes
-    /// one, arrives through ``accessChanges()``.
+    /// Before macOS 27.3 this shows the system's alert and adds Ruta to the
+    /// Accessibility list. From 27.3 the system prompts only apps with Apple's
+    /// assistive-technology entitlement, so it does nothing and the user adds
+    /// Ruta in System Settings. A change, if the user makes one, arrives
+    /// through ``accessChanges()``.
     func requestAccess()
 }
 

@@ -7,15 +7,14 @@ enum AccessibilitySettings {
     /// Privacy & Security ▸ Accessibility.
     static let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
 
-    /// Adds Ruta to the Accessibility list, then opens that list so the user
-    /// can switch it on.
+    /// Asks for access where the system allows it, then opens the list where
+    /// the user grants it.
     ///
-    /// Asking alone isn't enough. macOS shows its "would like to control this
-    /// computer" alert only the first time an app asks; every later request
-    /// returns without showing anything, so a button that only asked would
-    /// look broken. The request still matters: it's what puts Ruta in the
-    /// list. On that first time the alert may appear too, and it points to
-    /// the same pane.
+    /// Opening the pane is what the user needs either way. Before macOS 27.3
+    /// the request adds Ruta to the list, but the system shows its alert only
+    /// the first time, so a button that only asked would look broken. From
+    /// 27.3 the request does nothing (see `AccessibilityAuthorizing.requestAccess()`), and
+    /// the user adds Ruta with + in that pane.
     @MainActor
     static func open(requestingAccessWith status: AccessibilityStatus) {
         status.requestAccess()

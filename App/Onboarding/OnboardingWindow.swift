@@ -14,11 +14,13 @@ struct OnboardingWindow: View {
     static let sceneID = "onboarding"
 
     @Environment(AccessibilityStatus.self) private var status
+    @Environment(\.appName) private var appName
     @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         AccessibilityOnboardingView(
             access: status.access,
+            appName: appName,
             onAllow: { AccessibilitySettings.open(requestingAccessWith: status) },
             onDone: { dismissWindow(id: Self.sceneID) }
         )

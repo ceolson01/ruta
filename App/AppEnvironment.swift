@@ -24,6 +24,9 @@ import os
 final class AppEnvironment {
     // MARK: Use cases and state, read by views
 
+    /// The app's name as Finder and System Settings show it: "Ruta", or
+    /// "Ruta Dev" for the development build.
+    let appName: String
     /// The live config.
     let configuration: ConfigController
     /// The marked windows.
@@ -77,6 +80,7 @@ final class AppEnvironment {
 
         self.permissionMonitor = permissionMonitor
         self.eventMonitor = eventMonitor
+        self.appName = appName
         self.configuration = configuration
         self.marks = marks
         self.accessibility = AccessibilityStatus(permissions: permissionMonitor)

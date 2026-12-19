@@ -11,8 +11,8 @@ import RutaCore
 struct AccessibilityTrustAPI: Sendable {
     /// How much Accessibility access this process has right now.
     var access: @Sendable () -> AccessibilityAccess
-    /// Shows the system prompt that sends the user to System Settings. Returns
-    /// right away; the prompt appears asynchronously.
+    /// Asks the system to prompt the user, where it will. Returns right away;
+    /// any prompt appears asynchronously.
     var prompt: @Sendable () -> Void
 
     /// The real calls.
@@ -34,17 +34,23 @@ struct AccessibilityTrustAPI: Sendable {
         return AXIsProcessTrustedWithOptions(allApplications as CFDictionary) ? .allApps : .someApps
     }
 
-    /// Shows the prompt, asking for every app where the system can ask per app.
+    /// Shows the system's "would like to control this computer" alert, which
+    /// also adds Ruta to the Accessibility list. Before macOS 27.3 only.
+    ///
+    /// From macOS 27.3 the system shows its prompt only to apps with Apple's
+    /// `com.apple.developer.assistive-technology` entitlement, which Ruta
+    /// doesn't have. It refuses every other request without showing anything
+    /// (`universalAccessAuthWarn` logs `phase=notEntitled`), records the app
+    /// as recently denied, and doesn't add it to the list. So on 27.3 Ruta
+    /// doesn't ask; the user adds it with + in System Settings, and macOS then
+    /// lets them choose between all apps and specific ones.
     private static func showPrompt() {
+        if #available(macOS 27.3, *) { return }
         // The key is `kAXTrustedCheckOptionPrompt`. The header declares that
         // constant without `const`, so Swift imports it as a mutable global
         // `var`, and Swift 6 rejects reading one as a data race risk. Its
         // documented value is used instead.
-        var options: [String: Any] = ["AXTrustedCheckOptionPrompt": true]
-        // A window manager needs every app, so ask for all of them explicitly.
-        if #available(macOS 27.3, *) {
-            options[kAXTrustedCheckOptionTargetBundleIdentifier as String] = kAXTrustedCheckTargetAllApplications
-        }
+        let options = ["AXTrustedCheckOptionPrompt": true]
         _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
     }
 }
