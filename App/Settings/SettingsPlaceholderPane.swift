@@ -6,8 +6,11 @@ import SwiftUI
 /// Wave 2 replaces each placeholder's body with real controls; the tab
 /// views keep their names.
 struct SettingsPlaceholderPane: View {
+    /// The section heading, usually the tab name.
     let title: String
+    /// One or two sentences on what the tab is for.
     let summary: String
+    /// The features this tab will gain, listed under "Coming soon".
     let upcoming: [String]
 
     var body: some View {
@@ -31,4 +34,14 @@ struct SettingsPlaceholderPane: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
     }
+}
+
+#Preview("Placeholder pane") {
+    SettingsPlaceholderPane(
+        title: "Sample",
+        summary: "A short description of what this tab will do.",
+        upcoming: ["First sample item", "Second sample item"]
+    )
+    .frame(width: Theme.settingsWidth, height: 460)
+    .background(Theme.background)
 }

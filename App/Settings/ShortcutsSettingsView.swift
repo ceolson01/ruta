@@ -13,3 +13,9 @@ struct ShortcutsSettingsView: View {
             ])
     }
 }
+
+#Preview("Shortcuts") {
+    ShortcutsSettingsView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+}

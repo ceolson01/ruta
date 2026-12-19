@@ -13,6 +13,7 @@ struct AboutView: View {
         }
     }
 
+    /// App icon, name, version and tagline.
     private var header: some View {
         VStack(spacing: Theme.Spacing.xs) {
             Image(nsImage: NSApp.applicationIconImage)
@@ -36,6 +37,7 @@ struct AboutView: View {
         }
     }
 
+    /// The bundled licenses, each collapsed until opened.
     private var licenses: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
             Text("Licenses").font(Theme.Typography.headline)
@@ -57,6 +59,7 @@ struct AboutView: View {
 
 /// One license, collapsed until the reader asks for it.
 private struct LicenseDisclosure: View {
+    /// The license this row shows.
     let license: BundledLicense
 
     var body: some View {
@@ -73,4 +76,17 @@ private struct LicenseDisclosure: View {
             .background(Theme.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
         }
     }
+}
+
+#Preview("About, light") {
+    AboutView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+}
+
+#Preview("About, dark") {
+    AboutView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+        .preferredColorScheme(.dark)
 }

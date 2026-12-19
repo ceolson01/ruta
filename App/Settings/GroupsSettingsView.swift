@@ -13,3 +13,9 @@ struct GroupsSettingsView: View {
             ])
     }
 }
+
+#Preview("Groups") {
+    GroupsSettingsView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+}

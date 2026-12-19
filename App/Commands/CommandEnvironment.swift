@@ -38,30 +38,17 @@ struct ShowAppPickerAction {
     }
 }
 
-private struct PerformCommandKey: EnvironmentKey {
-    /// Until the composition root injects the real action, menu items log
-    /// instead of silently doing nothing, which makes missing wiring easy to spot.
-    static let defaultValue = PerformCommandAction { command in
-        Logger.ruta(.app).notice("performCommand not wired yet: \(String(describing: command))")
-    }
-}
-
-private struct ShowAppPickerKey: EnvironmentKey {
-    static let defaultValue = ShowAppPickerAction {
-        Logger.ruta(.app).notice("showAppPicker not wired yet")
-    }
-}
-
 extension EnvironmentValues {
     /// Carries out a `RutaCommand`. Injected at the root by the composition root.
-    var performCommand: PerformCommandAction {
-        get { self[PerformCommandKey.self] }
-        set { self[PerformCommandKey.self] = newValue }
+    ///
+    /// Until then the default logs instead of silently doing nothing, which
+    /// makes missing wiring easy to spot.
+    @Entry var performCommand = PerformCommandAction { command in
+        Logger.ruta(.app).notice("performCommand not wired yet: \(String(describing: command))")
     }
 
     /// Opens the app picker. Injected at the root by the composition root.
-    var showAppPicker: ShowAppPickerAction {
-        get { self[ShowAppPickerKey.self] }
-        set { self[ShowAppPickerKey.self] = newValue }
+    @Entry var showAppPicker = ShowAppPickerAction {
+        Logger.ruta(.app).notice("showAppPicker not wired yet")
     }
 }
