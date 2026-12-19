@@ -18,10 +18,15 @@ import RutaFeatures
 ///
 /// Group entries follow the config. While started, the catalog observes
 /// ``ConfigController/config`` and adds or removes entries as groups come
-/// and go. A group created while Ruta runs gets Ctrl+Opt+<its position> if
-/// it's one of the first nine and nothing else uses that combination.
-/// Groups that already existed at launch keep whatever is stored for them,
-/// including "no shortcut" if the user cleared it.
+/// and go. Which groups get which name and default, and when a stored
+/// shortcut may be erased, is decided by `GroupShortcutNames` (tested in
+/// RutaFeatures); this type only makes the KeyboardShortcuts calls. In short:
+/// a group created while Ruta runs gets Ctrl+Opt+<its position> if it's one
+/// of the first nine and nothing else uses that combination, groups that
+/// existed at launch keep whatever is stored for them, and a group's stored
+/// shortcut is erased only by ``deleteGroup(_:)``. A group that merely
+/// vanishes from the config (a hand edit with a typo, say) loses its entry,
+/// so its hotkey stops firing, but keeps its shortcut for when it's back.
 @Observable
 final class HotkeyCatalog {
     /// Every entry: the built-in ones, then one per group in the config's order.
@@ -34,10 +39,7 @@ final class HotkeyCatalog {
     /// Each group's shortcut name, made once per group per launch.
     /// KeyboardShortcuts tells names apart by their default shortcut too, so
     /// a group must keep the same name value while Ruta runs.
-    @ObservationIgnored private var groupNames: [AppGroup.ID: KeyboardShortcuts.Name] = [:]
-    /// Whether the groups present at start have been seen. Groups that show
-    /// up after that were created while Ruta runs and may get a default.
-    @ObservationIgnored private var hasSeenInitialGroups = false
+    @ObservationIgnored private var groupShortcuts = GroupShortcutNames<KeyboardShortcuts.Name>()
     /// Follows the config's groups while started.
     @ObservationIgnored private var groupUpdates: Task<Void, Never>?
 
@@ -89,57 +91,60 @@ final class HotkeyCatalog {
 
     // MARK: Groups
 
-    /// Rebuilds the group entries for `groups`: keeps each existing group's
-    /// name, makes names for new groups, and forgets the shortcuts of groups
-    /// that are gone.
+    /// Deletes the group with `id` from the config and erases its stored
+    /// shortcut, so its key combination is free again and UserDefaults
+    /// doesn't collect names that mean nothing.
+    ///
+    /// The Groups settings tab deletes groups through this, never by editing
+    /// the config directly: a group that disappears from the config any
+    /// other way keeps its shortcut, in case it comes back.
+    func deleteGroup(_ id: AppGroup.ID) {
+        configuration.update { $0.groups.removeAll { $0.id == id } }
+        guard let name = groupShortcuts.delete(id) else { return }
+        // Clear through the very name the listener registered. KeyboardShortcuts
+        // unregisters the system hotkey only when no *other* name still uses
+        // the combination, and names with different defaults are different
+        // names: clearing through a copy without the default (as
+        // `storedNames` returns) would leave the hotkey registered for good.
+        KeyboardShortcuts.setShortcut(nil, for: name)
+        // A name with a default stores "disabled" when cleared, rather than
+        // removing its key. A copy without the default removes the key, as
+        // KeyboardShortcuts documents for cleaning up `storedNames`.
+        for stored in KeyboardShortcuts.storedNames where stored.rawValue == name.rawValue {
+            KeyboardShortcuts.setShortcut(nil, for: stored)
+        }
+    }
+
+    /// Rebuilds the group entries for `groups`, in order, with each group's
+    /// name from ``groupShortcuts``.
     private func update(for groups: [AppGroup]) {
-        let current = Set(groups.map(\.id))
-        for (id, name) in groupNames where !current.contains(id) {
-            Self.forgetShortcut(of: name)
-            groupNames[id] = nil
+        // Every combination stored before this update: the built-in entries'
+        // and every group's, including groups missing from the config.
+        let knownNames = Self.standardEntries.map(\.name) + groupShortcuts.allNames
+        let names = groupShortcuts.names(for: groups.map(\.id)) { id, digit in
+            let identifier = "\(RutaCommand.tile(.group(id)).identifier)-\(id.uuidString)"
+            return KeyboardShortcuts.Name(identifier, initial: digit.flatMap(Self.digitShortcut))
+        } isDigitTaken: { digit in
+            guard let shortcut = Self.digitShortcut(digit) else { return true }
+            return knownNames.contains { KeyboardShortcuts.getShortcut(for: $0) == shortcut }
         }
 
-        let offersDefaults = hasSeenInitialGroups
-        hasSeenInitialGroups = true
-        for (position, group) in groups.enumerated() where groupNames[group.id] == nil {
-            let identifier = "\(RutaCommand.tile(.group(group.id)).identifier)-\(group.id.uuidString)"
-            let initial = offersDefaults ? freeDigitShortcut(at: position) : nil
-            groupNames[group.id] = KeyboardShortcuts.Name(identifier, initial: initial)
-        }
-
-        let entries = groups.compactMap { group in
-            groupNames[group.id].map { name in
-                HotkeyEntry(
-                    name: name, title: group.name.isEmpty ? "Untitled Group" : group.name,
-                    symbolName: TileScope.group(group.id).symbolName, section: .groups,
-                    action: .command(.tile(.group(group.id))))
-            }
+        let entries = zip(groups, names).map { group, name in
+            HotkeyEntry(
+                name: name, title: group.name.isEmpty ? "Untitled Group" : group.name,
+                symbolName: TileScope.group(group.id).symbolName, section: .groups,
+                action: .command(.tile(.group(group.id))))
         }
         if entries != groupEntries {
             groupEntries = entries
         }
     }
 
-    /// Ctrl+Opt+<position + 1> for one of the first nine groups, unless a
-    /// built-in entry or another group already uses it.
-    private func freeDigitShortcut(at position: Int) -> KeyboardShortcuts.Shortcut? {
-        guard position < Self.digitKeys.count else { return nil }
-        let digit = KeyboardShortcuts.Shortcut(Self.digitKeys[position], modifiers: Self.controlOption)
-        let names = Self.standardEntries.map(\.name) + groupNames.values
-        let isTaken = names.contains { KeyboardShortcuts.getShortcut(for: $0) == digit }
-        return isTaken ? nil : digit
-    }
-
-    /// Removes a deleted group's stored shortcut, so its key combination is
-    /// free again and UserDefaults doesn't collect names that mean nothing.
-    ///
-    /// Goes through `storedNames`, as KeyboardShortcuts documents for this:
-    /// clearing a name that has a default would store "disabled" instead of
-    /// removing it.
-    private static func forgetShortcut(of name: KeyboardShortcuts.Name) {
-        for stored in KeyboardShortcuts.storedNames where stored.rawValue == name.rawValue {
-            KeyboardShortcuts.setShortcut(nil, for: stored)
-        }
+    /// Ctrl+Opt+`digit`, the default a new group may be offered, or nil for
+    /// a digit without a key (anything outside 1–9).
+    private static func digitShortcut(_ digit: Int) -> KeyboardShortcuts.Shortcut? {
+        guard digitKeys.indices.contains(digit - 1) else { return nil }
+        return KeyboardShortcuts.Shortcut(digitKeys[digit - 1], modifiers: controlOption)
     }
 
     // MARK: Built-in entries
@@ -147,7 +152,8 @@ final class HotkeyCatalog {
     /// The modifiers every default uses.
     private static let controlOption: NSEvent.ModifierFlags = [.control, .option]
 
-    /// The keys groups 1–9 default to, with ``controlOption``.
+    /// The keys for the digits 1–9, in order, which groups default to with
+    /// ``controlOption``. One per `GroupShortcutNames.defaultDigits`.
     private static let digitKeys: [KeyboardShortcuts.Key] = [
         .one, .two, .three, .four, .five, .six, .seven, .eight, .nine,
     ]
