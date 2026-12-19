@@ -67,11 +67,12 @@ struct WindowTracker<Element: Hashable> {
 
     /// Stops tracking every window, for when the observer detaches.
     ///
-    /// - Returns: The windows that were tracked, so their notifications can be
-    ///   unregistered.
-    mutating func untrackAll() -> [Element] {
+    /// - Returns: Every window that was tracked, with its ID: the elements so
+    ///   their notifications can be unregistered, and the IDs so their
+    ///   closing can be reported when the app quits.
+    mutating func untrackAll() -> [Element: WindowID] {
         defer { windowIDs.removeAll() }
-        return trackedWindows
+        return windowIDs
     }
 
     /// Updates the registry for one notification and says what it means.

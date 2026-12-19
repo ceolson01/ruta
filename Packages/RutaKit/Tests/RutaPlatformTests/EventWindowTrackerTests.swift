@@ -42,7 +42,7 @@ struct WindowTrackerBookkeepingTests {
         #expect(tracker.windowID(of: "a") == nil)
     }
 
-    @Test("Untracking everything returns every window and leaves the registry empty")
+    @Test("Untracking everything returns every window with its ID and leaves the registry empty")
     func untrackAll() {
         var tracker = Tracker(pid: pid)
         tracker.track("a", as: firstID)
@@ -50,9 +50,22 @@ struct WindowTrackerBookkeepingTests {
         let untracked = tracker.untrackAll()
         let untrackedAgain = tracker.untrackAll()
 
-        #expect(Set(untracked) == ["a", "b"])
+        // The IDs are what the observer reports as destroyed when the app
+        // quits; the elements are what it unregisters when observing stops.
+        #expect(untracked == ["a": firstID, "b": secondID])
         #expect(tracker.trackedWindows.isEmpty)
         #expect(untrackedAgain.isEmpty)
+    }
+
+    @Test("Windows the app already reported closed aren't returned again when it quits")
+    func untrackAllAfterDestroy() {
+        var tracker = Tracker(pid: pid)
+        tracker.track("a", as: firstID)
+        tracker.track("b", as: secondID)
+        _ = tracker.handle(.elementDestroyed, from: "a", resolveID: mustNotResolve)
+
+        // So .windowDestroyed is published once per window, not twice.
+        #expect(tracker.untrackAll() == ["b": secondID])
     }
 
     @Test("A window's whole life: attach, open another, close one, detach")
@@ -68,7 +81,7 @@ struct WindowTrackerBookkeepingTests {
         #expect(closed == .init(event: .windowDestroyed(firstID)))
 
         let remaining = tracker.untrackAll()
-        #expect(remaining == ["new"])
+        #expect(remaining == ["new": secondID])
     }
 }
 

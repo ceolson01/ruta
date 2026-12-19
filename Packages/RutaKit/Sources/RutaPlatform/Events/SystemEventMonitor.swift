@@ -19,8 +19,17 @@ private let logger = Logger.ruta(.events)
 /// every listener before the next one starts, so all listeners see events in
 /// the same order. Events from the same source arrive in the order they
 /// happened; between the main thread and the AX thread there is no defined
-/// order (an app's `.applicationTerminated` may come before or after its last
-/// `.windowDestroyed`).
+/// order.
+///
+/// ## When an app quits
+/// Every window Ruta was tracking for the app is reported with
+/// `.windowDestroyed`, so a listener that forgets windows on destroy (marked
+/// windows) never keeps one from an app that's gone. The app may announce
+/// some of those closings itself while quitting; those arrive before or after
+/// its `.applicationTerminated`. The rest are reported when its observer
+/// detaches, after `.applicationTerminated`. Each window is reported once.
+/// Windows are *not* reported destroyed when observing stops for another
+/// reason (``stop()``, or Accessibility access revoked): they still exist.
 ///
 /// ## Lifecycle
 /// ``start()`` registers the notifications and subscribes to
