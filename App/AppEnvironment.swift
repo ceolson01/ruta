@@ -89,7 +89,7 @@ final class AppEnvironment {
             switch action {
             case .command(let command): dispatcher.submit(command)
             // The hotkey that opens the picker also closes it.
-            case .showAppPicker: appPicker.toggle()
+            case .toggleAppPicker: appPicker.toggle()
             }
         }
 

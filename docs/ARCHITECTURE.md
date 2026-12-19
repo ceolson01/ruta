@@ -8,7 +8,8 @@ Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (App
  ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver and its
  │                              TargetDisplayRule, UndoHistory, CycleTracker,
  │                              MarkedWindows, ConfigController, AccessibilityStatus,
- │                              GroupShortcutNames, and the app picker's AppPickerModel.
+ │                              GroupShortcutNames, HotkeyClashes, and the app picker's
+ │                              AppPickerModel.
  │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              CGEventTap, SMAppService, config file storage.
@@ -31,7 +32,9 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
      group gets which default, and when a group's shortcut may be erased, is the tested
      `GroupShortcutNames` policy (RutaFeatures): a shortcut is erased only when the group is
      deleted through `HotkeyCatalog.deleteGroup(_:)`, never because the group vanished from
-     the config for a while.
+     the config for a while. `HotkeyClashes` (RutaFeatures) keeps two hotkeys from sharing
+     a key combination: the recorders refuse a combination in use, and Restore Defaults
+     clears a group shortcut that a default takes back.
    - Menu items call the `performCommand` environment action.
    - URLs reach `AppDelegate.application(_:open:)`. `RutaURL` (RutaCore) parses them, using
      each command's stable `identifier` and parameters (`command=snap-left-half`,

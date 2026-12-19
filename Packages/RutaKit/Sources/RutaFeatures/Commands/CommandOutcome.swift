@@ -22,7 +22,8 @@ public struct CommandResult: Hashable, Sendable {
 /// (see ``feedback``) and the log can say why a key press seemed to do
 /// nothing.
 public enum CommandOutcome: Hashable, Sendable {
-    /// Ruta moved windows. Some may have failed; see ``AppliedLayout/failures``.
+    /// Ruta applied a layout. Some windows may not have moved; see
+    /// ``AppliedLayout/movedEveryWindow`` and the summary.
     case applied(AppliedLayout)
     /// The focused window was marked (`isMarked` true) or unmarked.
     case markChanged(WindowID, isMarked: Bool)

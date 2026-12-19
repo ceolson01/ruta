@@ -256,7 +256,7 @@ final class HotkeyCatalog {
             name: KeyboardShortcuts.Name(
                 "pick-apps", initial: KeyboardShortcuts.Shortcut(.p, modifiers: controlOption)),
             title: "Pick Apps to Tile…", symbolName: TileScope.pickedAppsSymbolName, section: .tiling,
-            action: .showAppPicker),
+            action: .toggleAppPicker),
         entry(.toggleMark, .tiling, default: .m),
         entry(.tile(.marked), .tiling, default: .m, plus: .shift),
         entry(.clearMarks, .tiling, default: nil),

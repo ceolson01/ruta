@@ -5,8 +5,9 @@ import RutaCore
 enum HotkeyAction: Hashable, Sendable {
     /// Carry out a command through the dispatcher.
     case command(RutaCommand)
-    /// Open the "pick apps to tile" panel. UI only, so not a `RutaCommand`.
-    case showAppPicker
+    /// Open the "pick apps to tile" panel, or close it when it's open. UI
+    /// only, so not a `RutaCommand`.
+    case toggleAppPicker
 }
 
 /// The groups the Shortcuts settings tab lists hotkeys under, in this order.

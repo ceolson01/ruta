@@ -38,8 +38,8 @@ struct AppPickerView: View {
     @Bindable var model: AppPickerModel
     let actions: AppPickerActions
 
-    /// Icons for this opening of the picker (see ``AppIconCache``).
-    @State private var icons = AppIconCache()
+    /// Icons for this opening of the picker (see ``AppIconProvider``).
+    @State private var icons = AppIconProvider()
     @FocusState private var focusedField: AppPickerField?
     @Environment(\.openURL) private var openURL
 

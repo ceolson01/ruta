@@ -79,7 +79,7 @@ private struct CheckBadge: View {
 }
 
 #Preview("Rows", traits: .sizeThatFitsLayout) {
-    let icons = AppIconCache()
+    let icons = AppIconProvider()
     // Checked second; checked first and highlighted; not checked.
     let states: [(checkPosition: Int?, isHighlighted: Bool)] = [(2, false), (1, true), (nil, false)]
     VStack(spacing: Theme.Spacing.xxs) {
