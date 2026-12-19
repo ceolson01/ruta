@@ -14,7 +14,7 @@ struct RutaApp: App {
         .menuBarExtraStyle(.menu)
 
         Settings {
-            SettingsPlaceholderView()
+            SettingsView()
         }
     }
 }
