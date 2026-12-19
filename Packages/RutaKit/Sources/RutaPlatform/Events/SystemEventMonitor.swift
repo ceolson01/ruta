@@ -56,9 +56,10 @@ private let logger = Logger.ruta(.events)
 public final class SystemEventMonitor: SystemEventSource {
     private nonisolated let broadcaster: AsyncBroadcaster<SystemEvent>
     private let permissions: any AccessibilityAuthorizing
-    private let observers: ApplicationObserverPool
+    private let observers: any ObserverAttaching
     private let workspaceCenter: NotificationCenter
     private let applicationCenter: NotificationCenter
+    private let runningApplications: @MainActor () -> [WorkspaceApplication]
 
     private var policy: ObserverAttachmentPolicy
     /// The notification registrations while running; empty while stopped.
@@ -74,23 +75,38 @@ public final class SystemEventMonitor: SystemEventSource {
         self.init(
             permissions: permissions,
             workspaceCenter: NSWorkspace.shared.notificationCenter,
-            applicationCenter: .default
+            applicationCenter: .default,
+            runningApplications: { WorkspaceApplication.allRunning(in: .shared) },
+            makeObservers: { publish in ApplicationObserverPool(publish: publish) }
         )
     }
 
-    /// The designated initializer, which lets tests post notifications to
-    /// private centers instead of the system's.
+    /// The designated initializer, which lets tests replace every source of
+    /// events and record what the monitor attaches instead of attaching
+    /// real `AXObserver`s.
+    ///
+    /// - Parameters:
+    ///   - permissions: Reports Accessibility access and its changes.
+    ///   - workspaceCenter: Where `NSWorkspace` posts app and Space notifications.
+    ///   - applicationCenter: Where `NSApplication` posts display changes.
+    ///   - runningApplications: Lists the running apps. Called when access
+    ///     is granted, to observe every eligible app that's already running.
+    ///   - makeObservers: Creates what attaches and detaches the per-app
+    ///     observers, given the function their events are published through.
     init(
         permissions: any AccessibilityAuthorizing,
         workspaceCenter: NotificationCenter,
-        applicationCenter: NotificationCenter
+        applicationCenter: NotificationCenter,
+        runningApplications: @escaping @MainActor () -> [WorkspaceApplication],
+        makeObservers: (_ publish: @escaping @Sendable (SystemEvent) -> Void) -> any ObserverAttaching
     ) {
         let broadcaster = AsyncBroadcaster<SystemEvent>()
         self.broadcaster = broadcaster
         self.permissions = permissions
         self.workspaceCenter = workspaceCenter
         self.applicationCenter = applicationCenter
-        observers = ApplicationObserverPool(publish: { broadcaster.yield($0) })
+        self.runningApplications = runningApplications
+        observers = makeObservers { broadcaster.yield($0) }
         policy = ObserverAttachmentPolicy(ownPID: ProcessInfo.processInfo.processIdentifier)
     }
 
@@ -173,7 +189,7 @@ public final class SystemEventMonitor: SystemEventSource {
         // An autoclosure: the running apps are only listed if access is granted.
         let action = policy.accessChanged(
             to: access,
-            runningApplications: WorkspaceApplication.allRunning(in: .shared)
+            runningApplications: runningApplications()
         )
         if let action {
             perform(action)
@@ -183,14 +199,7 @@ public final class SystemEventMonitor: SystemEventSource {
     /// Hands an attach or detach to the observers on the AX thread.
     private func perform(_ action: ObserverAttachmentPolicy.Action) {
         let observers = self.observers
-        switch action {
-        case .attach(let applications):
-            Task { @AXActor in observers.attach(applications) }
-        case .detach(let pid):
-            Task { @AXActor in observers.detach(pid, reason: .applicationTerminated) }
-        case .detachAll:
-            Task { @AXActor in observers.detachAll() }
-        }
+        Task { @AXActor in observers.apply(action) }
     }
 
     private func center(for notification: SystemNotification) -> NotificationCenter {
