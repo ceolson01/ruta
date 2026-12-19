@@ -20,7 +20,9 @@ import os
 /// and windows move all the time. The planners are built from the config as
 /// it is at that moment, too. What the dispatcher does keep is its own
 /// history (``UndoHistory``, ``RestoreFrames``, ``CycleTracker``), and each
-/// of those checks it against the fresh frames before relying on it.
+/// of those checks a window's fresh frame against where Ruta left it before
+/// relying on it, so a window moved by anyone else since is never yanked
+/// back.
 ///
 /// ## Outcomes
 /// Every command ends in a ``CommandOutcome``, published through
@@ -200,18 +202,26 @@ public final class CommandDispatcher {
         }
         let plan = LayoutPlan([Placement(windowID: window.id, frame: frame)])
         let report = await apply(plan, to: [window])
-        restoreFrames.endStreak(for: window.id)
+        // Only a restore that happened ends the streak. A window that didn't
+        // move (its app was busy, say) is still where Ruta left it, and the
+        // next Restore must still know where to send it.
+        if report.actualFrames[window.id] != nil {
+            restoreFrames.endStreak(for: window.id)
+        }
         return .applied(AppliedLayout(plan: plan, report: report))
     }
 
     /// Tiles the scope's windows into a smart grid; a repeat press cycles
     /// through the best grid shapes.
     private func tile(_ scope: TileScope, as command: RutaCommand) async throws(CommandStop) -> CommandOutcome {
+        // One config for the whole command: the scope it reads and resolves,
+        // and the grid it plans.
         let config = configuration.config
-        let context = try await readContext(for: scope)
+        let resolver = ScopeResolver(config: config)
+        let context = try await readContext(for: scope, resolver: resolver)
         let target: TileTarget
         do {
-            target = try ScopeResolver(config: config).resolve(scope, in: context, marked: marks.ids)
+            target = try resolver.resolve(scope, in: context, marked: marks.ids)
         } catch {
             throw .nothingToDo(error)
         }
@@ -241,28 +251,49 @@ public final class CommandDispatcher {
         return .marksCleared(count: count)
     }
 
-    /// Puts the windows of the newest remembered layout back where they were,
-    /// skipping windows that have closed (or are minimized, or on another
-    /// Space), then forgets that layout.
+    /// Puts back the newest remembered layout that still has windows where
+    /// Ruta left them, and forgets it.
+    ///
+    /// Only windows still exactly where the layout left them go back
+    /// (``UndoHistory/readiness(of:given:)``); the others stay where they are
+    /// now. Layouts passed over on the way back are handled by why they
+    /// can't be undone:
+    /// - Every window moved since, or closed along with its app: the layout
+    ///   can never be undone, so it's forgotten.
+    /// - Some windows can't be read right now (minimized, on another Space,
+    ///   in an app that isn't responding, or closed while the app runs on):
+    ///   the layout is kept, so undo works once the windows are back, but it
+    ///   doesn't block the layouts before it.
     ///
     /// Undo isn't itself remembered, so pressing it again steps further back.
-    /// If Accessibility access is missing, the layout is kept for later.
+    /// If Accessibility access is missing, every layout is kept for later.
     private func undo() async throws(CommandStop) -> CommandOutcome {
-        guard let moves = history.last else { throw .nothingToDo(.nothingToUndo) }
-        let current: [WindowSnapshot]
-        do {
-            current = try await windows.eligibleWindows(ownedBy: Set(moves.map(\.owner)))
-        } catch {
-            throw CommandStop(error)
+        guard !history.layouts.isEmpty else { throw .nothingToDo(.nothingToUndo) }
+        var reader = UndoReader(windows: windows)
+        var isKeepingLayouts = false
+        // The indices are taken once, newest first. Removing the layout at
+        // the current index only shifts the newer ones, which come earlier in
+        // this walk and have already been visited.
+        for index in history.layouts.indices.reversed() {
+            let layout = history.layouts[index]
+            let frames = try await reader.frames(ownedBy: Set(layout.map(\.owner)))
+            switch UndoHistory.readiness(of: layout, given: frames) {
+            case .ready(let moves):
+                history.remove(at: index)
+                let plan = LayoutPlan(moves.map { Placement(windowID: $0.window, frame: $0.before) })
+                let report = await apply(plan, to: reader.snapshots(of: moves), recordingUndo: false)
+                return .applied(AppliedLayout(plan: plan, report: report))
+            case .unreadable(let owners):
+                if await reader.isAnyRunning(owners) {
+                    isKeepingLayouts = true
+                } else {
+                    history.remove(at: index)
+                }
+            case .outdated:
+                history.remove(at: index)
+            }
         }
-        history.removeLast()
-
-        let currentByID = Self.byID(current)
-        let remaining = moves.filter { currentByID[$0.window] != nil }
-        guard !remaining.isEmpty else { throw .nothingToDo(.windowsGone) }
-        let plan = LayoutPlan(remaining.map { Placement(windowID: $0.window, frame: $0.before) })
-        let report = await apply(plan, to: remaining.compactMap { currentByID[$0.window] }, recordingUndo: false)
-        return .applied(AppliedLayout(plan: plan, report: report))
+        throw .nothingToDo(isKeepingLayouts ? .windowsUnavailable : .windowsMovedOrClosed)
     }
 
     // MARK: Reading
@@ -285,11 +316,15 @@ public final class CommandDispatcher {
 
     /// Everything ``ScopeResolver`` needs for `scope`, read fresh.
     ///
-    /// For ``TileScope/frontmostApp`` only that app's windows are read, which
-    /// spares asking every other app over Accessibility. If that app refuses
-    /// Ruta's requests, the command is about it, so the refusal is the
-    /// outcome; for the other scopes its windows are simply left out.
-    private func readContext(for scope: TileScope) async throws(CommandStop) -> WindowContext {
+    /// Only the windows of the apps the scope can include are read (see
+    /// ``owners(of:frontmost:resolver:)``). If the frontmost app refuses
+    /// Ruta's requests, the refusal is the outcome when the command is about
+    /// that app; for the other scopes its focused window is simply unknown.
+    private func readContext(
+        for scope: TileScope, resolver: ScopeResolver
+    ) async throws(CommandStop)
+        -> WindowContext
+    {
         let frontmost = await windows.frontmostApplication()
         let focused: WindowSnapshot?
         do {
@@ -300,7 +335,7 @@ public final class CommandDispatcher {
             throw CommandStop(error)
         }
 
-        let owners: Set<ProcessID>? = scope == .frontmostApp ? Set(frontmost.map { [$0.pid] } ?? []) : nil
+        let owners = await owners(of: scope, frontmost: frontmost, resolver: resolver)
         let eligible: [WindowSnapshot]
         do {
             eligible = try await windows.eligibleWindows(ownedBy: owners)
@@ -309,6 +344,31 @@ public final class CommandDispatcher {
         }
         let layout = await screens.currentLayout()
         return WindowContext(frontmostApp: frontmost, focusedWindow: focused, eligibleWindows: eligible, layout: layout)
+    }
+
+    /// The processes whose windows `scope` can include, or nil when any app's
+    /// can.
+    ///
+    /// Reading windows asks each app over Accessibility, one after another,
+    /// and an app that's busy can take the whole messaging timeout to answer.
+    /// So a scope that names its apps reads only those: the frontmost app's
+    /// windows, or the running copies of a group's or the picked apps.
+    /// Marks hold only window IDs, so tiling them reads every app.
+    private func owners(
+        of scope: TileScope, frontmost: RunningApplication?, resolver: ScopeResolver
+    ) async
+        -> Set<ProcessID>?
+    {
+        switch scope {
+        case .frontmostApp:
+            return Set(frontmost.map { [$0.pid] } ?? [])
+        case .group, .apps:
+            let bundleIDs = Set(resolver.namedApps(of: scope) ?? [])
+            let running = await windows.runningApplications()
+            return Set(running.filter { $0.bundleID.map(bundleIDs.contains) ?? false }.map(\.pid))
+        case .allVisible, .marked:
+            return nil
+        }
     }
 
     // MARK: Applying
@@ -380,5 +440,61 @@ private enum CommandStop: Error {
         case .needsAccessibility: .needsAccessibility
         case .accessDenied(let app): .accessDenied(app)
         }
+    }
+}
+
+/// Reads what undo needs as it walks back through the history, and no more.
+///
+/// Each layout's apps are read when undo reaches that layout, and each app
+/// only once per press: most presses stop at the newest layout, so most read
+/// just its apps. The running apps are read only if a layout's windows
+/// couldn't be found, to tell whether they may still come back.
+private struct UndoReader {
+    private let windows: any WindowProviding
+    /// Every window read so far this press, by ID.
+    private var snapshots: [WindowID: WindowSnapshot] = [:]
+    /// The apps whose windows have been read.
+    private var readOwners: Set<ProcessID> = []
+    /// The running apps' processes, once read.
+    private var running: Set<ProcessID>?
+
+    init(windows: any WindowProviding) {
+        self.windows = windows
+    }
+
+    /// The frame of every eligible window read so far, after reading the
+    /// windows of whichever of `owners` haven't been read yet.
+    mutating func frames(ownedBy owners: Set<ProcessID>) async throws(CommandStop) -> [WindowID: CGRect] {
+        let unread = owners.subtracting(readOwners)
+        if !unread.isEmpty {
+            let read: [WindowSnapshot]
+            do {
+                read = try await windows.eligibleWindows(ownedBy: unread)
+            } catch {
+                throw CommandStop(error)
+            }
+            for window in read where snapshots[window.id] == nil {
+                snapshots[window.id] = window
+            }
+            readOwners.formUnion(unread)
+        }
+        return snapshots.mapValues(\.frame)
+    }
+
+    /// The windows of `moves`, as last read.
+    func snapshots(of moves: [WindowMove]) -> [WindowSnapshot] {
+        moves.compactMap { snapshots[$0.window] }
+    }
+
+    /// Whether any of `owners` is still running.
+    mutating func isAnyRunning(_ owners: Set<ProcessID>) async -> Bool {
+        let running: Set<ProcessID>
+        if let known = self.running {
+            running = known
+        } else {
+            running = Set(await windows.runningApplications().map(\.pid))
+            self.running = running
+        }
+        return !running.isDisjoint(with: owners)
     }
 }

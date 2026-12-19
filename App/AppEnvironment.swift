@@ -10,9 +10,9 @@ import os
 /// Everything else receives what it needs through its initializer, so
 /// RutaFeatures only ever sees RutaCore's ports, tests swap in fakes, and
 /// there are no singletons. `AppDelegate` creates one `AppEnvironment` when
-/// the app starts, calls ``start()`` once it has finished launching and
-/// ``stop()`` when it quits; `RutaApp` injects the parts views use into
-/// every scene with `rutaEnvironment(_:)`.
+/// the app starts, calls ``start()`` once it has finished launching, and
+/// ``stop()`` then ``finishSaving()`` when it quits; `RutaApp` injects the
+/// parts views use into every scene with `rutaEnvironment(_:)`.
 ///
 /// ## Order matters
 /// - The dispatcher starts only after the config has loaded, so no command
@@ -121,11 +121,12 @@ final class AppEnvironment {
     }
 
     /// Stops everything ``start()`` started, in reverse order. Call when the
-    /// app is about to quit.
+    /// app is about to quit, then wait for ``finishSaving()``.
     ///
-    /// The config store isn't stopped here: it's an actor, so stopping it
-    /// would need a task that the quitting process never runs. Its file
-    /// watches end with the process.
+    /// No command runs after this, but a config save already asked for still
+    /// happens. The config store itself isn't stopped: it's an actor, so
+    /// stopping it would need a task that the quitting process never runs.
+    /// Its file watches end with the process.
     func stop() {
         hotkeyListener.stop()
         hotkeys.stop()
@@ -137,5 +138,11 @@ final class AppEnvironment {
         eventMonitor.stop()
         permissionMonitor.stop()
         logger.info("Ruta stopped")
+    }
+
+    /// Returns once every config change made so far is on disk. The app
+    /// delegate waits for this before letting Ruta quit.
+    func finishSaving() async {
+        await configuration.finishSaving()
     }
 }

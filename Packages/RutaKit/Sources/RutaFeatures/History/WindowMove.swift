@@ -13,6 +13,13 @@ struct WindowMove: Hashable, Sendable {
     /// when the app adjusts the size.
     let after: CGRect
 
+    /// Whether the move left the window where it was, within
+    /// ``FrameMatch/tolerance``: maximizing a window that's already
+    /// maximized, say. There's nothing to undo about such a move.
+    var leftWindowInPlace: Bool {
+        FrameMatch.matches(after, before)
+    }
+
     /// The moves in `report` of `windows`, as they were before `report`'s
     /// plan was applied. Windows that failed to move aren't moves, so they're
     /// left out.

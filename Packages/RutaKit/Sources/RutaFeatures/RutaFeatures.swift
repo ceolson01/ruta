@@ -12,6 +12,8 @@
 //   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where.
 //   Marks/        MarkedWindows, kept current by window-destroyed events.
 //   Config/       ConfigController, the owner of the live config.
+//   Hotkeys/      GroupShortcutNames: which groups get a hotkey, and when one
+//                 may be erased. The app does the KeyboardShortcuts calls.
 //   Permissions/  AccessibilityStatus, the access level for the UI.
 //   Support/      SerialQueue and FrameMatch, shared by the above.
 //

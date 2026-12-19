@@ -2,9 +2,9 @@ import CoreGraphics
 
 /// Decides whether a window is still where Ruta left it.
 ///
-/// Cycling and restore both ask this question at the next key press, by
+/// Cycling, restore and undo all ask this question at the next key press, by
 /// comparing the window's frame, read fresh from Accessibility, with the
-/// frame the last move left it at. An exact comparison would be too strict:
+/// frame Ruta's move left it at. An exact comparison would be too strict:
 /// some apps nudge a window by a point after a move (to snap to their own
 /// grid, or rounding on a display with a fractional scale), and nobody moving
 /// a window by hand lands within two points of where it was.

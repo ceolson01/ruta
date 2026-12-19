@@ -183,4 +183,39 @@ struct DispatcherTileTests {
         _ = try await harness.applied(.tile(.frontmostApp))
         #expect(harness.desktop.calls.contains(.eligibleWindows([F.terminal.pid])))
     }
+
+    @Test("Tiling a group reads only its running apps' windows")
+    func readsOnlyGroupApps() async throws {
+        let windows = F.cascade(2) + F.cascade(2, of: F.chrome, from: 3) + F.cascade(1, of: F.notes, from: 5)
+        let group = AppGroup(
+            name: "Terminal and Mail",
+            apps: [
+                AppIdentity(bundleID: "com.apple.Terminal", name: "Terminal"),
+                AppIdentity(bundleID: "com.apple.mail", name: "Mail"),
+            ])
+        let harness = await DispatcherHarness(FakeDesktop(windows: windows), config: RutaConfig(groups: [group]))
+        harness.desktop.focus(5)
+        let layout = try await harness.applied(.tile(.group(group.id)))
+        #expect(Set(layout.plan.windowIDs.map(\.rawValue)) == [1, 2])
+        let reads = harness.desktop.calls.filter { if case .eligibleWindows = $0 { true } else { false } }
+        #expect(reads == [.eligibleWindows([F.terminal.pid])])
+    }
+
+    @Test("Tiling picked apps reads only those apps' windows")
+    func readsOnlyPickedApps() async throws {
+        let windows = F.cascade(2) + F.cascade(2, of: F.chrome, from: 3) + F.cascade(1, of: F.notes, from: 5)
+        let harness = await DispatcherHarness(FakeDesktop(windows: windows))
+        _ = try await harness.applied(.tile(.apps(bundleIDs: ["com.google.Chrome", "com.apple.Notes"])))
+        let reads = harness.desktop.calls.filter { if case .eligibleWindows = $0 { true } else { false } }
+        #expect(reads == [.eligibleWindows([F.chrome.pid, F.notes.pid])])
+    }
+
+    @Test("A group none of whose apps is running has nothing to tile")
+    func groupNotRunning() async throws {
+        let group = AppGroup(name: "Mail", apps: [AppIdentity(bundleID: "com.apple.mail", name: "Mail")])
+        let harness = await DispatcherHarness(
+            FakeDesktop(windows: F.cascade(2)), config: RutaConfig(groups: [group]))
+        #expect(try await harness.run(.tile(.group(group.id))) == .nothingToDo(.noWindowsInScope))
+        #expect(harness.desktop.calls.contains(.eligibleWindows([])))
+    }
 }

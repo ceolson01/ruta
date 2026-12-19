@@ -11,6 +11,12 @@ import RutaCore
 /// task is how an entry's hotkey goes away. The listener observes the
 /// catalog's entries and adds or cancels tasks as groups come and go.
 ///
+/// That unregistering only works while the entry's combination is still
+/// stored when the stream ends: KeyboardShortcuts looks the combination up
+/// to find the hotkey. Anything that erases a stored shortcut must do so
+/// through the entry's own name, as ``HotkeyCatalog/deleteGroup(_:)``
+/// explains, or the hotkey stays registered.
+///
 /// Firing on key down (rather than key up) makes a snap feel immediate.
 ///
 /// ## Lifecycle

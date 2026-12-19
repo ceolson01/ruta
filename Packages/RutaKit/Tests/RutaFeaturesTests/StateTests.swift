@@ -192,4 +192,111 @@ struct ConfigControllerTests {
         #expect(controller.config == edited)
         #expect(store.saved.isEmpty)
     }
+
+    // MARK: Changes before the file has loaded
+
+    @Test("A change before loading shows at once, then is made again on the loaded config and saved")
+    func updateBeforeStart() async {
+        let store = FakeConfigStore(stored: custom)
+        let controller = ConfigController(store: store)
+        var saves = store.saves().makeAsyncIterator()
+
+        controller.update { $0.general.showMenuBarIcon = false }
+        #expect(controller.config.general.showMenuBarIcon == false)
+        await controller.start()
+
+        var expected = custom
+        expected.general.showMenuBarIcon = false
+        #expect(controller.config == expected)
+        #expect(await saves.next() == expected)
+        #expect(store.stored == expected)
+    }
+
+    @Test("A change before loading that the defaults already have still changes the loaded config")
+    func defaultValueBeforeStart() async {
+        var hidden = custom
+        hidden.general.showMenuBarIcon = false
+        let store = FakeConfigStore(stored: hidden)
+        let controller = ConfigController(store: store)
+        var saves = store.saves().makeAsyncIterator()
+
+        controller.update { $0.general.showMenuBarIcon = true }
+        await controller.start()
+
+        #expect(controller.config == custom)
+        #expect(await saves.next() == custom)
+    }
+
+    @Test("A corrupt file is replaced by a change made before loading, but not by one that changes nothing")
+    func corruptFileBeforeStart() async {
+        let untouched = FakeConfigStore(isCorrupt: true)
+        let idle = ConfigController(store: untouched)
+        idle.update { $0.general.showMenuBarIcon = true }
+        await idle.start()
+        await idle.finishSaving()
+        #expect(untouched.saved.isEmpty)
+
+        let replaced = FakeConfigStore(isCorrupt: true)
+        let changed = ConfigController(store: replaced)
+        changed.update { $0.grid.maxColumns = 2 }
+        await changed.start()
+        await changed.finishSaving()
+        #expect(replaced.saved.map(\.grid.maxColumns) == [2])
+    }
+
+    // MARK: Saving and stopping
+
+    @Test("Stopping still saves the change made just before")
+    func stopSavesPending() async {
+        let store = FakeConfigStore()
+        let controller = ConfigController(store: store)
+        var saves = store.saves().makeAsyncIterator()
+        await controller.start()
+
+        controller.update { $0.grid.maxColumns = 2 }
+        controller.stop()
+        #expect(await saves.next()?.grid.maxColumns == 2)
+    }
+
+    @Test("Finishing waits until the last change is saved, and later changes aren't")
+    func finishSaving() async {
+        let store = FakeConfigStore()
+        let controller = ConfigController(store: store)
+        await controller.start()
+
+        controller.update { $0.grid.maxColumns = 2 }
+        controller.update { $0.grid.maxColumns = 3 }
+        await controller.finishSaving()
+        #expect(store.stored?.grid.maxColumns == 3)
+
+        controller.update { $0.grid.maxColumns = 4 }
+        await controller.finishSaving()
+        #expect(store.stored?.grid.maxColumns == 3)
+    }
+
+    @Test("A hand edit that arrives while Ruta is saving wins, and the file ends up holding it")
+    func externalEditDuringSave() async {
+        let store = FakeConfigStore()
+        let controller = ConfigController(store: store)
+        await controller.start()
+        store.holdSaves()
+        var saveStarts = store.saveStarts().makeAsyncIterator()
+
+        controller.update { $0.grid.maxColumns = 6 }
+        let sixColumns = controller.config
+        _ = await saveStarts.next()
+        // While that save is being written, another change waits behind it,
+        // and then the hand edit arrives.
+        controller.update { $0.grid.maxColumns = 7 }
+        let edited = custom
+        store.editExternally(edited)
+        await waitUntil { controller.config == edited }
+        store.releaseSaves()
+
+        await controller.finishSaving()
+        #expect(controller.config == edited)
+        // The held save landed on top of the edit, so the edit is saved again.
+        #expect(store.saved == [sixColumns, edited])
+        #expect(store.stored == edited)
+    }
 }

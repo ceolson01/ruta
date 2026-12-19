@@ -59,6 +59,14 @@ struct DispatcherOutcomeTests {
         #expect(try await harness.run(command) == .nothingToDo(.ignoredApp("com.apple.Terminal")))
     }
 
+    @Test("Tiling an ignored frontmost app says it's ignored, as snapping its window does")
+    func ignoredFrontmostApp() async throws {
+        let harness = await DispatcherHarness(
+            FakeDesktop(windows: F.cascade(2)), config: RutaConfig(ignoredBundleIDs: ["com.apple.Terminal"]))
+        #expect(try await harness.run(.tile(.frontmostApp)) == .nothingToDo(.ignoredApp("com.apple.Terminal")))
+        #expect(try await harness.run(.snap(.leftHalf)) == .nothingToDo(.ignoredApp("com.apple.Terminal")))
+    }
+
     @Test("Nothing to tile: no windows, no app in front, no marks")
     func nothingToTile() async throws {
         let harness = await DispatcherHarness(FakeDesktop())

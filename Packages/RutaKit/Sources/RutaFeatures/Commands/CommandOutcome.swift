@@ -152,8 +152,15 @@ public enum NothingToDoReason: Error, Hashable, Sendable {
     case noUsableArea
     /// Undo with no layout to undo.
     case nothingToUndo
-    /// Undo, but every window of the layout has closed since.
-    case windowsGone
+    /// Undo, but no window of any remembered layout can be read right now:
+    /// they're minimized, on another Space, in an app that isn't responding,
+    /// or closed. The layouts are kept, so undo works once the windows are
+    /// back.
+    case windowsUnavailable
+    /// Undo, but every window of every remembered layout has been moved
+    /// since (by hand, or by macOS when a display went away), or closed along
+    /// with its app. Those layouts are forgotten.
+    case windowsMovedOrClosed
     /// Restore, but Ruta hasn't moved the window since it was last placed by
     /// hand (or since the last restore), so there's nowhere to go back to.
     case noRestoreFrame
@@ -173,7 +180,8 @@ extension NothingToDoReason: CustomStringConvertible {
         case .noDisplays: "no display is connected"
         case .noUsableArea: "the screen-edge gaps leave no room"
         case .nothingToUndo: "no layout to undo"
-        case .windowsGone: "the windows to undo have closed"
+        case .windowsUnavailable: "the windows to undo are minimized, on another Space, not responding or closed"
+        case .windowsMovedOrClosed: "the windows to undo have moved or closed since"
         case .noRestoreFrame: "no frame to restore"
         }
     }

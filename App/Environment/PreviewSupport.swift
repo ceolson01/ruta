@@ -3,8 +3,9 @@ import RutaFeatures
 
 // Stand-ins for the system, so previews and the environment's defaults can
 // create the real use-case types without touching Accessibility, the config
-// file or the event monitors. Nothing here is used in the running app:
-// `AppEnvironment` injects the real instances into every scene.
+// file or the event monitors. Nothing here should be used in the running
+// app: `AppEnvironment` injects the real instances into every scene, and
+// `EnvironmentPlaceholder` logs a fault if a view reads a default anyway.
 
 extension ConfigController {
     /// The environment's default: the default config, kept in memory.

@@ -66,6 +66,9 @@ nonisolated final class FakePermissions: AccessibilityAuthorizing {
 }
 
 /// A ``ConfigStoring`` held in memory.
+///
+/// Saves can be held mid-write (``holdSaves()``), so a test can act while
+/// one is in progress.
 nonisolated final class FakeConfigStore: ConfigStoring {
     /// What ``load()`` throws for a corrupt file.
     struct CorruptFile: Error {}
@@ -74,10 +77,13 @@ nonisolated final class FakeConfigStore: ConfigStoring {
         var stored: RutaConfig?
         var isCorrupt: Bool
         var saved: [RutaConfig] = []
+        var isHoldingSaves = false
+        var heldSaves: [CheckedContinuation<Void, Never>] = []
     }
 
     private let state: Mutex<State>
     private let externalEdits = AsyncBroadcaster<RutaConfig>()
+    private let savesStarted = AsyncBroadcaster<RutaConfig>()
     private let savesMade = AsyncBroadcaster<RutaConfig>()
 
     /// A store holding `stored` (nil: no file yet), or a corrupt file.
@@ -90,9 +96,37 @@ nonisolated final class FakeConfigStore: ConfigStoring {
         state.withLock { $0.saved }
     }
 
+    /// The config the store holds now: what was last saved or edited.
+    var stored: RutaConfig? {
+        state.withLock { $0.stored }
+    }
+
     /// A stream of every config saved from now on.
     func saves() -> AsyncStream<RutaConfig> {
         savesMade.stream()
+    }
+
+    /// A stream of every config whose save starts from now on, before it's
+    /// held.
+    func saveStarts() -> AsyncStream<RutaConfig> {
+        savesStarted.stream()
+    }
+
+    /// From now on, every save waits before writing until ``releaseSaves()``.
+    func holdSaves() {
+        state.withLock { $0.isHoldingSaves = true }
+    }
+
+    /// Lets every waiting save write, and stops holding new ones.
+    func releaseSaves() {
+        let held = state.withLock { state in
+            state.isHoldingSaves = false
+            defer { state.heldSaves = [] }
+            return state.heldSaves
+        }
+        for save in held {
+            save.resume()
+        }
     }
 
     /// Simulates someone editing the file by hand.
@@ -108,6 +142,14 @@ nonisolated final class FakeConfigStore: ConfigStoring {
     }
 
     func save(_ config: RutaConfig) async throws {
+        savesStarted.yield(config)
+        await withCheckedContinuation { continuation in
+            let isHolding = state.withLock { state in
+                if state.isHoldingSaves { state.heldSaves.append(continuation) }
+                return state.isHoldingSaves
+            }
+            if !isHolding { continuation.resume() }
+        }
         state.withLock { state in
             state.stored = config
             state.isCorrupt = false
