@@ -18,7 +18,7 @@ struct SnapAreasSettingsView: View {
             }
 
             Section {
-                SnapZoneDiagram(enabledZones: configController.binding(\.snap.snapAreas.enabledZones))
+                SnapZoneDiagram(enabledZones: configController.config.snap.snapAreas.enabledZones, onToggle: setZone)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Theme.Spacing.xs)
                     .disabled(!isEnabled)
@@ -30,6 +30,19 @@ struct SnapAreasSettingsView: View {
         }
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
+    }
+
+    /// Turns one zone on or off, changing only that zone, so the change is
+    /// right even when the config makes it again on top of the file (see
+    /// ``SnapZoneDiagram``).
+    private func setZone(_ zone: SnapZone, isEnabled: Bool) {
+        configController.update { config in
+            if isEnabled {
+                config.snap.snapAreas.enabledZones.insert(zone)
+            } else {
+                config.snap.snapAreas.enabledZones.remove(zone)
+            }
+        }
     }
 }
 
