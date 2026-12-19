@@ -2,6 +2,7 @@ import SwiftUI
 
 /// The Settings window: one tab per area, remembering the last tab used.
 struct SettingsView: View {
+    /// The selected tab, persisted so Settings reopens where it was left.
     @AppStorage(SettingsTab.storageKey) private var selection = SettingsTab.general
 
     var body: some View {
@@ -25,4 +26,8 @@ struct SettingsView: View {
             .tabItem { Label(tab.title, systemImage: tab.symbolName) }
             .tag(tab)
     }
+}
+
+#Preview("Settings") {
+    SettingsView()
 }

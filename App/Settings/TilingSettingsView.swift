@@ -13,3 +13,9 @@ struct TilingSettingsView: View {
             ])
     }
 }
+
+#Preview("Tiling") {
+    TilingSettingsView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+}

@@ -7,8 +7,11 @@ import SwiftUI
 /// Items call `performCommand` or `showAppPicker` from the environment, so
 /// the menu knows nothing about use cases.
 struct MenuBarContent: View {
+    /// Carries out a command; wired by the composition root.
     @Environment(\.performCommand) private var performCommand
+    /// Opens the app picker panel.
     @Environment(\.showAppPicker) private var showAppPicker
+    /// SwiftUI's action that opens the Settings scene.
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
@@ -67,4 +70,8 @@ struct MenuBarContent: View {
         openSettings()
         NSApp.activate()
     }
+}
+
+#Preview("Menu bar menu") {
+    MenuBarContent()
 }

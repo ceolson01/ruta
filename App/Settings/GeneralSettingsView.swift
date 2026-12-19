@@ -13,3 +13,9 @@ struct GeneralSettingsView: View {
             ])
     }
 }
+
+#Preview("General") {
+    GeneralSettingsView()
+        .frame(width: Theme.settingsWidth, height: 460)
+        .background(Theme.background)
+}

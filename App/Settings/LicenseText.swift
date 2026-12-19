@@ -9,6 +9,7 @@ struct BundledLicense: Identifiable {
     /// The file name without extension, in `Resources/Licenses`.
     let resource: String
 
+    /// `Identifiable` conformance: resource names are unique.
     var id: String { resource }
 
     /// The licenses Ruta ships with.

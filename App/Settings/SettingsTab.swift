@@ -15,6 +15,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     /// The `@AppStorage` key that remembers the selected tab.
     static let storageKey = "settings.selectedTab"
 
+    /// `Identifiable` conformance: each case is its own identity.
     var id: Self { self }
 
     /// The tab's label.
