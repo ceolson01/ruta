@@ -79,8 +79,10 @@ adding it.
 ## Working in parallel (agent waves)
 
 - Each implementer works in its own git worktree, commits to its own branch (`wN/<slice>`), and
-  edits only the files its slice owns. Files under `Sources/RutaCore/{Model,Ports,Commands,
-  Support,Geometry}` are shared contracts: don't change them. If a contract is wrong or missing
+  edits only the files its slice owns. Shared contracts: `Sources/RutaCore/{Model,Ports,Commands,
+  Support,Geometry}`, the Accessibility primitives in `Sources/RutaPlatform/{AX,Private}`
+  (`AXActor`, `AXElement`, `AXAttribute`, `AXFailure`, `windowID()`), `Package.swift`,
+  `project.yml`, `Makefile` and this file. Don't change them. If a contract is wrong or missing
   something, add what you need in a new file in your slice (an extension, say) and call out the
   contract problem in your report.
 - Commit messages: imperative subject under 72 characters, then a body explaining why.
