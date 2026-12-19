@@ -173,4 +173,22 @@ struct PickableAppTests {
     func subsets(of rows: [PickableApp]) -> [[PickableApp]] {
         rows.reduce([[]]) { subsets, row in subsets + subsets.map { $0 + [row] } }
     }
+
+    // MARK: Offered windows
+
+    @Test("Only windows of apps with a bundle identifier that aren't ignored are offered")
+    func offeredSkipsIgnoredAndBareApps() {
+        let windows = [window(1, F.terminal), window(2, Self.bareTool), window(3, F.chrome)]
+        let offered = PickableApp.offered(windows, ignoring: [F.chrome.bundleID ?? ""])
+        #expect(offered.map(\.id) == [WindowID(rawValue: 1)])
+    }
+
+    @Test("Without a focused window, the offered windows decide the display the picker moves to")
+    func offeredWindowsDecideTheDisplay() {
+        let windows = [window(1, F.chrome, on: F.sideDisplay), window(2, F.terminal)]
+        let rule = TargetDisplayRule(layout: both, focusedWindowFrame: nil)
+        let display = rule.targetDisplay(for: PickableApp.offered(windows, ignoring: []))
+        #expect(display?.id == F.sideDisplay.id)
+        #expect(apps(windows, layout: both, focused: nil).map(\.bundleID) == [F.chrome.bundleID])
+    }
 }

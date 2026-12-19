@@ -134,15 +134,28 @@ final class AppPickerController {
         let windows = windows
         let screens = screens
         let ignored = Set(configuration.config.ignoredBundleIDs)
-        Task {
-            await Self.loadApps(
+        Task { [weak self] in
+            let display = await Self.loadApps(
                 into: model, from: windows, on: screens, focusedWindowFrame: focusedWindowFrame, ignoring: ignored)
+            // With a focused window the panel already sits on its display.
+            if focusedWindowFrame == nil, let display {
+                self?.moveIfStillOpen(model, to: display)
+            }
         }
+    }
+
+    /// Moves the picker showing `model` to `display`, unless it was closed
+    /// or reopened while the windows were being read.
+    private func moveIfStillOpen(_ model: AppPickerModel, to display: Display) {
+        guard case .open(let shown) = phase, shown === model,
+            let screen = AppPickerPlacement.screen(showing: display)
+        else { return }
+        panel.center(on: screen)
     }
 
     /// Reads the eligible windows and the displays once and offers the apps
     /// with windows on the display tiling will act on, or shows that access
-    /// is missing.
+    /// is missing. Returns that display, if there is one.
     ///
     /// - Parameter focusedWindowFrame: The focused window's frame, read when
     ///   the picker opened. The picker never activates Ruta, so it's still
@@ -150,15 +163,17 @@ final class AppPickerController {
     private static func loadApps(
         into model: AppPickerModel, from windows: any WindowProviding, on screens: any ScreenProviding,
         focusedWindowFrame: CGRect?, ignoring ignored: Set<String>
-    ) async {
+    ) async -> Display? {
         do {
             let found = try await windows.eligibleWindows(ownedBy: nil)
             let rule = TargetDisplayRule(layout: await screens.currentLayout(), focusedWindowFrame: focusedWindowFrame)
             model.showApps(PickableApp.apps(owning: found, ignoring: ignored, on: rule))
+            return rule.targetDisplay(for: PickableApp.offered(found, ignoring: ignored))
         } catch {
             // Only `.accessibilityNotTrusted` comes from this query: apps
             // that refuse Ruta are left out of the list instead.
             model.showAccessMissing()
+            return nil
         }
     }
 

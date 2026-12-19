@@ -6,8 +6,10 @@ import RutaCore
 ///
 /// That's the display with the focused window, because the tile command the
 /// picker ends with lays the windows out there too (see `TargetDisplayRule`).
-/// Without a focused window it's the screen with the mouse pointer: the
-/// picker opens before it has read the windows that would decide.
+/// Without a focused window it opens on the screen with the mouse pointer,
+/// because it opens before it has read the windows that decide; once they
+/// are read it moves to the display tiling will act on, so it never lists
+/// one display's apps while sitting on another.
 enum AppPickerPlacement {
     /// The screen showing most of `focusedWindowFrame`, or the screen with
     /// the mouse pointer when there's no focused window or it's off every
@@ -30,6 +32,16 @@ enum AppPickerPlacement {
         }
         let mouse = NSEvent.mouseLocation
         return screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? primary
+    }
+
+    /// The screen showing `display`, matched by frame. Nil when it's no
+    /// longer connected.
+    static func screen(showing display: Display) -> NSScreen? {
+        let screens = NSScreen.screens
+        guard let primary = screens.first else { return nil }
+        let frame = CoordinateConversion.appKitRect(
+            fromGlobal: display.frame, primaryDisplayHeight: primary.frame.height)
+        return screens.first { $0.frame == frame }
     }
 
     /// The origin that centers a window of `size` in `area`, both in AppKit

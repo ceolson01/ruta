@@ -61,9 +61,7 @@ extension PickableApp {
     public static func apps(
         owning windows: [WindowSnapshot], ignoring ignored: Set<String>, on rule: TargetDisplayRule
     ) -> [PickableApp] {
-        let offered = windows.filter { window in
-            window.app.bundleID.map { !ignored.contains($0) } ?? false
-        }
+        let offered = offered(windows, ignoring: ignored)
         guard let display = rule.targetDisplay(for: offered) else { return [] }
 
         var rows: [PickableApp] = []
@@ -77,5 +75,14 @@ extension PickableApp {
             rows.append(PickableApp(bundleID: bundleID, name: window.app.name, windowCount: windowCount))
         }
         return rows
+    }
+
+    /// The windows the picker may offer: those of apps with a bundle
+    /// identifier (tiling names apps by it) that the user doesn't ignore.
+    /// Their target display is where the picker belongs.
+    public static func offered(_ windows: [WindowSnapshot], ignoring ignored: Set<String>) -> [WindowSnapshot] {
+        windows.filter { window in
+            window.app.bundleID.map { !ignored.contains($0) } ?? false
+        }
     }
 }
