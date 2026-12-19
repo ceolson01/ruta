@@ -12,14 +12,13 @@ take a shortcut silently.
 | Task | Command |
 |---|---|
 | Unit tests (RutaKit) | `make test` |
-| Build the app | `make build` (needs Xcode; unsigned without `Config/Signing.xcconfig`) |
-| Type-check the app without Xcode | `make typecheck` |
+| Build the app | `make build` (signed when `Config/Signing.xcconfig` exists; unsigned in worktrees, which is fine for compiling) |
 | Format / lint | `make format`, `make lint` (both must be clean before committing) |
 | Run Ruta Dev | `make run` |
 | Regenerate the Xcode project | `make gen` (the `.xcodeproj` is generated and gitignored; edit `project.yml`) |
 
-If `xcodebuild` is unavailable (Xcode not installed), use `make typecheck` for the app target
-and say so in your report.
+Xcode 27.3 is installed, so `#Preview`, `@Entry` and other Xcode macros are available. Prefer them
+over hand-written equivalents. Every change to `App/` must pass `make build`.
 
 ## Architecture rules
 
@@ -43,7 +42,7 @@ Ruta reacts to events. Never use `Timer`, `DispatchSourceTimer`, `Task.sleep` lo
 `asyncAfter` retries, or periodic re-checks to discover state. Approved sources:
 hotkeys (KeyboardShortcuts), `AXObserver` notifications, `NSWorkspace` notifications,
 `NSApplication.didChangeScreenParametersNotification`, the `com.apple.accessibility.api`
-distributed notification plus a re-check when the app activates, `DispatchSource` file-system
+distributed notification plus a re-check when any app activates, `DispatchSource` file-system
 watches, `CGEventTap`, and user actions. Window state is read fresh from Accessibility when a
 command runs. AX is the source of truth, so don't cache window state between commands.
 If something truly seems to need polling, stop and explain why in your report instead of

@@ -2,6 +2,7 @@ import ApplicationServices
 import CoreFoundation
 import CoreGraphics
 import Foundation
+import Synchronization
 import Testing
 
 @testable import RutaCore
@@ -34,11 +35,27 @@ struct AXActorTests {
 
     @Test("Jobs run one at a time, in the order they were submitted")
     func serialOrder() async {
-        let recorder = await Recorder()
+        let recorder = Recorder()
         for value in 0..<100 {
             await recorder.append(value)
         }
         #expect(await recorder.values == Array(0..<100))
+    }
+
+    @Test("The executor runs its prepare step on its own thread before any job")
+    func prepareRunsFirstOnTheThread() async {
+        let log = PrepareLog()
+        let executor = RunLoopThreadExecutor(name: "prepare-test") {
+            log.record("prepare on \(Thread.current.name ?? "?")")
+        }
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let job = PrepareTestActor(executor: executor)
+            Task {
+                await job.run { log.record("job") }
+                continuation.resume()
+            }
+        }
+        #expect(log.entries == ["prepare on prepare-test", "job"])
     }
 
     @Test("Code the AX run loop calls directly can assume AXActor isolation")
@@ -109,4 +126,19 @@ struct AXValueConversionTests {
         #expect(AXValueConversion.decode(encodedPoint, as: .cgSize, default: CGSize.zero) == nil)
         #expect(AXValueConversion.decode("not an AXValue" as CFString, as: .cgPoint, default: CGPoint.zero) == nil)
     }
+}
+
+/// Records strings from any thread, in order.
+private final class PrepareLog: Sendable {
+    private let storage = Mutex<[String]>([])
+    var entries: [String] { storage.withLock { $0 } }
+    func record(_ entry: String) { storage.withLock { $0.append(entry) } }
+}
+
+/// An actor that runs on a given `RunLoopThreadExecutor`, to test it alone.
+private actor PrepareTestActor {
+    private let executor: RunLoopThreadExecutor
+    init(executor: RunLoopThreadExecutor) { self.executor = executor }
+    nonisolated var unownedExecutor: UnownedSerialExecutor { executor.asUnownedSerialExecutor() }
+    func run(_ body: @Sendable () -> Void) { body() }
 }

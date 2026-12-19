@@ -1,6 +1,9 @@
+import ApplicationServices
 import CoreFoundation
 import Dispatch
 import Foundation
+import RutaCore
+import os
 
 /// The global actor every Accessibility call runs on.
 ///
@@ -14,6 +17,10 @@ import Foundation
 /// Observer callbacks therefore arrive on the actor's own thread: they use
 /// ``assumeIsolated(_:file:line:)`` to reach actor-isolated state synchronously,
 /// and no Accessibility state ever crosses threads.
+///
+/// The thread sets the process-wide messaging timeout before the actor runs
+/// its first job, so no Accessibility call can ever wait the ~6 s system
+/// default (see ``AXElement/messagingTimeout``).
 @globalActor
 public actor AXActor {
     public static let shared = AXActor()
@@ -21,7 +28,21 @@ public actor AXActor {
     private nonisolated let executor: RunLoopThreadExecutor
 
     private init() {
-        executor = RunLoopThreadExecutor(name: "com.curtisolson.Ruta.ax")
+        executor = RunLoopThreadExecutor(name: "com.curtisolson.Ruta.ax", prepare: AXActor.setProcessMessagingTimeout)
+    }
+
+    /// Sets the messaging timeout for every Accessibility call in the process.
+    ///
+    /// Apple's header says a timeout covers the whole process only when it is
+    /// set on the system-wide element; set on any other element, it covers
+    /// that one element object and nothing read through it. Doing it here,
+    /// on the AX thread before the actor accepts work, means no caller has to
+    /// remember it. It doesn't need Accessibility permission.
+    private nonisolated static func setProcessMessagingTimeout() {
+        let error = AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), AXElement.messagingTimeout)
+        if error != .success {
+            Logger.ruta(.ax).error("Couldn't set the AX messaging timeout: \(AXFailure(error), privacy: .public)")
+        }
     }
 
     public nonisolated var unownedExecutor: UnownedSerialExecutor {
@@ -68,6 +89,9 @@ public actor AXActor {
 /// Jobs are handed to the run loop with `CFRunLoopPerformBlock`, which runs
 /// blocks in the order they were added. That order is what makes this a
 /// *serial* executor.
+///
+/// `prepare` runs once on the new thread before the executor accepts its
+/// first job, for per-thread or per-process setup that must come first.
 final class RunLoopThreadExecutor: SerialExecutor, @unchecked Sendable {
     // @unchecked Sendable is safe here: `thread` and `runLoop` are set once in
     // `init`, before anything else can see the executor, and are only read
@@ -76,9 +100,10 @@ final class RunLoopThreadExecutor: SerialExecutor, @unchecked Sendable {
     private let thread: Thread
     private let runLoop: CFRunLoop
 
-    init(name: String) {
+    init(name: String, prepare: @escaping @Sendable () -> Void = {}) {
         let handoff = RunLoopHandoff()
         let thread = Thread {
+            prepare()
             handoff.runLoop = CFRunLoopGetCurrent()
             // A run loop with no sources returns immediately. This source never
             // fires; it only keeps the run loop (and so the thread) alive.
@@ -91,7 +116,8 @@ final class RunLoopThreadExecutor: SerialExecutor, @unchecked Sendable {
         thread.name = name
         thread.qualityOfService = .userInteractive
         thread.start()
-        // A one-time wait at startup, until the thread has created its run loop.
+        // A one-time wait at startup, until the thread has run `prepare` and
+        // created its run loop.
         handoff.ready.wait()
         guard let runLoop = handoff.runLoop else {
             preconditionFailure("The AX thread didn't publish its run loop")

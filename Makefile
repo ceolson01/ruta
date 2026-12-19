@@ -25,13 +25,14 @@ SIGNING := CODE_SIGNING_ALLOWED=NO
 endif
 
 XCODEBUILD = xcodebuild -quiet -project $(PROJECT) -scheme $(SCHEME) -configuration $(CONFIG) \
+	-destination 'platform=macOS,arch=arm64' \
 	-derivedDataPath $(DERIVED_DATA) -clonedSourcePackagesDirPath $(SPM_CACHE) $(SIGNING)
 
 # Quits a running app by bundle ID without launching it if it isn't running.
 quit_app = osascript -e 'if application id "$(1)" is running then tell application id "$(1)" to quit'
 
 .DEFAULT_GOAL := help
-.PHONY: help gen build test typecheck run install e2e format lint clean
+.PHONY: help gen build test run install e2e format lint clean
 
 help: ## List the tasks
 	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -44,10 +45,6 @@ build: gen ## Build the app (CONFIG=Debug by default, CONFIG=Release for release
 
 test: ## Run the RutaKit unit tests
 	cd $(PACKAGE_DIR) && swift test --quiet
-
-typecheck: ## Type-check the app target without Xcode (Command Line Tools fallback)
-	cd $(PACKAGE_DIR) && swift build --quiet
-	Scripts/typecheck-app.sh
 
 run: build ## Build, quit any running Ruta, and launch this build
 	-@$(call quit_app,$(BUNDLE_ID_Release))

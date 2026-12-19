@@ -3,8 +3,10 @@ import RutaCore
 
 /// An Accessibility call that failed, mapped from `AXError` to the cases Ruta
 /// handles differently.
-public enum AXFailure: Error, Hashable, Sendable {
-    /// Ruta doesn't have Accessibility permission (`kAXErrorAPIDisabled`).
+public enum AXFailure: Error, Hashable, Sendable, CustomStringConvertible {
+    /// Accessibility access is denied (`kAXErrorAPIDisabled`): for every app,
+    /// or, since macOS 27.3 where access can be allowed per app, for the app
+    /// this element belongs to.
     case notTrusted
     /// The element no longer exists: the window closed or the app quit
     /// (`kAXErrorInvalidUIElement`).
@@ -31,6 +33,18 @@ public enum AXFailure: Error, Hashable, Sendable {
             self = .unsupported
         case .illegalArgument: self = .illegalArgument
         default: self = .other(code: error.rawValue)
+        }
+    }
+
+    /// A short description for logs.
+    public var description: String {
+        switch self {
+        case .notTrusted: "access denied"
+        case .elementGone: "element gone"
+        case .appUnresponsive: "app unresponsive"
+        case .unsupported: "unsupported"
+        case .illegalArgument: "illegal argument"
+        case .other(let code): "AXError \(code)"
         }
     }
 
