@@ -81,6 +81,27 @@ struct DispatcherSerializationTests {
         #expect(desktop.calls[callsBeforeWork - 1] == .applyFinished)
     }
 
+    @Test("Stop drops the commands still waiting, lets the one running finish, and refuses later ones")
+    func stopDropsWaiting() async throws {
+        let harness = await DispatcherHarness(FakeDesktop(windows: F.cascade(2)))
+        let desktop = harness.desktop
+        desktop.holdMoves()
+        var applyStarts = desktop.applyStartEvents().makeAsyncIterator()
+
+        harness.dispatcher.submit(.snap(.leftHalf))
+        harness.dispatcher.submit(.tile(.frontmostApp))
+        await applyStarts.next()
+        harness.dispatcher.stop()
+        harness.dispatcher.submit(.snap(.rightHalf))
+        desktop.releaseMoves()
+
+        #expect(try await harness.nextResult().command == .snap(.leftHalf))
+        await letReadyTasksRun()
+        let applies = desktop.calls.filter { if case .applyStarted = $0 { true } else { false } }
+        #expect(applies.count == 1)
+        #expect(desktop.calls.last == .applyFinished)
+    }
+
     @Test("Commands submitted before start wait for it")
     func beforeStart() async throws {
         let store = FakeConfigStore()

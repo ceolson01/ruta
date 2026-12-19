@@ -12,15 +12,23 @@
 ///
 /// ## Lifecycle
 /// Items submitted before ``start(_:)`` wait in the stream until it's called.
-/// ``stop()`` is final: it drops anything still waiting, cancels the item in
-/// progress (cancellation is cooperative, so work already handed to another
-/// actor may still finish), and ignores later submissions.
+/// There are two ways to end, and both are final: later submissions are
+/// refused and ``start(_:)`` does nothing.
+/// - ``stop()`` drops anything still waiting and cancels the item in progress
+///   (cancellation is cooperative, so work already handed to another actor
+///   may still finish). Right for commands: a key press that hasn't run yet
+///   when Ruta quits should never run.
+/// - ``finish()`` lets everything already waiting run, in order. Right for
+///   saves: a change the user made must still reach the disk.
+///   ``waitUntilDone()`` returns once the last one has.
 final class SerialQueue<Item: Sendable> {
     private let items: AsyncStream<Item>
     private let continuation: AsyncStream<Item>.Continuation
-    /// The task that consumes ``items``; nil before ``start(_:)`` and after ``stop()``.
+    /// The task that consumes ``items``; nil until ``start(_:)``. Kept after
+    /// the queue ends, so ``waitUntilDone()`` can wait for it.
     private var worker: Task<Void, Never>?
-    private var isStopped = false
+    /// Whether ``stop()`` or ``finish()`` has ended the queue.
+    private var hasEnded = false
 
     /// - Parameter bufferingPolicy: What the queue keeps while an item is in
     ///   progress. Unbounded by default, so nothing submitted is lost;
@@ -38,7 +46,7 @@ final class SerialQueue<Item: Sendable> {
 
     /// Adds `item` to the end of the queue.
     ///
-    /// - Returns: False when the queue has stopped and the item was dropped.
+    /// - Returns: False when the queue has ended and the item was dropped.
     @discardableResult
     func submit(_ item: Item) -> Bool {
         if case .terminated = continuation.yield(item) {
@@ -48,29 +56,47 @@ final class SerialQueue<Item: Sendable> {
     }
 
     /// Starts processing items with `process`, one at a time. Does nothing if
-    /// the queue is already running or has stopped.
+    /// the queue is already running or has ended.
     ///
     /// - Parameter process: Called for each item, on the main actor. The next
     ///   item waits until it returns. Capture the owner weakly: the queue
     ///   keeps `process` for as long as it runs.
     func start(_ process: @escaping @MainActor (Item) async -> Void) {
-        guard worker == nil, !isStopped else { return }
+        guard worker == nil, !hasEnded else { return }
         let items = items
         worker = Task {
             for await item in items {
                 // stop() cancels this task, but the stream still hands out
                 // items buffered before it finished. Those are dropped.
+                // finish() doesn't cancel, so they run.
                 guard !Task.isCancelled else { return }
                 await process(item)
             }
         }
     }
 
-    /// Stops for good: see "Lifecycle" above. Safe to call more than once.
+    /// Ends the queue at once: see "Lifecycle" above. Safe to call more than
+    /// once, and after ``finish()``.
     func stop() {
-        isStopped = true
+        hasEnded = true
         continuation.finish()
         worker?.cancel()
-        worker = nil
+    }
+
+    /// Ends the queue once the items already submitted have run: see
+    /// "Lifecycle" above. Returns at once; ``waitUntilDone()`` waits.
+    ///
+    /// Items still waiting run only if the queue has started: a queue that
+    /// never starts never runs anything.
+    func finish() {
+        hasEnded = true
+        continuation.finish()
+    }
+
+    /// Returns once the queue has ended (``stop()`` or ``finish()``) and its
+    /// worker has returned: after ``finish()``, when the last waiting item has
+    /// been processed. Returns at once if the queue never started.
+    func waitUntilDone() async {
+        await worker?.value
     }
 }
