@@ -13,8 +13,10 @@ public struct AXElement: @unchecked Sendable, Hashable, CustomStringConvertible 
     // process and holds no mutable state of its own. The Accessibility client
     // API may be called from any thread, and Ruta makes every call on AXActor
     // anyway.
+    /// The underlying CoreFoundation element, for calls this wrapper doesn't cover.
     public let raw: AXUIElement
 
+    /// Wraps an existing `AXUIElement`.
     public init(_ raw: AXUIElement) {
         self.raw = raw
     }
@@ -38,14 +40,17 @@ public struct AXElement: @unchecked Sendable, Hashable, CustomStringConvertible 
 
     // Two references to the same element compare equal, even when they are
     // different objects, so Hashable goes through CoreFoundation.
+    /// Whether both references name the same element.
     public static func == (lhs: AXElement, rhs: AXElement) -> Bool {
         CFEqual(lhs.raw, rhs.raw)
     }
 
+    /// Hashes the element identity, consistent with ``==(_:_:)``.
     public func hash(into hasher: inout Hasher) {
         hasher.combine(CFHash(raw))
     }
 
+    /// A short form for logs; the hash tells elements apart without exposing pointers.
     public var description: String {
         "AXElement(\(CFHash(raw)))"
     }

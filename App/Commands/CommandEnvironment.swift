@@ -1,6 +1,5 @@
 import RutaCore
 import SwiftUI
-import os
 
 /// A main-actor action that carries out a `RutaCommand`.
 ///
@@ -39,16 +38,19 @@ struct ShowAppPickerAction {
 }
 
 extension EnvironmentValues {
-    /// Carries out a `RutaCommand`. Injected at the root by the composition root.
+    /// Carries out a `RutaCommand`. Injected at the root of every scene by
+    /// `rutaEnvironment(_:)`.
     ///
-    /// Until then the default logs instead of silently doing nothing, which
-    /// makes missing wiring easy to spot.
-    @Entry var performCommand = PerformCommandAction { command in
-        Logger.ruta(.app).notice("performCommand not wired yet: \(String(describing: command))")
+    /// The default does nothing but report the missing wiring when it's
+    /// used (``EnvironmentPlaceholder``), so a button that silently does
+    /// nothing is easy to trace.
+    @Entry var performCommand = PerformCommandAction { _ in
+        EnvironmentPlaceholder.reportMissing("performCommand")
     }
 
-    /// Opens the app picker. Injected at the root by the composition root.
+    /// Opens the app picker. Injected at the root of every scene by
+    /// `rutaEnvironment(_:)`; the default only reports that it wasn't.
     @Entry var showAppPicker = ShowAppPickerAction {
-        Logger.ruta(.app).notice("showAppPicker not wired yet")
+        EnvironmentPlaceholder.reportMissing("showAppPicker")
     }
 }

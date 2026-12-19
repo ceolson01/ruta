@@ -84,6 +84,16 @@ extension RutaCommand {
 }
 
 extension TileScope {
+    /// The symbol of every ``group(_:)`` scope, whichever group it names.
+    ///
+    /// A static property so a place that stands for groups in general (the
+    /// Groups submenu, each group's hotkey) needn't make up a group to ask.
+    static let groupSymbolName = "square.stack"
+
+    /// The symbol of every ``apps(bundleIDs:)`` scope, whichever apps it
+    /// names, for the "Pick Apps…" item and hotkey, which have no apps yet.
+    static let pickedAppsSymbolName = "checklist"
+
     /// The menu title.
     var title: String {
         switch self {
@@ -100,8 +110,8 @@ extension TileScope {
         switch self {
         case .frontmostApp: "square.grid.2x2"
         case .allVisible: "square.grid.3x3"
-        case .group: "square.stack"
-        case .apps: "checklist"
+        case .group: Self.groupSymbolName
+        case .apps: Self.pickedAppsSymbolName
         case .marked: "pin.square"
         }
     }

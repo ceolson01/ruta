@@ -14,9 +14,14 @@ extension RutaConfig {
     ///   numbers that aren't finite get their defaults. The planners apply the
     ///   same methods, so the rules exist in one place only.
     /// - Groups with an already-seen `id` are dropped, keeping the first.
-    /// - Group names are trimmed. App bundle identifiers, in groups and in
-    ///   ``ignoredBundleIDs``, are trimmed and empty ones dropped.
-    /// - ``ignoredBundleIDs`` keeps only the first of any duplicates.
+    /// - Group names are trimmed (``AppGroup/cleanedName(_:)``). App bundle
+    ///   identifiers, in groups and in ``ignoredBundleIDs``, are trimmed and
+    ///   empty ones dropped.
+    /// - Each group, and ``ignoredBundleIDs``, keeps only the first of any
+    ///   repeated bundle identifier. Settings never adds an app twice
+    ///   (``AppGroup/addApps(_:)``), but a hand edit can, and a group listing
+    ///   an app twice would show it twice in the editor, where selecting or
+    ///   removing one row acts on both.
     public func validated() -> RutaConfig {
         var result = self
         result.gaps = gaps.validated()
@@ -27,9 +32,13 @@ extension RutaConfig {
         result.groups = groups.compactMap { group in
             guard seenGroupIDs.insert(group.id).inserted else { return nil }
             var cleaned = group
-            cleaned.name = group.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            cleaned.name = AppGroup.cleanedName(group.name)
+            var seenBundleIDs = Set<String>()
             cleaned.apps = group.apps.compactMap { app in
-                Self.cleanedBundleID(app.bundleID).map { AppIdentity(bundleID: $0, name: app.name) }
+                guard let bundleID = Self.cleanedBundleID(app.bundleID),
+                    seenBundleIDs.insert(bundleID).inserted
+                else { return nil }
+                return AppIdentity(bundleID: bundleID, name: app.name)
             }
             return cleaned
         }

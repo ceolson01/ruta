@@ -5,8 +5,12 @@
 ```
 Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (AppEnvironment)
  │                              builds concrete adapters and injects them into use cases.
- ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver, UndoHistory,
- │                              CycleTracker, MarkedWindows. Main actor. Tested with fakes.
+ ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver and its
+ │                              TargetDisplayRule, UndoHistory, CycleTracker,
+ │                              MarkedWindows, ConfigController, AccessibilityStatus,
+ │                              GroupShortcutNames, HotkeyClashes, and the app picker's
+ │                              AppPickerModel.
+ │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              CGEventTap, SMAppService, config file storage.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
@@ -19,18 +23,62 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
 
 ## Following a command
 
-1. A **hotkey** (KeyboardShortcuts), **menu item**, or **`ruta://` URL** becomes a `RutaCommand`,
+1. A **hotkey**, a **menu item**, or a **`ruta://run?command=…` URL** becomes a `RutaCommand`,
    for example `.tile(.frontmostApp)`.
-2. `CommandDispatcher` asks `ScopeResolver` for the windows. `ScopeResolver` reads them through
-   `WindowProviding` (fresh from Accessibility) and filters them to the scope and to the
-   focused window's display.
-3. `ScreenProviding` returns a `ScreenLayout`; `Display.usableFrame(gaps:)` gives the area.
-4. A pure planner, `SnapPlanner` or `GridPlanner`, returns a `LayoutPlan`.
-5. `WindowMoving` applies it on `AXActor` and returns an `ApplyReport` with the frames the
+   - Hotkeys: `HotkeyCatalog` names one KeyboardShortcuts shortcut per command (plus one per
+     saved group), and `HotkeyListener` consumes `KeyboardShortcuts.events(.keyDown, for:)` for
+     each. Ctrl+Opt+P opens the app picker instead (or closes it when it's open), which is UI
+     rather than a command: it ends in `.tile(.apps(bundleIDs:))` for the apps picked. Which
+     group gets which default, and when a group's shortcut may be erased, is the tested
+     `GroupShortcutNames` policy (RutaFeatures): a shortcut is erased only when the group is
+     deleted through `HotkeyCatalog.deleteGroup(_:)`, never because the group vanished from
+     the config for a while. `HotkeyClashes` (RutaFeatures) keeps two hotkeys from sharing
+     a key combination: the recorders refuse a combination in use, and Restore Defaults
+     clears a group shortcut that a default takes back.
+   - Menu items call the `performCommand` environment action.
+   - URLs reach `AppDelegate.application(_:open:)`. `RutaURL` (RutaCore) parses them, using
+     each command's stable `identifier` and parameters (`command=snap-left-half`,
+     `command=tile-group&group=<UUID>`, …).
+2. Every path ends in `CommandDispatcher.submit(_:)`. The dispatcher queues commands and runs
+   them strictly one at a time, so two quick presses never interleave their Accessibility
+   reads and writes. Commands submitted before it starts (a URL that launched Ruta, say) wait.
+3. The command reads fresh state through the ports: `WindowProviding` (frontmost app, focused
+   window, eligible windows), `ScreenProviding` (displays). Nothing about windows is cached
+   between commands. A scope that names its apps (the frontmost app, a group, picked apps)
+   reads only those apps' windows, so a busy unrelated app can't slow it down.
+4. For tiling, `ScopeResolver` turns the scope (frontmost app, all visible, a group, picked
+   apps, marked windows) into windows, a target display and its usable area, after dropping
+   ignored apps. The target display is `TargetDisplayRule`: the focused window's display, or
+   without one the frontmost in-scope window's, and only windows on it are tiled. The app
+   picker applies the same rule to the apps it offers, so each row counts exactly the windows
+   tiling it moves. Snapping uses the focused window and its display. Snapping a window of an
+   ignored app, or tiling an ignored frontmost app, ends in "nothing to do: <app> is ignored".
+5. A pure planner, `SnapPlanner` or `GridPlanner`, built from the current config, returns a
+   `LayoutPlan`.
+6. `WindowMoving` applies it on `AXActor` and returns an `ApplyReport` with the frames the
    windows actually took. Apps can refuse a size (terminals resize in character steps).
-6. `UndoHistory` records the previous frames. `CycleTracker` records the plan, so that pressing
-   the same hotkey again cycles to the next variant. Before cycling, it checks that the windows
-   are still where the last plan put them.
+7. The dispatcher remembers what it needs for the next command, and checks each against fresh
+   frames (2 pt tolerance) before relying on it:
+   - `UndoHistory` keeps the last 20 layouts that moved something, with each window's frame
+     from before and after. Undo puts back the newest layout that still has windows where Ruta
+     left them, and only those windows; the others stay where they are now. A layout whose
+     windows have all moved since, or closed with their app, is forgotten. One whose windows
+     can't be read right now (minimized, on another Space, an app not responding) is kept
+     while its apps run, but doesn't block undoing the layouts before it.
+   - `RestoreFrames` keeps each window's frame from before Ruta's current streak of moves.
+     The streak ends only when Restore actually moved the window back.
+   - `CycleTracker` lets the same command again cycle to the next variant (a different shape
+     or order), but only if the windows are still where the last plan put them.
+8. The command ends in a `CommandOutcome` (applied, nothing to do and why, needs
+   Accessibility, an app refused). The dispatcher logs it to the `layout` category and
+   publishes it from `results()`. `CommandFeedback` (App) acts on its `UserFeedback`: silent,
+   a beep, or the Accessibility onboarding window.
+
+The composition root, `AppEnvironment`, creates the adapters and all of the above. `AppDelegate`
+owns it, starts it at launch and stops it at quit; `RutaApp` injects the actions and live state
+(`ConfigController`, `MarkedWindows`, `AccessibilityStatus`, `HotkeyCatalog`) into every scene
+through the environment. A view outside those scenes (SwiftUI hosted in an AppKit panel) must
+apply `rutaEnvironment(_:)` itself: reading a value that wasn't injected logs a fault.
 
 ## Events
 
@@ -66,10 +114,25 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 
 ## Persistence
 
-- `RutaConfig` → `~/Library/Application Support/Ruta/config.json`. Versioned, tolerant of missing
-  keys, saved atomically, reloaded when edited by hand.
-- Hotkeys → UserDefaults, through KeyboardShortcuts.
+- `RutaConfig` → `~/Library/Application Support/Ruta/config.json`, or
+  `~/Library/Application Support/Ruta Dev/config.json` for Debug builds (Ruta Dev), so
+  development never touches the real settings. Versioned, tolerant of missing keys, saved
+  atomically, reloaded when edited by hand. `ConfigController` never writes the file before it
+  has loaded it: a change made earlier runs again, as written, on top of what it loaded (so a
+  change that writes a whole collection writes what it saw then; see its doc). Quitting waits
+  for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
+- Hotkeys → UserDefaults, through KeyboardShortcuts. Each shortcut is stored under its command's
+  identifier (`snap-left-half`), or `tile-group-<UUID>` for a group.
 - Launch at login → `SMAppService.mainApp`. The system's login-item list is the source of truth.
+
+## Debugging
+
+Debug builds answer `ruta-dev://debug/dump` by writing everything Ruta sees (displays, windows,
+marks, the last command and its outcome) to `~/Library/Logs/Ruta/windows.json`. The menu's
+Debug ▸ Dump Windows writes the same dump through the `dumpWindows` environment action rather
+than the URL, because opening Ruta's own URL would bring Ruta to the front and hide the app
+the user was in. The dump runs in the command queue, after any command sent before it. See
+`docs/debug-dump.md` for the format.
 
 ## Why a private API
 

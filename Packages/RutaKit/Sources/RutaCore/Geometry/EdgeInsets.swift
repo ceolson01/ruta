@@ -4,11 +4,16 @@ import CoreGraphics
 ///
 /// Uses global display coordinates, so `top` is the edge with the smallest y.
 public struct EdgeInsets: Hashable, Sendable, Codable {
+    /// Inset from the top edge (smallest y).
     public var top: CGFloat
+    /// Inset from the left edge.
     public var left: CGFloat
+    /// Inset from the bottom edge (largest y).
     public var bottom: CGFloat
+    /// Inset from the right edge.
     public var right: CGFloat
 
+    /// Creates insets with a separate distance for each edge.
     public init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) {
         self.top = top
         self.left = left
@@ -16,10 +21,12 @@ public struct EdgeInsets: Hashable, Sendable, Codable {
         self.right = right
     }
 
+    /// Creates insets that are `value` on every edge.
     public init(all value: CGFloat) {
         self.init(top: value, left: value, bottom: value, right: value)
     }
 
+    /// No inset on any edge.
     public static let zero = EdgeInsets(all: 0)
 }
 

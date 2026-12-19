@@ -3,19 +3,30 @@
 /// Ruta is event-driven: these events, hotkeys, and user actions are the only
 /// things that make it do work. Nothing polls.
 public enum SystemEvent: Hashable, Sendable {
+    /// A window appeared in the app with the given process ID.
     case windowCreated(WindowID, ProcessID)
+    /// A window closed.
     case windowDestroyed(WindowID)
+    /// A window changed position, by the user or by an app.
     case windowMoved(WindowID)
+    /// A window changed size.
     case windowResized(WindowID)
+    /// A window was minimized into the Dock.
     case windowMinimized(WindowID)
+    /// A minimized window came back.
     case windowDeminimized(WindowID)
     /// The focused window changed. Nil when the app has no focused window.
     case focusedWindowChanged(WindowID?, ProcessID)
 
+    /// A regular app started running.
     case applicationLaunched(RunningApplication)
+    /// An app quit; its windows are gone.
     case applicationTerminated(ProcessID)
+    /// An app became frontmost.
     case applicationActivated(ProcessID)
+    /// An app was hidden (Command-H); its windows are not visible.
     case applicationHidden(ProcessID)
+    /// A hidden app was shown again.
     case applicationUnhidden(ProcessID)
 
     /// The user switched to another Space (virtual desktop).
@@ -38,7 +49,7 @@ public protocol SystemEventSource: Sendable {
 ///
 /// Since macOS 27.3 the user can allow Accessibility for some apps only, and
 /// each app then accepts or refuses Ruta's requests on its own.
-public enum AccessibilityAccess: Hashable, Sendable {
+public enum AccessibilityAccess: Hashable, Sendable, CustomStringConvertible {
     /// No access: Ruta can't read or move any window.
     case none
     /// Allowed for some apps only. Windows of the other apps are skipped.
@@ -48,6 +59,15 @@ public enum AccessibilityAccess: Hashable, Sendable {
 
     /// Whether Ruta can control at least some apps.
     public var isGranted: Bool { self != .none }
+
+    /// A readable form for log lines: "none", "some apps" or "all apps".
+    public var description: String {
+        switch self {
+        case .none: "none"
+        case .someApps: "some apps"
+        case .allApps: "all apps"
+        }
+    }
 }
 
 /// Accessibility permission, which Ruta needs to read and move other apps'
