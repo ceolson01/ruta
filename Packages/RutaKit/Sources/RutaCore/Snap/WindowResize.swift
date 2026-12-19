@@ -9,7 +9,8 @@ enum ResizeDirection: Hashable, Sendable {
 /// The "larger" and "smaller" actions: grow or shrink a window by one step.
 ///
 /// Every edge of the window moves `step` points, outward for larger and inward
-/// for smaller, so a free-floating window keeps its center. An edge that
+/// for smaller, so a free-floating window keeps its center and changes by
+/// twice the step in each dimension. An edge that
 /// touches the edge of the usable area is *pinned* and stays put instead: a
 /// window snapped to the left half grows to the right, and one snapped to the
 /// top-left quarter grows right and down. Without pins, "larger" would push a

@@ -53,11 +53,30 @@ extension RutaConfig {
     /// The allowed range of each numeric setting. The settings UI uses the same
     /// ranges for its steppers and sliders, so the two never disagree.
     public enum Limits {
+        /// ``GridOptions/maxColumns``. 8 columns on the 3360-point-wide
+        /// display are already about 410 points wide, near many apps'
+        /// minimum width; more would only squeeze windows further.
         public static let columns = 1...8
+        /// ``GridOptions/maxRows``. 6 rows on a 1890-point-tall display are
+        /// already about 300 points tall; more would leave little below each
+        /// window's toolbar.
         public static let rows = 1...6
+        /// ``GridOptions/preferredCellAspect``, as width ÷ height. A cell 4
+        /// times wider than tall, or taller than wide, is already a sliver;
+        /// aiming past that would only favor worse ones.
         public static let cellAspect = 0.25...4.0
+        /// ``GridOptions/emptyCellPenalty``. 0 ignores empty cells entirely.
+        /// At 5, one empty cell costs as much as cells about 150 times too
+        /// wide or tall, so the shape with the fewest empty cells wins in
+        /// practice and higher values would change nothing.
         public static let emptyCellPenalty = 0.0...5.0
+        /// Each of ``GapOptions/inner`` and the four ``GapOptions/screenEdge``
+        /// insets, in points. A negative gap would overlap windows; 200 points
+        /// on two edges already takes two-fifths of a laptop screen's height.
         public static let gap: ClosedRange<CGFloat> = 0...200
+        /// ``SnapOptions/resizeStep``, in points per edge. At least 1, so
+        /// "larger" and "smaller" always move something; at most 500, which
+        /// already grows a floating window by 1000 points per press.
         public static let resizeStep: ClosedRange<CGFloat> = 1...500
     }
 }

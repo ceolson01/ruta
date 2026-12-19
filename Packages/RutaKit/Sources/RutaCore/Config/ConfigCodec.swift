@@ -8,6 +8,10 @@ import Foundation
 public struct ConfigCodec: Sendable {
     private let migration: ConfigMigration
 
+    /// A codec that upgrades old files with `migration`.
+    ///
+    /// - Parameter migration: Ruta's real migrations by default. Tests pass
+    ///   synthetic steps to check the pipeline runs them.
     public init(migration: ConfigMigration = .standard) {
         self.migration = migration
     }

@@ -17,6 +17,11 @@ public struct GridOptions: Hashable, Sendable, Codable {
     /// Pressing a tile hotkey again cycles to the next-best grid shape.
     public var cycleOnRepeat: Bool
 
+    /// Options with Ruta's defaults for anything not given. The defaults are
+    /// what a fresh install uses; `docs/grid-golden-table.md` shows the
+    /// layouts they produce.
+    ///
+    /// Any values are accepted here; ``validated()`` forces them into range.
     public init(
         maxColumns: Int = 4,
         maxRows: Int = 3,
