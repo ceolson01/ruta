@@ -41,7 +41,10 @@ struct TileTarget: Hashable, Sendable {
 ///   ``TileScope/marked`` takes the marked windows that are still eligible,
 ///   filling the grid app by app in the order the apps were first marked.
 /// - **Ignored apps.** Windows of apps in ``RutaConfig/ignoredBundleIDs`` are
-///   always left out, whatever the scope says.
+///   always left out, whatever the scope says. Tiling the frontmost app when
+///   that app is ignored reports ``NothingToDoReason/ignoredApp(_:)``, the
+///   same as snapping one of its windows, because the command is about that
+///   one app.
 /// - **Target display.** The focused window's display, because that's where
 ///   the user is looking, even when the focused window itself isn't in the
 ///   scope. Without a focused window, the display of the frontmost window in
@@ -92,11 +95,14 @@ struct ScopeResolver {
         switch scope {
         case .frontmostApp:
             guard let app = context.frontmostApp else { throw .noFrontmostApp }
+            if let bundleID = app.bundleID, config.ignoredBundleIDs.contains(bundleID) {
+                throw .ignoredApp(bundleID)
+            }
             return (eligible.filter { $0.app.pid == app.pid }, [])
         case .allVisible:
             return (eligible, [])
         case .group(let id):
-            guard let group = config.groups.first(where: { $0.id == id }) else { throw .unknownGroup(id) }
+            guard let group = group(withID: id) else { throw .unknownGroup(id) }
             let bundleIDs = group.apps.map(\.bundleID)
             return (windows(of: bundleIDs, in: eligible), bundleIDs)
         case .apps(let bundleIDs):
@@ -107,6 +113,27 @@ struct ScopeResolver {
             let windows = marked.compactMap { eligibleByID[$0] }
             return (windows, Self.firstAppearances(of: windows.compactMap(\.app.bundleID)))
         }
+    }
+
+    /// The apps `scope` names by bundle identifier: a group's apps, or the
+    /// apps picked on the fly. ``CommandDispatcher`` reads only those apps'
+    /// windows, so an unrelated app that's slow to answer Accessibility
+    /// doesn't hold up the command.
+    ///
+    /// - Returns: Nil for the scopes that don't name their apps (the
+    ///   frontmost app, everything, marked windows), and for a group that no
+    ///   longer exists.
+    func namedApps(of scope: TileScope) -> [String]? {
+        switch scope {
+        case .group(let id): group(withID: id)?.apps.map(\.bundleID)
+        case .apps(let bundleIDs): bundleIDs
+        case .frontmostApp, .allVisible, .marked: nil
+        }
+    }
+
+    /// The saved group with `id`, if it still exists.
+    private func group(withID id: AppGroup.ID) -> AppGroup? {
+        config.groups.first { $0.id == id }
     }
 
     /// The windows in `eligible` whose app is one of `bundleIDs`.

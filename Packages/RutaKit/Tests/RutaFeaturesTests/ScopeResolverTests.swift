@@ -119,11 +119,38 @@ struct ScopeResolverTests {
         #expect(target.windows.contains { $0.app == F.notes })
     }
 
-    @Test("A scope of only ignored apps has nothing to tile")
+    @Test("An ignored frontmost app: the command is about that app, so it's named")
+    func ignoredFrontmostApp() {
+        let config = RutaConfig(ignoredBundleIDs: ["com.apple.Terminal"])
+        #expect(throws: NothingToDoReason.ignoredApp("com.apple.Terminal")) {
+            try resolve(.frontmostApp, config: config)
+        }
+    }
+
+    @Test("Picked apps that are all ignored have nothing to tile")
     func onlyIgnored() {
         let config = RutaConfig(ignoredBundleIDs: ["com.apple.Terminal"])
         #expect(throws: NothingToDoReason.noWindowsInScope) {
-            try resolve(.frontmostApp, config: config)
+            try resolve(.apps(bundleIDs: ["com.apple.Terminal"]), config: config)
+        }
+    }
+
+    // MARK: Named apps
+
+    @Test("A group and picked apps name their apps; the other scopes don't")
+    func namedApps() {
+        let group = AppGroup(
+            name: "Writing",
+            apps: [
+                AppIdentity(bundleID: "com.apple.Notes", name: "Notes"),
+                AppIdentity(bundleID: "com.google.Chrome", name: "Chrome"),
+            ])
+        let resolver = ScopeResolver(config: RutaConfig(groups: [group]))
+        #expect(resolver.namedApps(of: .group(group.id)) == ["com.apple.Notes", "com.google.Chrome"])
+        #expect(resolver.namedApps(of: .apps(bundleIDs: ["com.apple.Terminal"])) == ["com.apple.Terminal"])
+        #expect(resolver.namedApps(of: .group(UUID())) == nil)
+        for scope in [TileScope.frontmostApp, .allVisible, .marked] {
+            #expect(resolver.namedApps(of: scope) == nil)
         }
     }
 

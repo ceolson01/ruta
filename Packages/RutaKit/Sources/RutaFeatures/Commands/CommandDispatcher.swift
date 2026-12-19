@@ -214,11 +214,14 @@ public final class CommandDispatcher {
     /// Tiles the scope's windows into a smart grid; a repeat press cycles
     /// through the best grid shapes.
     private func tile(_ scope: TileScope, as command: RutaCommand) async throws(CommandStop) -> CommandOutcome {
+        // One config for the whole command: the scope it reads and resolves,
+        // and the grid it plans.
         let config = configuration.config
-        let context = try await readContext(for: scope)
+        let resolver = ScopeResolver(config: config)
+        let context = try await readContext(for: scope, resolver: resolver)
         let target: TileTarget
         do {
-            target = try ScopeResolver(config: config).resolve(scope, in: context, marked: marks.ids)
+            target = try resolver.resolve(scope, in: context, marked: marks.ids)
         } catch {
             throw .nothingToDo(error)
         }
@@ -313,11 +316,15 @@ public final class CommandDispatcher {
 
     /// Everything ``ScopeResolver`` needs for `scope`, read fresh.
     ///
-    /// For ``TileScope/frontmostApp`` only that app's windows are read, which
-    /// spares asking every other app over Accessibility. If that app refuses
-    /// Ruta's requests, the command is about it, so the refusal is the
-    /// outcome; for the other scopes its windows are simply left out.
-    private func readContext(for scope: TileScope) async throws(CommandStop) -> WindowContext {
+    /// Only the windows of the apps the scope can include are read (see
+    /// ``owners(of:frontmost:resolver:)``). If the frontmost app refuses
+    /// Ruta's requests, the refusal is the outcome when the command is about
+    /// that app; for the other scopes its focused window is simply unknown.
+    private func readContext(
+        for scope: TileScope, resolver: ScopeResolver
+    ) async throws(CommandStop)
+        -> WindowContext
+    {
         let frontmost = await windows.frontmostApplication()
         let focused: WindowSnapshot?
         do {
@@ -328,7 +335,7 @@ public final class CommandDispatcher {
             throw CommandStop(error)
         }
 
-        let owners: Set<ProcessID>? = scope == .frontmostApp ? Set(frontmost.map { [$0.pid] } ?? []) : nil
+        let owners = await owners(of: scope, frontmost: frontmost, resolver: resolver)
         let eligible: [WindowSnapshot]
         do {
             eligible = try await windows.eligibleWindows(ownedBy: owners)
@@ -337,6 +344,31 @@ public final class CommandDispatcher {
         }
         let layout = await screens.currentLayout()
         return WindowContext(frontmostApp: frontmost, focusedWindow: focused, eligibleWindows: eligible, layout: layout)
+    }
+
+    /// The processes whose windows `scope` can include, or nil when any app's
+    /// can.
+    ///
+    /// Reading windows asks each app over Accessibility, one after another,
+    /// and an app that's busy can take the whole messaging timeout to answer.
+    /// So a scope that names its apps reads only those: the frontmost app's
+    /// windows, or the running copies of a group's or the picked apps.
+    /// Marks hold only window IDs, so tiling them reads every app.
+    private func owners(
+        of scope: TileScope, frontmost: RunningApplication?, resolver: ScopeResolver
+    ) async
+        -> Set<ProcessID>?
+    {
+        switch scope {
+        case .frontmostApp:
+            return Set(frontmost.map { [$0.pid] } ?? [])
+        case .group, .apps:
+            let bundleIDs = Set(resolver.namedApps(of: scope) ?? [])
+            let running = await windows.runningApplications()
+            return Set(running.filter { $0.bundleID.map(bundleIDs.contains) ?? false }.map(\.pid))
+        case .allVisible, .marked:
+            return nil
+        }
     }
 
     // MARK: Applying
