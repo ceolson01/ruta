@@ -164,7 +164,11 @@ observer reports that window moving.
    drop runs like a snap command, with undo. Its `frameBeforeDrag` is the frame at the press, so
    a window that got its size back in step 3 still continues Ruta's streak, and Restore returns
    it to the user's own frame. Let go anywhere else, the window is no longer where the streak
-   left it, so Restore has nothing to do.
+   left it, so Restore has nothing to do. If step 3's answer is still on its way, a release in a
+   zone waits for it first (the snap would queue behind the request and run whatever it
+   answered): after Ruta's resize, or a decline with no resize seen, the window snaps to the zone
+   found at the release; after a decline and a resize, the resize was the user's, by an edge, and
+   nothing snaps.
 
 `SnapDropRules` (RutaFeatures) is the one home for what a drop does: which windows it may snap
 (an eligible window of an app that isn't ignored) and the frame it gets (the planner's first

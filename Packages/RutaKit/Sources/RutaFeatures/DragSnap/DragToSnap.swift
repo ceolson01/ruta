@@ -22,7 +22,8 @@ import os
 ///   out the ``RestoreSizeRequest`` (`restoreSize`) in the same queue as
 ///   commands, skipping it if the user has pressed again by then. Its
 ///   answer, whether it resized the window, goes back to the tracker, which
-///   needs it to tell Ruta's resize from the user's.
+///   needs it to tell Ruta's resize from the user's, and so whether a window
+///   let go on a zone before the answer came snaps there.
 /// - ``SnapDropRules`` say which windows a drop may snap and the frame one
 ///   gets. This class follows them for the drag and the preview, and the
 ///   dispatcher for the drop, so the preview always shows what the drop
@@ -287,9 +288,11 @@ public final class DragToSnap {
     /// The tracker can't tell Ruta's resize from the user's by looking at
     /// it, so it waits for this answer: see "Dragged away" in
     /// ``DragSnapTracker``. The dispatcher answers once the request has had
-    /// its turn in the queue; the drag carries on meanwhile. As the request
-    /// runs, the dispatcher checks with the tracker that its press is still
-    /// the latest, and skips it if the user has pressed again.
+    /// its turn in the queue; the drag carries on meanwhile, and a release
+    /// on a zone waits for the answer before asking for the snap ("Let go
+    /// before the answer"). As the request runs, the dispatcher checks with
+    /// the tracker that its press is still the latest, and skips it if the
+    /// user has pressed again.
     private func giveSizeBack(_ request: RestoreSizeRequest) {
         let restoreSize = restoreSize
         Task { [weak self] in
