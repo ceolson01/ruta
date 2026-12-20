@@ -242,6 +242,23 @@ struct DragToSnapTests {
         #expect(harness.dragToSnap.preview?.zone == .topEdge)
     }
 
+    @Test("Gaps changed mid-drag show from the next zone the pointer enters")
+    func gapsChangeMidDrag() async {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(CGPoint(x: 960, y: 0)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        #expect(harness.dragToSnap.preview?.frame == F.mainDisplay.usableFrame(gaps: GapOptions()))
+
+        let gaps = GapOptions(inner: 20, screenEdge: EdgeInsets(all: 30))
+        harness.configuration.update { $0.gaps = gaps }
+        harness.mouse.send(.dragged(Self.middle))
+        harness.mouse.send(.dragged(CGPoint(x: 960, y: 0)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in
+            dragToSnap.preview?.frame == F.mainDisplay.usableFrame(gaps: gaps)
+        }
+    }
+
     @Test("Leaving the zone hides the preview, and releasing there snaps nothing")
     func dropOutside() async {
         let harness = await harness()

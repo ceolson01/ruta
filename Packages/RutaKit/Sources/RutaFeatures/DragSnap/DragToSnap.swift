@@ -35,8 +35,10 @@ import os
 /// while the window is dragged.
 ///
 /// ## Settings
-/// The zones and gaps are read when a drag begins, so a change in Settings
-/// applies from the next drag; the dispatcher reads them again for the snap.
+/// The zones and ignored apps are read once, when the window starts moving,
+/// so a change to them in Settings applies from the next drag. The gaps are
+/// read each time the preview is worked out, as the pointer enters a zone,
+/// and the dispatcher reads everything again for the snap.
 ///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when quitting; both are
