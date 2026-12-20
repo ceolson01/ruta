@@ -6,7 +6,9 @@ import CoreGraphics
 ///
 /// 1. **Choose a shape.** ``GridShapeRanker`` scores every rows × columns
 ///    shape that fits the window count and ranks them. Six windows on a wide
-///    display become 2×3, never 1×6.
+///    display become 2×3, never 1×6. The display's orientation, not the
+///    area's shape, decides the limits, so a Dock on one side can't change
+///    them.
 /// 2. **Order the windows.** ``WindowOrdering`` decides which window fills
 ///    which slot: the focused window first, then grouped by app, by default.
 /// 3. **Place the slots.** The ``UnevenStrategy`` decides which cells each
@@ -40,21 +42,31 @@ public struct GridPlanner: Sendable {
     /// - Parameters:
     ///   - options: How shapes are ranked and how windows fill them.
     ///   - innerGap: ``GapOptions/inner``. The screen-edge gaps aren't needed:
-    ///     the area passed to ``plan(windows:in:variant:appOrder:)`` already
-    ///     leaves them out.
+    ///     the area passed to ``plan(windows:in:orientation:variant:appOrder:)``
+    ///     already leaves them out.
     public init(options: GridOptions, innerGap: CGFloat) {
         self.options = options.validated()
         self.innerGap = GapOptions.validatedInnerGap(innerGap)
     }
 
-    /// Candidate shapes for `count` windows in an area of `size`, best first.
+    /// Candidate shapes for `count` windows in an area of `size` on a display
+    /// with `orientation`, best first.
     ///
-    /// Never empty when `count >= 1`. If no shape fits the row and column
-    /// limits, the limits are relaxed rather than returning nothing: the
-    /// result is then the single shape with `maxColumns` columns and as many
-    /// rows as needed. See ``GridShapeRanker`` for how shapes are scored.
-    public func rankedShapes(count: Int, in size: CGSize) -> [GridShape] {
-        GridShapeRanker(options: options, gap: innerGap).rankedShapes(count: count, in: size)
+    /// Never empty when `count >= 1`. The row and column limits follow
+    /// `orientation`: as named on a landscape or square display, swapped on
+    /// a portrait one. If no shape fits them, the row limit is relaxed rather
+    /// than returning nothing: the result is then the single shape with as
+    /// many columns as the column limit allows and as many rows as needed.
+    /// See ``GridShapeRanker`` for how shapes are scored.
+    ///
+    /// - Parameters:
+    ///   - size: The usable area's size. Cells are scored by their aspect in it.
+    ///   - orientation: The orientation of the display the area is on, from
+    ///     its full frame (``DisplayOrientation/init(of:)``). It sets the
+    ///     limits and breaks ties. It isn't taken from `size`: the Dock can
+    ///     leave a square display's usable area taller than wide.
+    public func rankedShapes(count: Int, in size: CGSize, orientation: DisplayOrientation) -> [GridShape] {
+        GridShapeRanker(options: options, gap: innerGap).rankedShapes(count: count, in: size, orientation: orientation)
     }
 
     /// Frames for `count` slots laid out as `shape` inside `area`, in slot order.
@@ -87,17 +99,22 @@ public struct GridPlanner: Sendable {
     ///
     /// - Parameters:
     ///   - area: The usable area, with screen-edge gaps already removed.
+    ///   - orientation: The orientation of the display `area` is on, from its
+    ///     full frame (``DisplayOrientation/init(of:)``), which decides the
+    ///     grid's limits. See ``rankedShapes(count:in:orientation:)``.
     ///   - variant: Which ranked shape to use, starting at 0 for the best.
     ///     Any integer is allowed: it wraps around the variants, so a caller
     ///     can just add 1 on each repeat press.
     ///   - appOrder: Bundle identifiers in the order their windows should
     ///     appear, for saved groups. Apps not listed follow, in order of first
     ///     appearance.
-    public func plan(windows: [WindowSnapshot], in area: CGRect, variant: Int, appOrder: [String]) -> TilePlan {
+    public func plan(
+        windows: [WindowSnapshot], in area: CGRect, orientation: DisplayOrientation, variant: Int, appOrder: [String]
+    ) -> TilePlan {
         guard !windows.isEmpty else {
             return TilePlan(layout: LayoutPlan(), shape: GridShape(rows: 1, columns: 1), variant: 0, variantCount: 0)
         }
-        let variants = cycleVariants(count: windows.count, in: area.size)
+        let variants = cycleVariants(count: windows.count, in: area.size, orientation: orientation)
         let index = variant.wrapped(into: variants.count)
         let shape = variants[index]
 
@@ -111,8 +128,8 @@ public struct GridPlanner: Sendable {
 
     /// The shapes a repeat press cycles through, best first. Just the best one
     /// when cycling is off.
-    private func cycleVariants(count: Int, in size: CGSize) -> [GridShape] {
+    private func cycleVariants(count: Int, in size: CGSize, orientation: DisplayOrientation) -> [GridShape] {
         let limit = options.cycleOnRepeat ? Self.cycleVariantLimit : 1
-        return Array(rankedShapes(count: count, in: size).prefix(limit))
+        return Array(rankedShapes(count: count, in: size, orientation: orientation).prefix(limit))
     }
 }

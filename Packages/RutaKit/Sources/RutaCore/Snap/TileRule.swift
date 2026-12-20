@@ -1,16 +1,36 @@
 import CoreGraphics
 
 /// Whether a display is wider than it is tall.
-enum DisplayOrientation: Hashable, Sendable {
+///
+/// Snapping uses it to lay thirds along a display's long side. The smart grid
+/// uses it to fit its column and row limits to the display (``GridLimits``)
+/// and to break ties between shapes. Both take it from the display, by
+/// ``init(of:)``, so they always agree about which way a display faces.
+public enum DisplayOrientation: Hashable, Sendable {
+    /// Wider than tall, or square.
     case landscape
+    /// Taller than wide.
     case portrait
 
     /// The orientation of `display`'s full frame. A square display counts as landscape.
     ///
-    /// The full frame, not the visible frame: orientation belongs to the
-    /// display itself and shouldn't change because the Dock sits on one side.
-    init(of display: Display) {
-        self = display.frame.width >= display.frame.height ? .landscape : .portrait
+    /// The full frame, not the visible frame or the usable area: orientation
+    /// belongs to the display itself and shouldn't change because the Dock
+    /// sits on one side. On a 1920×1920 display, a Dock down the left side
+    /// leaves a visible frame taller than wide, and one along the bottom
+    /// leaves it wider than tall; the display is landscape either way.
+    public init(of display: Display) {
+        self.init(displaySize: display.frame.size)
+    }
+
+    /// The orientation of a display whose full frame is `displaySize`, for a
+    /// display Ruta draws rather than reads, such as the Settings preview's.
+    ///
+    /// A square counts as landscape: either answer would do for a square, and
+    /// this one rule keeps snapping and the grid agreeing about it. Pass the
+    /// whole display's size, never a usable area (see ``init(of:)``).
+    public init(displaySize: CGSize) {
+        self = displaySize.width >= displaySize.height ? .landscape : .portrait
     }
 
     /// The longer axis: x on a landscape display, y on a portrait one.

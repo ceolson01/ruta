@@ -44,6 +44,26 @@ struct ConfigDecodingTests {
         #expect(try decode("{}") == .default)
     }
 
+    @Test("By default there are no gaps: windows sit flush")
+    func defaultGaps() {
+        #expect(GapOptions() == GapOptions(inner: 0, screenEdge: EdgeInsets(all: 0)))
+        #expect(RutaConfig.default.gaps == .none)
+    }
+
+    @Test("A config without gaps, or without one of its keys, gets no gaps")
+    func missingGapsMeanNone() throws {
+        #expect(try decode(#"{"grid": {"maxColumns": 5}}"#).gaps == .none)
+        #expect(try decode(#"{"gaps": {}}"#).gaps == .none)
+        #expect(try decode(#"{"gaps": {"inner": 8}}"#).gaps == GapOptions(inner: 8, screenEdge: .zero))
+    }
+
+    @Test("Gaps a file saved are kept, whatever the defaults")
+    func savedGapsKept() throws {
+        // What Ruta wrote when the defaults were 8 points: every key, spelled out.
+        let saved = #"{"gaps": {"inner": 8, "screenEdge": {"top": 8, "left": 8, "bottom": 8, "right": 8}}}"#
+        #expect(try decode(saved).gaps == GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8)))
+    }
+
     @Test("Missing nested keys fall back individually")
     func missingNestedKeys() throws {
         let config = try decode(#"{"grid": {"maxColumns": 5}, "gaps": {"inner": 20}, "snap": {}}"#)

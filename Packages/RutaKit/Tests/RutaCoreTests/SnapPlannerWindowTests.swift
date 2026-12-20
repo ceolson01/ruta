@@ -74,7 +74,7 @@ struct SnapPlannerWindowTests {
     func validatesGaps() {
         let gaps = GapOptions(inner: -8, screenEdge: EdgeInsets(top: .nan, left: -5, bottom: 1e9, right: .infinity))
         let planner = SnapPlanner(gaps: gaps, options: SnapOptions())
-        #expect(planner.gaps == GapOptions(inner: 0, screenEdge: EdgeInsets(top: 8, left: 0, bottom: 200, right: 8)))
+        #expect(planner.gaps == GapOptions(inner: 0, screenEdge: EdgeInsets(top: 0, left: 0, bottom: 200, right: 0)))
     }
 
     @Test(

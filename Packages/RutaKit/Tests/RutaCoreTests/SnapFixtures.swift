@@ -27,7 +27,8 @@ enum SnapFixtures {
         visibleFrame: CGRect(x: 0, y: 0, width: 1080, height: 1920),
         isPrimary: true)
 
-    /// Ruta's default gaps: 8 points between windows and along every screen edge.
+    /// 8 points between windows and along every screen edge. Ruta's defaults
+    /// are no gaps; these make sure the gap math is checked too.
     static let eightPointGaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
 
     /// Every action except the two that move a window to another display,

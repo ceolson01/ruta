@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Checks on hand-written dumps")
 struct ChecksTests {
-    private func context(gaps: Gaps = .default) throws -> Checks.Context {
+    private func context(gaps: Gaps = SampleDump.gaps) throws -> Checks.Context {
         let dump = try SampleDump.make(frames: SampleDump.sixInTwoByThree, command: "tile-app", shape: (2, 3))
         return Checks.Context(hostBundleID: SampleDump.host, display: try #require(dump.displays.first), gaps: gaps)
     }
@@ -124,12 +124,54 @@ struct ChecksTests {
         #expect(Checks.preflight(all) == nil)
     }
 
-    @Test("Gaps come from the config, with defaults for the rest")
+    @Test("Gaps come from the config")
     func gapsFromConfig() {
-        let config = #"{"gaps":{"inner":12,"screenEdge":{"top":4,"left":6}}}"#
-        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 12, top: 4, left: 6, bottom: 8, right: 8))
-        #expect(Gaps(configData: Data("{}".utf8)) == .default)
-        #expect(Gaps(configData: Data("nonsense".utf8)) == .default)
+        // A key the app doesn't know is ignored, as the app ignores it.
+        let config = #"{"gaps":{"inner":12,"screenEdge":{"top":4,"left":6,"bottom":8,"right":10,"middle":1}}}"#
+        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 12, top: 4, left: 6, bottom: 8, right: 10))
+    }
+
+    @Test(
+        "A screen edge that's partial or has a bad value resets all four edges, as in the app",
+        arguments: [
+            #"{"top":4,"left":6}"#,
+            #"{"top":4,"left":"6","bottom":8,"right":10}"#,
+            #"{"top":4,"left":6,"bottom":null,"right":10}"#,
+            #"{"top":4,"left":6,"bottom":8,"right":true}"#,
+            #"[4,6,8,10]"#,
+            "null",
+        ])
+    func partialScreenEdge(screenEdge: String) {
+        // The app decodes screenEdge as one EdgeInsets: one bad edge and the
+        // whole of it falls back. The inner gap is read on its own.
+        let config = #"{"gaps":{"inner":12,"screenEdge":"# + screenEdge + "}}"
+        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 12, top: 0, left: 0, bottom: 0, right: 0))
+    }
+
+    @Test("A bad inner gap falls back on its own", arguments: [#""wide""#, "true", "null"])
+    func badInnerGap(inner: String) {
+        let config = #"{"gaps":{"inner":"# + inner + #","screenEdge":{"top":4,"left":6,"bottom":8,"right":10}}}"#
+        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 0, top: 4, left: 6, bottom: 8, right: 10))
+    }
+
+    @Test("A config without usable gaps gets the defaults", arguments: ["{}", #"{"gaps":5}"#, "nonsense", "[]"])
+    func noUsableGaps(config: String) {
+        #expect(Gaps(configData: Data(config.utf8)) == .default)
+    }
+
+    @Test("The default gaps are the app's: none")
+    func defaultGaps() {
+        #expect(Gaps.default == Gaps(all: 0))
+    }
+
+    @Test("With the default gaps a 2×3 grid is flush, as the README's example failure shows")
+    func flushGrid() throws {
+        // The sample display's visible frame is 1728×1080 at y 37, so the
+        // first of six cells is a third of its width and half its height.
+        let area = try context(gaps: .default).area
+        let grid = try #require(
+            ExpectedLayout.grid(shape: .init(rows: 2, columns: 3), windowCount: 6, in: area, innerGap: 0))
+        #expect(grid.cells.first?.description == "(0, 37, 576×540)")
     }
 
     @Test("Tiling settings that aren't the defaults stop the run")

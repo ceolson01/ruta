@@ -11,6 +11,11 @@ struct TilingSample {
     /// preview, but real point sizes make the gap settings look right.
     static let displaySize = CGSize(width: 1440, height: 900)
 
+    /// The sample display's orientation: landscape, as 16:10 is. The planner
+    /// takes it from the display, not from the area left after the gaps,
+    /// just as tiling a real display does.
+    static let orientation = DisplayOrientation(displaySize: displaySize)
+
     /// One sample layout.
     struct Layout: Identifiable {
         /// How many windows it holds.
@@ -35,7 +40,8 @@ struct TilingSample {
         let area = CGRect(origin: .zero, size: Self.displaySize).inset(by: gaps.screenEdge)
         layouts = Self.windowCounts.map { count in
             let windows = Self.sampleWindows(count: count)
-            let plan = planner.plan(windows: windows, in: area, variant: 0, appOrder: [])
+            let plan = planner.plan(
+                windows: windows, in: area, orientation: Self.orientation, variant: 0, appOrder: [])
             let frames = plan.layout.placements.map(\.frame)
             let focusedID = windows.first(where: \.isFocused)?.id
             return Layout(

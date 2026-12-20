@@ -22,7 +22,8 @@ nonisolated enum Fixtures {
         visibleFrame: CGRect(x: 1920, y: 0, width: 1920, height: 1080),
         isPrimary: false)
 
-    /// The main display's usable area with the default 8-point gaps.
+    /// The main display's usable area with the default gaps: where the
+    /// dispatcher tiles and snaps with the default config.
     static let mainArea = mainDisplay.usableFrame(gaps: GapOptions())
 
     /// A window snapshot, for the pure tests.

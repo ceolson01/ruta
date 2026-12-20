@@ -309,7 +309,10 @@ public final class CommandDispatcher {
 
         let planner = GridPlanner(options: config.grid, innerGap: config.gaps.inner)
         let variant = cycle.variant(for: command, windowsAt: Self.frames(of: target.windows))
-        let tile = planner.plan(windows: target.windows, in: target.area, variant: variant, appOrder: target.appOrder)
+        // The display's orientation, as snapping uses: a side Dock mustn't swap the grid's limits.
+        let tile = planner.plan(
+            windows: target.windows, in: target.area, orientation: DisplayOrientation(of: target.display),
+            variant: variant, appOrder: target.appOrder)
 
         let report = await apply(tile.layout, to: target.windows)
         cycle.record(

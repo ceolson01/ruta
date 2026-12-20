@@ -52,7 +52,7 @@ struct DispatcherTileTests {
     func cycles() async throws {
         let harness = await DispatcherHarness(FakeDesktop(windows: F.cascade(6)))
         let first = try await harness.applied(.tile(.frontmostApp))
-        let ranked = planner.rankedShapes(count: 6, in: F.mainArea.size)
+        let ranked = planner.rankedShapes(count: 6, in: F.mainArea.size, orientation: .landscape)
 
         var presses = [first]
         for _ in 1...3 {
@@ -104,6 +104,51 @@ struct DispatcherTileTests {
             first.report.actualFrames
                 != Dictionary(uniqueKeysWithValues: first.plan.placements.map { ($0.windowID, $0.frame) }))
         #expect(try await harness.applied(.tile(.frontmostApp)).variant == 1)
+    }
+
+    @Test("Tiling leaves the configured gaps between windows and at the screen edges")
+    func configuredGaps() async throws {
+        let gaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
+        let harness = await DispatcherHarness(FakeDesktop(windows: F.cascade(6)), config: RutaConfig(gaps: gaps))
+        let layout = try await harness.applied(.tile(.frontmostApp))
+
+        let shape = try #require(layout.shape)
+        let area = F.mainDisplay.usableFrame(gaps: gaps)
+        let expected = GridPlanner(options: GridOptions(), innerGap: gaps.inner)
+            .slotFrames(shape: shape, count: 6, in: area)
+        #expect(Set(layout.plan.placements.map(\.frame)) == Set(expected))
+    }
+
+    @Test(
+        "A square display keeps the grid's limits as named wherever its Dock is",
+        arguments: [
+            // The Dock down the left side: the visible frame, 1856×1895, is taller than wide.
+            CGRect(x: 64, y: 25, width: 1856, height: 1895),
+            // The Dock along the bottom: 1920×1831, wider than tall.
+            CGRect(x: 0, y: 25, width: 1920, height: 1831),
+        ])
+    func squareDisplay(visibleFrame: CGRect) async throws {
+        let display = Display(
+            id: DisplayID(rawValue: 3), name: "Square", frame: CGRect(x: 0, y: 0, width: 1920, height: 1920),
+            visibleFrame: visibleFrame, isPrimary: true)
+        let harness = await DispatcherHarness(
+            FakeDesktop(displays: [display], windows: F.cascade(12, on: display)))
+        let layout = try await harness.applied(.tile(.frontmostApp))
+        // Square counts as landscape, as it does for snapping: at most 4
+        // columns and 3 rows, so 12 windows go 3×4, never 4×3.
+        #expect(layout.shape == GridShape(rows: 3, columns: 4))
+    }
+
+    @Test("A portrait display swaps the grid's limits")
+    func portraitDisplay() async throws {
+        let display = Display(
+            id: DisplayID(rawValue: 3), name: "Portrait", frame: CGRect(x: 0, y: 0, width: 1080, height: 1920),
+            visibleFrame: CGRect(x: 0, y: 25, width: 1080, height: 1895), isPrimary: true)
+        let harness = await DispatcherHarness(
+            FakeDesktop(displays: [display], windows: F.cascade(10, on: display)))
+        let layout = try await harness.applied(.tile(.frontmostApp))
+        // At most 3 columns and 4 rows here, so 10 windows go 4×3.
+        #expect(layout.shape == GridShape(rows: 4, columns: 3))
     }
 
     @Test("Cycling off: every press gives the best shape")

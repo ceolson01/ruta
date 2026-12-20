@@ -25,7 +25,7 @@ struct TilingSettingsView: View {
                 Text("Layout")
             }
 
-            Section("Grid Size") {
+            Section {
                 Stepper(
                     "Most columns: \(config.grid.maxColumns)",
                     value: configController.binding(\.grid.maxColumns), in: RutaConfig.Limits.columns)
@@ -40,6 +40,12 @@ struct TilingSettingsView: View {
                         Text("Wider").font(Theme.Typography.caption).foregroundStyle(.secondary)
                     }
                 }
+            } header: {
+                Text("Grid Size")
+            } footer: {
+                // The steppers keep their landscape names; GridLimits swaps
+                // them for a portrait display, so say so where they're set.
+                Text("On a portrait display, the column and row limits swap.")
             }
 
             Section {

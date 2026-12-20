@@ -34,3 +34,9 @@ struct TilingPreview: View {
         .padding()
         .frame(width: Theme.settingsWidth)
 }
+
+#Preview("Tiling preview, 20 pt gaps") {
+    TilingPreview(options: GridOptions(), gaps: GapOptions(inner: 20, screenEdge: EdgeInsets(all: 20)))
+        .padding()
+        .frame(width: Theme.settingsWidth)
+}
