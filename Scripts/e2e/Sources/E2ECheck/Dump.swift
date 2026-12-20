@@ -8,8 +8,12 @@ import Foundation
 /// notice the contract change. Keys the checks don't need are left out, and
 /// unknown keys are ignored, so the dump can grow without breaking this.
 public struct Dump: Decodable, Sendable {
-    /// The only version of the format these types understand.
-    public static let supportedSchemaVersion = 1
+    /// The versions of the format these types understand: the current one
+    /// and the next. A version bump (for example, a `skippedWindows` field)
+    /// means the app added something; fields this harness doesn't read are
+    /// ignored, so it's safe to read both. A version past these is refused,
+    /// because it may have changed what the fields mean.
+    public static let supportedSchemaVersions = 1...2
 
     public let schemaVersion: Int
     /// `none`, `someApps` or `allApps`.
@@ -25,7 +29,7 @@ public struct Dump: Decodable, Sendable {
     /// Decodes dump file contents.
     public static func decode(_ data: Data) throws -> Dump {
         let dump = try JSONDecoder().decode(Dump.self, from: data)
-        guard dump.schemaVersion == supportedSchemaVersion else {
+        guard supportedSchemaVersions.contains(dump.schemaVersion) else {
             throw DumpError.unsupportedSchema(dump.schemaVersion)
         }
         return dump
@@ -105,7 +109,7 @@ public enum DumpError: Error, CustomStringConvertible {
     public var description: String {
         switch self {
         case .unsupportedSchema(let version):
-            "The dump is schema version \(version); this harness reads version \(Dump.supportedSchemaVersion)."
+            "The dump is schema version \(version); this harness reads versions \(Dump.supportedSchemaVersions.lowerBound) to \(Dump.supportedSchemaVersions.upperBound)."
         }
     }
 }

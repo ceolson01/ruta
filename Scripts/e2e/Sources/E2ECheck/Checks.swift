@@ -49,24 +49,75 @@ public enum Checks {
 
     // MARK: Preconditions
 
-    /// Why the harness can't run against this dump, or nil when it can.
-    public static func preflight(_ dump: Dump) -> String? {
+    /// Why the harness can't run against this dump and these Tiling
+    /// settings, or nil when it can.
+    ///
+    /// - Parameter grid: Ruta Dev's Tiling settings. The expected layouts
+    ///   assume the defaults, so anything else is refused up front.
+    public static func preflight(_ dump: Dump, grid: GridSettings = .default) -> String? {
         switch dump.accessibility {
-        case "allApps": nil
-        case "none": "Ruta Dev has no Accessibility access. Allow it in System Settings, then run this again."
+        case "allApps": break
+        case "none": return "Ruta Dev has no Accessibility access. Allow it in System Settings, then run this again."
         default:
-            "Ruta Dev has Accessibility for some apps only (\(dump.accessibility)). Allow it for all, then run this again."
+            return
+                "Ruta Dev has Accessibility for some apps only (\(dump.accessibility)). Allow it for all, then run this again."
         }
+        let differences = grid.differencesFromDefault
+        guard differences.isEmpty else {
+            return
+                "e2e expects the default Tiling settings; Ruta Dev has \(differences.joined(separator: ", ")). Reset them in Settings > Tiling, then run this again."
+        }
+        return nil
     }
 
     // MARK: Layouts
 
     /// Checks a tile command's result against the smart grid.
     public static func grid(_ dump: Dump, expecting expectation: GridExpectation, in context: Context) -> [String] {
+        gridProblems(dump, windows: dump.windows(ownedBy: context.hostBundleID), expecting: expectation, in: context)
+    }
+
+    /// Checks a tile command over several apps: the same grid checks, plus
+    /// that the windows are grouped by app.
+    ///
+    /// `apps` lists the bundle IDs in the order the command was given them.
+    /// The focused window goes first and has to belong to the first app; the
+    /// rest follow app by app in that order, so slot by slot the apps read
+    /// as one run each, such as host, host, host, host2, host2.
+    public static func groupedGrid(
+        _ dump: Dump, apps: [String], expecting expectation: GridExpectation, in context: Context
+    ) -> [String] {
+        let windows = dump.windows.filter { window in window.app.bundleID.map(apps.contains) ?? false }
+        var problems = gridProblems(dump, windows: windows, expecting: expectation, in: context)
+        guard let shape = dump.lastLayout?.shape,
+            let expected = ExpectedLayout.grid(
+                shape: shape, windowCount: windows.count, in: context.area, innerGap: context.gaps.inner)
+        else { return problems }
+
+        // The bundle ID of the window sitting in each slot, in slot order.
+        var unplaced = windows
+        var slotApps: [String] = []
+        for cell in expected.cells {
+            guard let index = unplaced.firstIndex(where: { $0.frame.isClose(to: cell) }) else { return problems }
+            slotApps.append(unplaced.remove(at: index).app.bundleID ?? "?")
+        }
+        let wanted = apps.flatMap { app in
+            [String](repeating: app, count: windows.filter { $0.app.bundleID == app }.count)
+        }
+        if slotApps != wanted {
+            problems.append(
+                "Windows aren't grouped by app: slots hold \(slotApps.joined(separator: ", ")), expected "
+                    + wanted.joined(separator: ", ") + ".")
+        }
+        return problems
+    }
+
+    private static func gridProblems(
+        _ dump: Dump, windows: [Dump.Window], expecting expectation: GridExpectation, in context: Context
+    ) -> [String] {
         var problems = commandProblems(dump, command: expectation.command)
-        let windows = dump.windows(ownedBy: context.hostBundleID)
         if windows.count != expectation.windowCount {
-            problems.append("Ruta sees \(windows.count) host windows, expected \(expectation.windowCount).")
+            problems.append("Ruta sees \(windows.count) windows to tile, expected \(expectation.windowCount).")
         }
         guard let layout = dump.lastLayout, layout.command == expectation.command, let shape = layout.shape else {
             return problems + ["Ruta didn't report a grid layout for \(expectation.command)."]

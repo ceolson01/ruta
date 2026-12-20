@@ -132,9 +132,69 @@ struct ChecksTests {
         #expect(Gaps(configData: Data("nonsense".utf8)) == .default)
     }
 
-    @Test("A dump from a newer format is refused")
+    @Test("Tiling settings that aren't the defaults stop the run")
+    func preflightGridSettings() throws {
+        let all = try SampleDump.make(frames: [], command: "tile-app")
+        #expect(GridSettings(configData: Data("{}".utf8)) == .default)
+        #expect(GridSettings(configData: Data(#"{"grid":{"maxRows":3,"cycleOnRepeat":true}}"#.utf8)) == .default)
+
+        let changed = GridSettings(
+            configData: Data(#"{"grid":{"unevenStrategy":"stretch-last-row","maxRows":4,"cycleOnRepeat":false}}"#.utf8))
+        let reason = try #require(Checks.preflight(all, grid: changed))
+        #expect(reason.contains("default Tiling settings"))
+        #expect(reason.contains("uneven strategy stretch-last-row"))
+        #expect(reason.contains("max rows 4"))
+        #expect(reason.contains("cycle on repeat off"))
+        #expect(!reason.contains("max columns"))
+
+        let aspect = GridSettings(configData: Data(#"{"grid":{"preferredCellAspect":2}}"#.utf8))
+        #expect(Checks.preflight(all, grid: aspect)?.contains("cell aspect") == true)
+    }
+
+    @Test("Accessibility is reported before Tiling settings")
+    func preflightOrder() throws {
+        let none = try SampleDump.make(frames: [], accessibility: "none", command: "tile-app")
+        let changed = GridSettings(configData: Data(#"{"grid":{"maxRows":4}}"#.utf8))
+        #expect(Checks.preflight(none, grid: changed)?.contains("no Accessibility") == true)
+    }
+
+    @Test("Windows of two apps in one grid, grouped by app, pass")
+    func groupedGrid() throws {
+        // The focused window (first) and four more are the first app's.
+        let owners =
+            [SampleDump.host, SampleDump.host, SampleDump.host, SampleDump.host, SampleDump.host]
+            + [SampleDump.host2, SampleDump.host2, SampleDump.host2]
+        let dump = try SampleDump.make(
+            frames: SampleDump.eightInTwoByFour, owners: owners, command: "tile-apps", shape: (2, 4))
+        let expectation = Checks.GridExpectation(command: "tile-apps", windowCount: 8, variant: 0)
+        let problems = Checks.groupedGrid(
+            dump, apps: [SampleDump.host, SampleDump.host2], expecting: expectation, in: try context())
+        #expect(problems == [], "\(problems)")
+    }
+
+    @Test("Apps interleaved across the grid are caught")
+    func ungroupedGrid() throws {
+        let owners =
+            [SampleDump.host, SampleDump.host2, SampleDump.host, SampleDump.host2, SampleDump.host]
+            + [SampleDump.host, SampleDump.host2, SampleDump.host]
+        let dump = try SampleDump.make(
+            frames: SampleDump.eightInTwoByFour, owners: owners, command: "tile-apps", shape: (2, 4))
+        let expectation = Checks.GridExpectation(command: "tile-apps", windowCount: 8, variant: 0)
+        let problems = Checks.groupedGrid(
+            dump, apps: [SampleDump.host, SampleDump.host2], expecting: expectation, in: try context())
+        #expect(problems.contains { $0.contains("aren't grouped by app") })
+    }
+
+    @Test("A dump one version ahead is read, and the keys it adds are ignored")
+    func nextSchema() throws {
+        let json =
+            #"{"schemaVersion":2,"accessibility":"allApps","displays":[],"windows":[],"skippedWindows":[{"app":"X"}]}"#
+        #expect(try Dump.decode(Data(json.utf8)).schemaVersion == 2)
+    }
+
+    @Test("A dump from a format beyond that is refused")
     func schema() {
-        let json = #"{"schemaVersion":2,"accessibility":"allApps","displays":[],"windows":[]}"#
+        let json = #"{"schemaVersion":3,"accessibility":"allApps","displays":[],"windows":[]}"#
         #expect(throws: DumpError.self) { try Dump.decode(Data(json.utf8)) }
     }
 }
