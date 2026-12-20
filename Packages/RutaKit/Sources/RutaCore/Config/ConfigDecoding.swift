@@ -157,7 +157,7 @@ extension SnapOptions {
 
 extension SnapAreaOptions {
     enum CodingKeys: String, CodingKey {
-        case isEnabled, enabledZones
+        case isEnabled, enabledZones, restoresSizeWhenDraggedAway
     }
 
     /// Decodes tolerantly: a missing key or unusable value falls back to its
@@ -177,7 +177,11 @@ extension SnapAreaOptions {
         }
         self.init(
             isEnabled: container.value(.isEnabled, default: defaults.isEnabled),
-            enabledZones: zones ?? defaults.enabledZones
+            enabledZones: zones ?? defaults.enabledZones,
+            // Added after the first config files were written: a file
+            // without it gets the default, so no schema bump is needed.
+            restoresSizeWhenDraggedAway: container.value(
+                .restoresSizeWhenDraggedAway, default: defaults.restoresSizeWhenDraggedAway)
         )
     }
 
