@@ -4,10 +4,11 @@ import SwiftUI
 
 // How views reach Ruta's live state.
 //
-// The four models views observe (`ConfigController`, `MarkedWindows`,
-// `AccessibilityStatus` and `HotkeyCatalog`) are `@Observable` classes, so
-// they travel through SwiftUI's type-keyed environment: `.environment(model)`
-// puts one in, `@Environment(ConfigController.self)` reads it. There is no
+// The models views observe (`ConfigController`, `MarkedWindows`,
+// `AccessibilityStatus`, `HotkeyCatalog` and `LaunchAtLogin`) are
+// `@Observable` classes, so they travel through SwiftUI's type-keyed
+// environment: `.environment(model)` puts one in,
+// `@Environment(ConfigController.self)` reads it. There is no
 // default value. A view that reads a model nobody injected stops with
 // SwiftUI's "No Observable object of type ... found" error the first time it
 // appears, rather than quietly showing sample state whose changes go
@@ -47,6 +48,7 @@ extension View {
             .environment(environment.marks)
             .environment(environment.accessibility)
             .environment(environment.hotkeys)
+            .environment(environment.launchAtLogin)
             #if DEBUG
                 .environment(\.dumpWindows, DumpWindowsAction(environment.debugDump.requestDump))
             #endif
