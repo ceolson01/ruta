@@ -11,6 +11,11 @@ private let log = Logger.ruta(.ax)
 /// first call that times out rules out the whole app (``AXFailure/Scope``).
 /// Nothing is cached: each call asks the apps again, because Accessibility
 /// is the source of truth and windows change between commands.
+///
+/// Every read also keeps the windows it skipped, with why. Only the debug
+/// dump shows them (``survey(of:hidden:frontmostPID:)``), but they cost
+/// nothing next to the Accessibility calls that found them, and one path
+/// for both means the dump shows exactly what a command sees.
 struct AXWindowReader: Sendable {
     /// Reads the focused window of `app`. A failure is logged and reported
     /// in the result; ``FocusedWindowReading/focusedWindow()`` decides what
@@ -52,16 +57,40 @@ struct AXWindowReader: Sendable {
     ///     ``WindowSnapshot/isFocused``.
     @AXActor
     func eligibleWindows(of apps: [RunningApplication], frontmostPID: ProcessID?) -> [WindowSnapshot] {
-        // Read once, before the apps, so every app is checked against the
-        // same picture of the current Space.
         let onScreen = WindowServer.onScreenWindows()
-        let readings = apps.map { app in
-            windows(of: app, readingFocus: app.pid == frontmostPID, onScreen: onScreen)
-        }
+        let readings = read(apps, frontmostPID: frontmostPID, onScreen: onScreen)
         return WindowQueryMerge.snapshots(from: readings, stackedBy: onScreen)
     }
 
-    /// Reads one app's eligible windows, and its focused window if asked.
+    /// The same read as ``eligibleWindows(of:frontmostPID:)``, keeping what
+    /// it left out, for the debug dump.
+    ///
+    /// - Parameter hidden: Apps not read because the user hid them, listed
+    ///   as skipped.
+    @AXActor
+    func survey(
+        of apps: [RunningApplication], hidden: [RunningApplication], frontmostPID: ProcessID?
+    ) -> WindowSurvey {
+        let onScreen = WindowServer.onScreenWindows()
+        let readings = read(apps, frontmostPID: frontmostPID, onScreen: onScreen)
+        return WindowQueryMerge.survey(from: readings, hidden: hidden, stackedBy: onScreen)
+    }
+
+    /// Reads every app in `apps`, the frontmost one's focused window too.
+    ///
+    /// - Parameter onScreen: Read once, before the apps, so every app is
+    ///   checked against the same picture of the current Space.
+    @AXActor
+    private func read(
+        _ apps: [RunningApplication], frontmostPID: ProcessID?, onScreen: OnScreenWindows
+    ) -> [ApplicationWindows] {
+        apps.map { app in
+            windows(of: app, readingFocus: app.pid == frontmostPID, onScreen: onScreen)
+        }
+    }
+
+    /// Reads one app's windows, sorted into eligible and skipped, and its
+    /// focused window if asked.
     @AXActor
     private func windows(
         of app: RunningApplication,
@@ -72,28 +101,38 @@ struct AXWindowReader: Sendable {
         do {
             let elements = try owner.value(of: .windows) ?? []
             var eligible: [EligibleWindow] = []
+            var skipped: [SkippedWindow] = []
             for element in elements {
-                if let window = try eligibleWindow(element, of: app, onScreen: onScreen) {
-                    eligible.append(window)
+                switch try check(element, of: app, onScreen: onScreen) {
+                case .eligible(let window): eligible.append(window)
+                case .skipped(let window): skipped.append(window)
                 }
             }
             let focusedWindowID = readingFocus ? try focusedWindowID(of: owner) : nil
-            return .read(app, windows: eligible, focusedWindowID: focusedWindowID)
+            return .read(app, windows: eligible, focusedWindowID: focusedWindowID, skipped: skipped)
         } catch {
             logUnreadable(app, error)
             return .failed(app, error)
         }
     }
 
-    /// Reads one window and checks it. Returns nil for an ineligible window
-    /// or one that closed while it was being read. Throws only failures that
-    /// rule out the whole app.
+    /// One window, read and checked.
+    private enum CheckedWindow {
+        /// Ruta may lay it out.
+        case eligible(EligibleWindow)
+        /// Ruta leaves it out, for the reason given: ineligible, or closed
+        /// while it was being read.
+        case skipped(SkippedWindow)
+    }
+
+    /// Reads one window and checks it. Throws only failures that rule out
+    /// the whole app.
     @AXActor
-    private func eligibleWindow(
+    private func check(
         _ element: AXElement,
         of app: RunningApplication,
         onScreen: OnScreenWindows
-    ) throws(AXFailure) -> EligibleWindow? {
+    ) throws(AXFailure) -> CheckedWindow {
         let attributes: WindowAttributes
         do {
             attributes = try WindowAttributes(reading: element)
@@ -101,18 +140,18 @@ struct AXWindowReader: Sendable {
             guard error.scope != .application else { throw error }
             log.debug(
                 "Skipped a window of \(app.name, privacy: .public): \(error, privacy: .public)")
-            return nil
+            return .skipped(SkippedWindow(unreadable: error, of: app))
         }
         switch attributes.eligibility(onScreen: onScreen) {
         case .eligible(let window):
-            return window
+            return .eligible(window)
         case .ineligible(let reason):
             log.debug(
                 """
                 Skipped window "\(attributes.title, privacy: .private)" of \(app.name, privacy: .public): \
                 \(reason.rawValue, privacy: .public)
                 """)
-            return nil
+            return .skipped(SkippedWindow(attributes, of: app, ineligibleBecause: reason))
         }
     }
 
