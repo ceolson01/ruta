@@ -1,7 +1,5 @@
 # Ruta
 
-*Ruta* is Swedish for a square or a pane; a windowpane is a *fönsterruta*.
-
 A small macOS menu bar app that arranges windows:
 
 - **Snapping**: halves, quarters, thirds, maximize, center, and moving windows

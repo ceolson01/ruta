@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Ruta's design tokens: a calm, Scandinavian palette with one accent colour,
+/// Ruta's design tokens: a calm palette with one accent colour,
 /// a small spacing scale and a few type styles.
 ///
 /// Views read tokens from here instead of hard-coding values, so the look can
@@ -22,7 +22,7 @@ enum Theme {
     static let accentFill = Color.adaptive(light: 0x5B7C99, dark: 0x4F7190)
     /// A quiet secondary accent for success and "granted" states.
     static let secondaryAccent = Color.adaptive(light: 0x8FA89A, dark: 0x9DB5A8)
-    /// Swedish ochre, for something that needs another look, such as a
+    /// Ochre, for something that needs another look, such as a
     /// permission change that missed Ruta. Not an error colour: nothing is
     /// broken, the user just has a step to redo. Dark enough for a white
     /// glyph on it, and for it to stand out on the background, in both
