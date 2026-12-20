@@ -11,7 +11,7 @@ import RutaCore
 ///
 /// Drag-to-snap makes one (``DragToSnap``) as the drag begins, when the
 /// dispatcher says the window has a size to get back
-/// (``CommandDispatcher/sizeToRestore(for:at:)``).
+/// (``CommandDispatcher/shouldRestoreSize(for:at:)``).
 /// ``CommandDispatcher/submit(_:)-(RestoreSizeRequest)`` carries it out in
 /// the same queue as every other move, so it never races a hotkey.
 public struct RestoreSizeRequest: Hashable, Sendable {

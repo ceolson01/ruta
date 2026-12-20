@@ -270,9 +270,6 @@ struct DragSnapTrackerTests {
 
     // MARK: Dragged away
 
-    /// The size the window had before Ruta placed it.
-    let ownSize = CGSize(width: 400, height: 300)
-
     /// The request for the window's own size back: about the press, not the
     /// moment the read came back.
     var restoreRequest: RestoreSizeRequest {
@@ -282,7 +279,7 @@ struct DragSnapTrackerTests {
     /// A tracker whose drag was confirmed with a size to get back.
     func trackerRestoring() -> DragSnapTracker {
         var tracker = trackerReadingWindow()
-        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         return tracker
     }
 
@@ -296,22 +293,18 @@ struct DragSnapTrackerTests {
     @Test("Confirming a drag with a size to get back asks for it, from the press")
     func restoreOnConfirmation() {
         var tracker = trackerReadingWindow()
-        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         #expect(effect == .restoreSize(restoreRequest))
         #expect(tracker.phase == .dragging)
         // The grab is measured at the press: where the title bar was hit.
         #expect(restoreRequest.grabOffset == CGPoint(x: 300, y: 10))
     }
 
-    @Test("The preview goes by the window's own size, resized around the grabbed point")
-    func previewUsesRestoredSize() throws {
+    @Test("The drag keeps the window as it was read, though it's getting its size back")
+    func windowAsRead() {
         var tracker = trackerRestoring()
         _ = tracker.handle(.dragged(to: leftEdge))
-        let window = try #require(tracker.hovered?.window)
-        #expect(window.frame.size == ownSize)
-        #expect(
-            window.frame
-                == DragAwayResize.frame(resizing: moved.frame, to: ownSize, grabbedAt: restoreRequest.grabOffset))
+        #expect(tracker.hovered?.window == moved)
     }
 
     @Test("Ruta's own resize doesn't end the drag, and the drop still remembers the frame at the press")
@@ -344,7 +337,7 @@ struct DragSnapTrackerTests {
     func resizeBeforeConfirmationWithRestore() {
         var tracker = trackerReadingWindow()
         _ = tracker.handle(.windowResized(pressed.id))
-        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize))) == nil)
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true))) == nil)
         #expect(tracker.phase == .pressed)
     }
 
@@ -362,7 +355,7 @@ struct DragSnapTrackerTests {
     func flickAwayRestores() {
         var tracker = trackerReadingWindow()
         _ = tracker.handle(.released(at: middle))
-        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         #expect(effect == .restoreSize(restoreRequest))
         #expect(tracker.phase == .idle)
     }
@@ -371,7 +364,7 @@ struct DragSnapTrackerTests {
     func flickIntoZoneSnaps() {
         var tracker = trackerReadingWindow()
         _ = tracker.handle(.released(at: leftEdge))
-        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         let expected = WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
             frameBeforeDrag: pressed.frame)

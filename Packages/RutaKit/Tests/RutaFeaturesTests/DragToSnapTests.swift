@@ -44,9 +44,9 @@ final class DragToSnapHarness {
     let configuration: ConfigController
     let drops = DropRecorder()
     let restores = RestoreRecorder()
-    /// Carries out each drop and size restore on ``desktop``, and says what
-    /// size a window has to get back, as in the app; nil unless asked for,
-    /// so most tests only see the requests.
+    /// Carries out each drop and size restore on ``desktop``, and says
+    /// whether a window has a size to get back, as in the app; nil unless
+    /// asked for, so most tests only see the requests.
     let dispatcher: CommandDispatcher?
     let dragToSnap: DragToSnap
 
@@ -58,12 +58,13 @@ final class DragToSnapHarness {
     ///   - snapsDrops: Whether a dispatcher on the same desktop and config
     ///     snaps each dropped window, and answers and carries out size
     ///     restores, as the app's does.
-    ///   - sizeToRestore: The answer drag-to-snap gets when it asks what
-    ///     size a window has to get back, when there's no dispatcher to ask.
+    ///   - restoresSize: The answer drag-to-snap gets when it asks whether
+    ///     a window has a size to get back, when there's no dispatcher to
+    ///     ask.
     init(
         _ desktop: FakeDesktop, pressing pressed: WindowHit?, access: AccessibilityAccess = .allApps,
         config: RutaConfig = .default, windows: (any WindowProviding)? = nil, snapsDrops: Bool = false,
-        sizeToRestore: CGSize? = nil
+        restoresSize: Bool = false
     ) async {
         self.desktop = desktop
         hits = FakeWindowHits(window: pressed)
@@ -90,9 +91,9 @@ final class DragToSnapHarness {
                 restores.record(request)
                 dispatcher?.submit(request)
             },
-            sizeToRestore: { window, frame in
+            shouldRestoreSize: { window, frame in
                 restores.recordQuestion(window, at: frame)
-                return dispatcher.map { $0.sizeToRestore(for: window, at: frame) } ?? sizeToRestore
+                return dispatcher.map { $0.shouldRestoreSize(for: window, at: frame) } ?? restoresSize
             })
         await configuration.start()
         accessibility.start()
@@ -192,11 +193,11 @@ struct DragToSnapTests {
     static let middle = CGPoint(x: 960, y: 540)
 
     func harness(
-        access: AccessibilityAccess = .allApps, config: RutaConfig = .default, sizeToRestore: CGSize? = nil
+        access: AccessibilityAccess = .allApps, config: RutaConfig = .default, restoresSize: Bool = false
     ) async -> DragToSnapHarness {
         let harness = await DragToSnapHarness(
             FakeDesktop(windows: F.cascade(1)), pressing: Self.pressed, access: access, config: config,
-            sizeToRestore: sizeToRestore)
+            restoresSize: restoresSize)
         if access.isGranted && config.snap.snapAreas.isEnabled {
             await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
         }
@@ -398,10 +399,6 @@ struct DragToSnapTests {
 
     // MARK: Dragged away
 
-    /// The size the pressed window had before Ruta placed it, in tests
-    /// where it has one to get back.
-    static let ownSize = CGSize(width: 400, height: 300)
-
     /// What drag-to-snap asks for when the pressed window is dragged away.
     static let restoreRequest = RestoreSizeRequest(
         window: pressed.id, owner: F.terminal.pid, frameAtPress: windowFrame, pressPoint: titleBar)
@@ -418,15 +415,29 @@ struct DragToSnapTests {
 
     @Test("A window with a size to get back asks for it as the drag begins, from the press")
     func restoresAtDragStart() async {
-        let harness = await harness(sizeToRestore: Self.ownSize)
+        let harness = await harness(restoresSize: true)
         await harness.startDragging(at: Self.titleBar)
         await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
         #expect(harness.restores.requests == [Self.restoreRequest])
     }
 
+    @Test("A window getting its size back previews the zone's frame, as any other does")
+    func previewWhileRestoring() async throws {
+        let harness = await harness(restoresSize: true)
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        let planner = SnapPlanner(gaps: GapOptions(), options: SnapOptions())
+        let expected = try #require(
+            planner.frame(for: .leftHalf, variant: 0, window: Self.windowFrame, on: F.mainDisplay))
+        #expect(
+            harness.dragToSnap.preview
+                == SnapPreview(frame: expected, display: F.mainDisplay, zone: .leftEdge, window: Self.pressed.id))
+    }
+
     @Test("Ruta's own resize doesn't end the drag: the window still drops on a zone")
     func dragSurvivesRestore() async {
-        let harness = await harness(sizeToRestore: Self.ownSize)
+        let harness = await harness(restoresSize: true)
         await harness.startDragging(at: Self.titleBar)
         // Window events are handled in the order they come, after the
         // drag before them: this resize is handled before the pointer
@@ -442,7 +453,7 @@ struct DragToSnapTests {
     @Test("Minimizing or closing the window still ends the drag, though it's getting its size back")
     func minimizeEndsDrag() async {
         for event in [SystemEvent.windowMinimized(Self.pressed.id), .windowDestroyed(Self.pressed.id)] {
-            let harness = await harness(sizeToRestore: Self.ownSize)
+            let harness = await harness(restoresSize: true)
             await harness.startDragging(at: Self.titleBar)
             harness.events.send(event)
             await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
@@ -465,7 +476,7 @@ struct DragToSnapTests {
         let desktop = FakeDesktop(windows: F.cascade(1))
         let slowReads = HeldWindowReads(desktop)
         let harness = await DragToSnapHarness(
-            desktop, pressing: Self.pressed, windows: slowReads, sizeToRestore: Self.ownSize)
+            desktop, pressing: Self.pressed, windows: slowReads, restoresSize: true)
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
         let readStarts = slowReads.readStartEvents()
 

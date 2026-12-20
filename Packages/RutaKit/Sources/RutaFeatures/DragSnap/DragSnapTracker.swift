@@ -34,16 +34,18 @@ import RutaCore
 /// ## Dragged away
 /// A window Ruta snapped or tiled, still exactly where Ruta left it when the
 /// button went down, gets its own size back as soon as step 3 confirms the
-/// drag, as with macOS's own tiling. The read carries that size
-/// (``WindowRead/restoreSize``): the size the window had before Ruta moved
-/// it, or nil when there's none, or the setting is off. The tracker asks
-/// for it (``Effect/restoreSize(_:)``), with the press point, so the point
-/// the user grabbed stays under the pointer. Then, for the rest of the drag:
-/// - The drag's snapshot of the window has that size, so a preview of an
-///   action that depends on the window's size shows what the drop will do.
-/// - Ruta's resize reports the window resized. That doesn't end the drag
-///   (see "Not a drag"): the drag expects it, and ignores its window's
-///   resizes from then on.
+/// drag, as with macOS's own tiling. The read says whether it has one
+/// (``WindowRead/restoresSize``); the dispatcher knows what size that is.
+/// The tracker asks for it (``Effect/restoreSize(_:)``), with the press
+/// point, so the point the user grabbed stays under the pointer. Ruta's
+/// resize then reports the window resized. That doesn't end the drag (see
+/// "Not a drag"): the drag expects it, and ignores its window's resizes
+/// from then on.
+///
+/// The drag keeps the window as it was read (``Drag/window``), at the size
+/// it had before. Nothing the drag does depends on that size: the zones'
+/// actions fill a set part of the display, whatever the window's size
+/// (``SnapDropRules``), and the drop reads the window again.
 ///
 /// ## A quick flick
 /// The read in step 2 takes a moment, and a user who flicks a window into a
@@ -117,8 +119,7 @@ struct DragSnapTracker {
 
     /// A window Ruta may snap, being dragged.
     struct Drag: Hashable {
-        /// The window, as read when the drag began, with its own size if it
-        /// is getting that back (``isRestoringSize``).
+        /// The window, as read when the drag began.
         let window: WindowSnapshot
         /// The window's frame when the button went down, before the drag
         /// moved it. Undo and Restore return the window there.
@@ -169,18 +170,18 @@ struct DragSnapTracker {
         let window: WindowSnapshot?
         /// The displays and zones as they are now.
         let zones: DropZones
-        /// The size the window gets back as it's dragged away
-        /// (``CommandDispatcher/sizeToRestore(for:at:)``, asked with its
-        /// frame at the press). Nil when it has none to get back, or the
+        /// Whether the window gets its own size back as it's dragged away
+        /// (``CommandDispatcher/shouldRestoreSize(for:at:)``, asked with its
+        /// frame at the press). False when it has none to get back, or the
         /// setting is off.
-        let restoreSize: CGSize?
+        let restoresSize: Bool
 
         /// What a read for press `press` found.
-        init(press: Int, window: WindowSnapshot?, zones: DropZones, restoreSize: CGSize? = nil) {
+        init(press: Int, window: WindowSnapshot?, zones: DropZones, restoresSize: Bool = false) {
             self.press = press
             self.window = window
             self.zones = zones
-            self.restoreSize = restoreSize
+            self.restoresSize = restoresSize
         }
     }
 
@@ -291,7 +292,7 @@ struct DragSnapTracker {
                 state = .pressed(press.abandoned)
                 return nil
             }
-            return startDragging(drag, restoring: read.restoreSize)
+            return startDragging(drag, restoresSize: read.restoresSize)
         case .displaysRead:
             break  // The displays are read along with the window.
         }
@@ -320,7 +321,7 @@ struct DragSnapTracker {
             }
             // Let go outside every zone: the window was still dragged away
             // from where Ruta placed it, so it gets its own size back.
-            guard read.restoreSize != nil else { return nil }
+            guard read.restoresSize else { return nil }
             return .restoreSize(drag.restoreSizeRequest)
         case .windowResized(let id), .windowMinimizedOrClosed(let id):
             // Resized, minimized or closed before the read was back: it
@@ -379,16 +380,15 @@ struct DragSnapTracker {
     }
 
     /// Follows the confirmed `drag` from here on, first asking for the
-    /// window's own size back when the read found one (`restoreSize`): see
-    /// "Dragged away" above.
-    private mutating func startDragging(_ drag: Drag, restoring restoreSize: CGSize?) -> Effect? {
-        guard let restoreSize else {
+    /// window's own size back when the read found it has one
+    /// (`restoresSize`): see "Dragged away" above.
+    private mutating func startDragging(_ drag: Drag, restoresSize: Bool) -> Effect? {
+        guard restoresSize else {
             state = place(drag)
             return nil
         }
-        let request = drag.restoreSizeRequest
-        state = place(drag.restoring(restoreSize, grabbedAt: request.grabOffset))
-        return .restoreSize(request)
+        state = place(drag.expectingRutasResize)
+        return .restoreSize(drag.restoreSizeRequest)
     }
 
     /// The press `drag` turns back into when it turns out not to be a drag
@@ -440,18 +440,12 @@ extension DragSnapTracker.Drag {
             window: window.id, owner: window.app.pid, frameAtPress: frameBeforeDrag, pressPoint: pressPoint)
     }
 
-    /// The same drag with the window at `size`, resized around the point it
-    /// was grabbed at (``DragAwayResize``) the way the dispatcher will
-    /// resize it, and expecting Ruta's resize.
-    ///
-    /// Only the preview uses the snapshot's frame, so an action that
-    /// depends on the window's size previews from the size the window is
-    /// about to have. The drop reads the window again.
-    fileprivate func restoring(_ size: CGSize, grabbedAt grabOffset: CGPoint) -> Self {
-        let frame = DragAwayResize.frame(resizing: window.frame, to: size, grabbedAt: grabOffset)
-        return Self(
-            window: window.withFrame(frame), frameBeforeDrag: frameBeforeDrag, pressPoint: pressPoint,
-            isRestoringSize: true, zones: zones, pointer: pointer)
+    /// The same drag, expecting Ruta's resize as it gives the window its
+    /// own size back.
+    fileprivate var expectingRutasResize: Self {
+        Self(
+            window: window, frameBeforeDrag: frameBeforeDrag, pressPoint: pressPoint, isRestoringSize: true,
+            zones: zones, pointer: pointer)
     }
 }
 

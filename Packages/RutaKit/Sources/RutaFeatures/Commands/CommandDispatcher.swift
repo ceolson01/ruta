@@ -173,11 +173,12 @@ public final class CommandDispatcher {
 
     // MARK: Asking
 
-    /// The size `window`, at `frame`, gets back if the user drags it away
-    /// now: the size of its Restore frame. Nil when it has none to get back.
+    /// Whether `window`, at `frame`, gets its own size back if the user
+    /// drags it away now: the size of its Restore frame.
     ///
     /// Drag-to-snap asks as a drag begins, with the window's frame at the
-    /// press, to decide whether to submit a ``RestoreSizeRequest``. Nil when:
+    /// press, to decide whether to submit a ``RestoreSizeRequest``. False
+    /// when:
     /// - Restoring the size is turned off
     ///   (``SnapAreaOptions/restoresSizeWhenDraggedAway``).
     /// - ``RestoreFrames/sizeToRestore(for:at:)`` finds none: the window
@@ -186,13 +187,16 @@ public final class CommandDispatcher {
     ///   placing it (the user made it larger or smaller since, say), or the
     ///   streak didn't change its size, so there is nothing to give back.
     ///
+    /// Only whether, not what size: drag-to-snap needs nothing more, and
+    /// the request looks the size up again when it runs.
+    ///
     /// Answers at once from what the dispatcher remembers, without reading
     /// any window: `frame` is the fresh reading. The request checks the
     /// streak again when it runs, in case a command queued before it moved
     /// the window meanwhile.
-    public func sizeToRestore(for window: WindowID, at frame: CGRect) -> CGSize? {
-        guard configuration.config.snap.snapAreas.restoresSizeWhenDraggedAway else { return nil }
-        return restoreFrames.sizeToRestore(for: window, at: frame)
+    public func shouldRestoreSize(for window: WindowID, at frame: CGRect) -> Bool {
+        configuration.config.snap.snapAreas.restoresSizeWhenDraggedAway
+            && restoreFrames.sizeToRestore(for: window, at: frame) != nil
     }
 
     // MARK: Running
@@ -252,7 +256,8 @@ public final class CommandDispatcher {
     /// the cycle over, as after any move by hand.
     ///
     /// ## Checked again
-    /// The size was looked up as the drag began (``sizeToRestore(for:at:)``),
+    /// The size was looked up as the drag began
+    /// (``shouldRestoreSize(for:at:)``),
     /// but a command queued before this request may have moved or resized
     /// the window since. So the streak is checked again against the frame at
     /// the press (``RestoreFrames/sizeToRestore(for:at:)``),

@@ -36,6 +36,14 @@ struct DispatcherRestoreSizeTests {
         return (original, try #require(harness.desktop.frame(of: 1)))
     }
 
+    /// Makes the request drag-to-snap makes when window `id`, at `frame`, is
+    /// dragged away, and returns the window's size once it has run.
+    func sizeAfterDraggingAway(_ id: UInt32, at frame: CGRect, in harness: DispatcherHarness) async -> CGSize? {
+        harness.dispatcher.submit(request(id, at: frame))
+        await harness.waitForQueuedJobs()
+        return harness.desktop.frame(of: id)?.size
+    }
+
     /// How many times a plan has been applied so far.
     func applyCount(_ harness: DispatcherHarness) -> Int {
         harness.desktop.calls.count(where: { if case .applyStarted = $0 { true } else { false } })
@@ -47,18 +55,19 @@ struct DispatcherRestoreSizeTests {
     func sizeAfterSnap() async throws {
         let harness = await harness()
         let (original, snapped) = try await snapLeft(harness)
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == original.size)
+        #expect(harness.dispatcher.shouldRestoreSize(for: first, at: snapped))
+        #expect(await sizeAfterDraggingAway(1, at: snapped, in: harness) == original.size)
     }
 
     @Test("A window Ruta never moved, or that was moved since, has no size to get back")
     func noStreak() async throws {
         let harness = await harness()
         let untouched = try #require(harness.desktop.frame(of: 2))
-        #expect(harness.dispatcher.sizeToRestore(for: second, at: untouched) == nil)
+        #expect(!harness.dispatcher.shouldRestoreSize(for: second, at: untouched))
 
         let (_, snapped) = try await snapLeft(harness)
         // Pressed somewhere else than where Ruta left it: moved by hand since.
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped.offsetBy(dx: 40, dy: 0)) == nil)
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: snapped.offsetBy(dx: 40, dy: 0)))
     }
 
     @Test("A window Ruta moved without resizing it has no size to get back")
@@ -66,7 +75,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         _ = try await harness.applied(.snap(.center))
         let centered = try #require(harness.desktop.frame(of: 1))
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: centered) == nil)
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: centered))
     }
 
     @Test("Made larger or smaller after a snap, the size is the user's: none to get back")
@@ -76,7 +85,7 @@ struct DispatcherRestoreSizeTests {
             _ = try await snapLeft(harness)
             _ = try await harness.applied(.snap(step))
             let resized = try #require(harness.desktop.frame(of: 1))
-            #expect(harness.dispatcher.sizeToRestore(for: first, at: resized) == nil, "\(step)")
+            #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: resized), "\(step)")
         }
     }
 
@@ -86,7 +95,8 @@ struct DispatcherRestoreSizeTests {
         let (original, _) = try await snapLeft(harness)
         _ = try await harness.applied(.snap(.center))
         let centered = try #require(harness.desktop.frame(of: 1))
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: centered) == original.size)
+        #expect(harness.dispatcher.shouldRestoreSize(for: first, at: centered))
+        #expect(await sizeAfterDraggingAway(1, at: centered, in: harness) == original.size)
     }
 
     @Test("Made larger on its own, the size is the user's")
@@ -94,7 +104,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         _ = try await harness.applied(.snap(.larger))
         let larger = try #require(harness.desktop.frame(of: 1))
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: larger) == nil)
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: larger))
     }
 
     @Test("Made larger, then snapped: the size from before both comes back")
@@ -104,7 +114,8 @@ struct DispatcherRestoreSizeTests {
         _ = try await harness.applied(.snap(.larger))
         _ = try await harness.applied(.snap(.leftHalf))
         let snapped = try #require(harness.desktop.frame(of: 1))
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == original.size)
+        #expect(harness.dispatcher.shouldRestoreSize(for: first, at: snapped))
+        #expect(await sizeAfterDraggingAway(1, at: snapped, in: harness) == original.size)
     }
 
     @Test("Turned off in Settings, no window has a size to get back")
@@ -112,7 +123,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         let (_, snapped) = try await snapLeft(harness)
         harness.configuration.update { $0.snap.snapAreas.restoresSizeWhenDraggedAway = false }
-        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == nil)
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: snapped))
     }
 
     // MARK: Restoring
@@ -149,7 +160,7 @@ struct DispatcherRestoreSizeTests {
         let original = try #require(harness.desktop.frame(of: 2))
         _ = try await harness.applied(.tile(.frontmostApp))
         let tiled = try #require(harness.desktop.frame(of: 2))
-        #expect(harness.dispatcher.sizeToRestore(for: second, at: tiled) == original.size)
+        #expect(harness.dispatcher.shouldRestoreSize(for: second, at: tiled))
 
         harness.dispatcher.submit(request(2, at: tiled))
         await harness.waitForQueuedJobs()
