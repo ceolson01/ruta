@@ -12,6 +12,7 @@ import SwiftUI
 struct LaunchAtLoginSection: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.appName) private var appName
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Section {
@@ -28,7 +29,8 @@ struct LaunchAtLoginSection: View {
             }
         }
         .announcesLaunchAtLoginNotice(for: launchAtLogin.state, appName: appName)
-        .animation(.smooth, value: launchAtLogin.state)
+        // The line slides the rows below it; with Reduce Motion it just appears.
+        .animation(reduceMotion ? nil : .smooth, value: launchAtLogin.state)
     }
 }
 

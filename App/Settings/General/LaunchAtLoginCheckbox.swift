@@ -35,6 +35,7 @@ struct LaunchAtLoginCheckbox: View {
     let choice: LaunchAtLoginChoice
     /// The name Login Items shows ("Ruta Dev" in Debug builds).
     let appName: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
@@ -48,7 +49,8 @@ struct LaunchAtLoginCheckbox: View {
             .buttonStyle(.link)
         }
         .announcesLaunchAtLoginNotice(for: choice.state, appName: appName)
-        .animation(.smooth, value: choice.state)
+        // The line moves what's below it; with Reduce Motion it just appears.
+        .animation(reduceMotion ? nil : .smooth, value: choice.state)
     }
 }
 

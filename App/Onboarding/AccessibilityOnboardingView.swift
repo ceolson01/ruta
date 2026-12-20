@@ -53,6 +53,7 @@ struct AccessibilityOnboardingView: View {
     let onOpenSettings: () -> Void
     /// Closes the window.
     let onDone: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -90,7 +91,9 @@ struct AccessibilityOnboardingView: View {
         .frame(width: width, alignment: .leading)
         .background(Theme.background)
         .tint(Theme.accent)
-        .animation(.smooth, value: stage)
+        // Each stage swaps the content and resizes the window; with Reduce
+        // Motion the change is immediate.
+        .animation(reduceMotion ? nil : .smooth, value: stage)
     }
 
     /// Which of the window's states to show.
