@@ -421,6 +421,20 @@ struct DragToSnapTests {
         #expect(harness.restores.requests == [Self.restoreRequest])
     }
 
+    @Test("A click that jitters a snapped window keeps its size: it was never dragged far enough")
+    func clickJitterKeepsSize() async {
+        let harness = await harness(restoresSize: true)
+        harness.mouse.send(.pressed(Self.titleBar))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        let jittered = Self.titleBar.applying(.init(translationX: 2, y: 1))
+        harness.mouse.send(.dragged(jittered))
+        harness.events.send(.windowMoved(Self.pressed.id))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .dragging }
+        harness.mouse.send(.released(jittered))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+        #expect(harness.restores.requests.isEmpty)
+    }
+
     @Test("A window getting its size back previews the zone's frame, as any other does")
     func previewWhileRestoring() async throws {
         let harness = await harness(restoresSize: true)

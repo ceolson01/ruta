@@ -349,6 +349,93 @@ struct DragSnapTrackerTests {
         #expect(tracker.phase == .idle)
     }
 
+    // MARK: Dragged away: how far
+
+    /// `titleBar` moved by `dx`, `dy`.
+    func fromTitleBar(_ dx: CGFloat, _ dy: CGFloat) -> CGPoint {
+        CGPoint(x: titleBar.x + dx, y: titleBar.y + dy)
+    }
+
+    /// A tracker whose drag was confirmed with a size to get back while the
+    /// pointer was still 2 points from the press: the size is pending.
+    func trackerPending() -> DragSnapTracker {
+        var tracker = DragSnapTracker()
+        _ = tracker.handle(.pressed(at: titleBar, on: pressed))
+        _ = tracker.handle(.dragged(to: fromTitleBar(2, 0)))
+        _ = tracker.handle(.windowMoved(pressed.id))
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true))) == nil)
+        return tracker
+    }
+
+    @Test("A click that jitters the window keeps its size: the pointer never got far enough")
+    func jitterKeepsSize() {
+        var tracker = trackerPending()
+        #expect(tracker.phase == .dragging)
+        #expect(tracker.handle(.dragged(to: fromTitleBar(3, -3))) == nil)
+        #expect(tracker.handle(.released(at: fromTitleBar(3, -3))) == nil)
+        #expect(tracker.phase == .idle)
+    }
+
+    @Test("The size is asked for on the first drag that gets far enough from the press, once")
+    func asksOnceFarEnough() {
+        var tracker = trackerPending()
+        let distance = DragSnapTracker.dragAwayDistance
+        #expect(tracker.handle(.dragged(to: fromTitleBar(distance - 1, 0))) == nil)
+        #expect(tracker.handle(.dragged(to: fromTitleBar(0, distance))) == .restoreSize(restoreRequest))
+        #expect(tracker.handle(.dragged(to: middle)) == nil)
+        #expect(tracker.phase == .dragging)
+    }
+
+    @Test("Confirmed with the pointer already far enough, the size is asked for at once")
+    func asksAtConfirmationWhenFarEnough() {
+        var tracker = trackerReadingWindow()
+        // The pointer is 12 points across and 4 down from the press.
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
+        #expect(effect == .restoreSize(restoreRequest))
+    }
+
+    @Test("While the size is pending, a resize is the user's and ends the drag")
+    func resizeWhilePending() {
+        var tracker = trackerPending()
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .pressed)
+        #expect(tracker.handle(.dragged(to: middle)) == nil)
+    }
+
+    @Test("Dropped on a zone while the size is pending, it snaps there with no size given back")
+    func dropWhilePending() {
+        var tracker = DragSnapTracker()
+        let nearLeftEdge = CGPoint(x: 4, y: 540)
+        _ = tracker.handle(.pressed(at: nearLeftEdge, on: pressed))
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.windowMoved(pressed.id))
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true))) == nil)
+        #expect(tracker.phase == .over)
+        guard case .snap(let request) = tracker.handle(.released(at: leftEdge)) else {
+            Issue.record("No snap")
+            return
+        }
+        #expect(request.action == .leftHalf)
+    }
+
+    @Test("Let go outside every zone, far enough away with nothing dragged there first, it still gets its size")
+    func releaseFarEnough() {
+        var tracker = trackerPending()
+        #expect(tracker.handle(.released(at: middle)) == .restoreSize(restoreRequest))
+        #expect(tracker.phase == .idle)
+    }
+
+    @Test("A flick let go less than the distance from the press keeps its size")
+    func flickJitterKeepsSize() {
+        var tracker = DragSnapTracker()
+        _ = tracker.handle(.pressed(at: titleBar, on: pressed))
+        _ = tracker.handle(.windowMoved(pressed.id))
+        _ = tracker.handle(.released(at: fromTitleBar(2, 2)))
+        #expect(tracker.phase == .releasedDuringRead)
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true))) == nil)
+        #expect(tracker.phase == .idle)
+    }
+
     // MARK: A quick flick
 
     @Test("A flick let go outside every zone gets the window its own size back")
