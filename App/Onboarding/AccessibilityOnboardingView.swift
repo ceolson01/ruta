@@ -1,5 +1,6 @@
 import AppKit
 import RutaCore
+import RutaFeatures
 import SwiftUI
 
 /// Gets Ruta its Accessibility access: says why in one line, then shows each
@@ -18,8 +19,8 @@ import SwiftUI
 ///   different app (Ruta instead of Ruta Dev). The window says so, names the
 ///   app to look for, and keeps the steps, so nothing looks unchanged.
 /// - **Some apps:** the user chose specific apps; one step widens it.
-/// - **All apps:** done. The window says so, teaches one shortcut, and keeps
-///   a way back to System Settings.
+/// - **All apps:** done. The window says so, teaches one shortcut, offers to
+///   open Ruta at login, and keeps a way back to System Settings.
 ///
 /// The view takes plain inputs and closures, so previews can show every
 /// state on any macOS; ``OnboardingWindow`` connects the live ones.
@@ -39,6 +40,9 @@ struct AccessibilityOnboardingView: View {
     /// The keys of the shortcut that arranges every window, taught once Ruta
     /// is ready. Empty when the user has removed it; the tip is left out.
     var arrangeKeys: [String] = []
+    /// The "Open at login" checkbox offered once Ruta is ready, so the first
+    /// run can set it without a visit to Settings. Nil leaves it out.
+    var launchAtLogin: LaunchAtLoginChoice?
     /// Copies the path of Ruta's app for the + picker's Go to Folder (⇧⌘G).
     /// Set only when Ruta isn't in Applications, where the picker opens.
     var copyAppPath: (() -> Void)?
@@ -71,6 +75,12 @@ struct AccessibilityOnboardingView: View {
             if access != .allApps {
                 OnboardingPrivacyNote(expectsWarnings: hasPerAppAccess)
                     .padding(.top, Theme.Spacing.sm)
+            }
+
+            // Below the shortcut and away from Done: an option, not a step.
+            if stage == .ready, let launchAtLogin {
+                LaunchAtLoginCheckbox(choice: launchAtLogin, appName: appName)
+                    .padding(.top, Theme.Spacing.md)
             }
 
             actions
@@ -350,6 +360,17 @@ private struct StatusIcon: View {
 }
 
 #Preview("All apps, dark") {
-    AccessibilityOnboardingView(access: .allApps, arrangeKeys: ["⌃", "⌥", "W"], onOpenSettings: {}, onDone: {})
-        .preferredColorScheme(.dark)
+    AccessibilityOnboardingView(
+        access: .allApps, arrangeKeys: ["⌃", "⌥", "W"],
+        launchAtLogin: LaunchAtLoginChoice(isOn: .constant(false), state: .off, openLoginItems: {}),
+        onOpenSettings: {}, onDone: {}
+    )
+    .preferredColorScheme(.dark)
+}
+
+#Preview("All apps, open at login needs approval") {
+    AccessibilityOnboardingView(
+        access: .allApps, arrangeKeys: ["⌃", "⌥", "W"],
+        launchAtLogin: LaunchAtLoginChoice(isOn: .constant(true), state: .needsApproval, openLoginItems: {}),
+        onOpenSettings: {}, onDone: {})
 }

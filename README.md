@@ -54,8 +54,9 @@ narrower permission to give.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it. **Open System Settings** stays in
    that window, for when you want to change the permission later.
+   **Open at login** is there too, and in Settings ▸ General.
 
-<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window, with Open System Settings and Done buttons">
+<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window, an Open at login checkbox, and Open System Settings and Done buttons">
 
 If your change in System Settings doesn't reach Ruta, the welcome window says so straight away,
 instead of showing the same steps. That happens when you allow a different app, such as Ruta
