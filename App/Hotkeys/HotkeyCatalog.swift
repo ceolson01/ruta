@@ -3,12 +3,17 @@ import KeyboardShortcuts
 import Observation
 import RutaCore
 import RutaFeatures
+import os
+
+private let logger = Logger.ruta(.hotkeys)
 
 /// Every hotkey Ruta offers: one per action, plus one per saved group.
 ///
-/// The Shortcuts settings tab lists ``entries`` by ``HotkeySection``, the menu
-/// shows each command's shortcut next to it (``entry(for:)``), and
-/// ``HotkeyListener`` listens to each entry's key combination.
+/// The menu and the Shortcuts tab list actions in ``ActionSection``'s order
+/// and look each one's entry up by action (``entry(for:)``): the menu shows
+/// the shortcut beside the item, Settings a recorder for it. The Groups
+/// submenu and the Groups tab do the same for each group.
+/// ``HotkeyListener`` listens to every entry's key combination.
 ///
 /// The built-in entries have Ruta's default shortcuts:
 /// halves on Ctrl+Opt+arrows, quarters on Ctrl+Opt+U/I/J/K, and so on. A
@@ -37,6 +42,10 @@ import RutaFeatures
 /// group is offered a default only when it's free, and
 /// ``restoreDefaults()`` first clears any group shortcut a default would
 /// take back.
+///
+/// Every shortcut the catalog erases is logged (info, category `hotkeys`),
+/// so a group hotkey that stops working can be traced to a deletion or to
+/// Restore Defaults.
 @Observable
 final class HotkeyCatalog {
     /// Every entry: the built-in ones, then one per group in the config's order.
@@ -69,14 +78,11 @@ final class HotkeyCatalog {
         groupUpdates?.cancel()
     }
 
-    /// The entry that performs `action`, for showing its shortcut in a menu.
-    func entry(for action: HotkeyAction) -> HotkeyEntry? {
+    /// The entry that performs `action`, for the menu and Settings, which
+    /// show its shortcut or a recorder for it. Nil when there's none, as for
+    /// a group the catalog hasn't caught up with yet.
+    func entry(for action: UserAction) -> HotkeyEntry? {
         entries.first { $0.action == action }
-    }
-
-    /// The entries in `section`, in display order.
-    func entries(in section: HotkeySection) -> [HotkeyEntry] {
-        entries.filter { $0.section == section }
     }
 
     // MARK: Clashes
@@ -108,9 +114,16 @@ final class HotkeyCatalog {
     /// initial shortcut.
     func restoreDefaults() {
         for entry in entriesClearedByRestoringDefaults() {
+            let keys = entry.name.loggedKeys
             KeyboardShortcuts.setShortcut(nil, for: entry.name)
+            logger.info(
+                """
+                Restore Defaults erased the shortcut of group \(entry.title, privacy: .private): \
+                \(entry.name.rawValue, privacy: .public) (\(keys, privacy: .public)), which a default takes back
+                """)
         }
         KeyboardShortcuts.reset(Self.standardEntries.map(\.name))
+        logger.info("Restored the default shortcuts")
     }
 
     /// The clash rule over every entry that holds a combination, each with
@@ -163,8 +176,10 @@ final class HotkeyCatalog {
     /// other way keeps its shortcut, in case it comes back.
     func deleteGroup(_ id: AppGroup.ID) {
         configuration.update { $0.groups.removeAll { $0.id == id } }
-        entryByGroup[id] = nil
+        // Gone from the catalog now; its title names the group in the log below.
+        let entry = entryByGroup.removeValue(forKey: id)
         guard let name = groupShortcuts.delete(id) else { return }
+        let keys = name.loggedKeys
         // Clear through the very name the listener registered. KeyboardShortcuts
         // unregisters the system hotkey only when no *other* name still uses
         // the combination, and names with different defaults are different
@@ -177,6 +192,11 @@ final class HotkeyCatalog {
         for stored in KeyboardShortcuts.storedNames where stored.rawValue == name.rawValue {
             KeyboardShortcuts.setShortcut(nil, for: stored)
         }
+        logger.info(
+            """
+            Erased the shortcut of deleted group \(entry?.title ?? "", privacy: .private): \
+            \(name.rawValue, privacy: .public) (\(keys, privacy: .public))
+            """)
     }
 
     /// Rebuilds the group entries for `groups`, in order, with each group's
@@ -193,9 +213,7 @@ final class HotkeyCatalog {
         }
 
         let entries = zip(groups, names).map { group, name in
-            HotkeyEntry(
-                name: name, title: group.displayName, symbolName: TileScope.groupSymbolName, section: .groups,
-                action: .command(.tile(.group(group.id))))
+            HotkeyEntry(name: name, title: group.displayName, action: .command(.tile(.group(group.id))))
         }
         for (group, entry) in zip(groups, entries) {
             entryByGroup[group.id] = entry
@@ -223,55 +241,66 @@ final class HotkeyCatalog {
         .one, .two, .three, .four, .five, .six, .seven, .eight, .nine,
     ]
 
-    /// One entry per action, in the order Settings lists them.
+    /// One entry per built-in action, with its default.
+    ///
+    /// The order decides nothing on screen: the menu and the Shortcuts tab
+    /// follow ``ActionSection``. It groups the defaults so they're easy to
+    /// scan.
     static let standardEntries: [HotkeyEntry] = [
-        entry(.snap(.leftHalf), .halves, default: .leftArrow),
-        entry(.snap(.rightHalf), .halves, default: .rightArrow),
-        entry(.snap(.topHalf), .halves, default: .upArrow),
-        entry(.snap(.bottomHalf), .halves, default: .downArrow),
+        entry(.snap(.leftHalf), default: .leftArrow),
+        entry(.snap(.rightHalf), default: .rightArrow),
+        entry(.snap(.topHalf), default: .upArrow),
+        entry(.snap(.bottomHalf), default: .downArrow),
 
-        entry(.snap(.topLeft), .quarters, default: .u),
-        entry(.snap(.topRight), .quarters, default: .i),
-        entry(.snap(.bottomLeft), .quarters, default: .j),
-        entry(.snap(.bottomRight), .quarters, default: .k),
+        entry(.snap(.topLeft), default: .u),
+        entry(.snap(.topRight), default: .i),
+        entry(.snap(.bottomLeft), default: .j),
+        entry(.snap(.bottomRight), default: .k),
 
-        entry(.snap(.firstThird), .thirds, default: .d),
-        entry(.snap(.centerThird), .thirds, default: .f),
-        entry(.snap(.lastThird), .thirds, default: .g),
-        entry(.snap(.firstTwoThirds), .thirds, default: .e),
-        entry(.snap(.lastTwoThirds), .thirds, default: .t),
+        entry(.snap(.firstThird), default: .d),
+        entry(.snap(.centerThird), default: .f),
+        entry(.snap(.lastThird), default: .g),
+        entry(.snap(.firstTwoThirds), default: .e),
+        entry(.snap(.lastTwoThirds), default: .t),
 
-        entry(.snap(.maximize), .window, default: .return),
-        entry(.snap(.center), .window, default: .c),
-        entry(.snap(.smaller), .window, default: .minus),
-        entry(.snap(.larger), .window, default: .equal),
-        entry(.restore, .window, default: .delete),
+        entry(.snap(.maximize), default: .return),
+        entry(.snap(.center), default: .c),
+        entry(.snap(.smaller), default: .minus),
+        entry(.snap(.larger), default: .equal),
+        entry(.restore, default: .delete),
 
-        entry(.snap(.previousDisplay), .displays, default: .leftArrow, plus: .command),
-        entry(.snap(.nextDisplay), .displays, default: .rightArrow, plus: .command),
+        entry(.snap(.previousDisplay), default: .leftArrow, plus: .command),
+        entry(.snap(.nextDisplay), default: .rightArrow, plus: .command),
 
-        entry(.tile(.frontmostApp), .tiling, default: .a),
-        entry(.tile(.allVisible), .tiling, default: .w),
-        HotkeyEntry(
-            name: KeyboardShortcuts.Name(
-                "pick-apps", initial: KeyboardShortcuts.Shortcut(.p, modifiers: controlOption)),
-            title: "Pick Apps to Tile…", symbolName: TileScope.pickedAppsSymbolName, section: .tiling,
-            action: .toggleAppPicker),
-        entry(.toggleMark, .tiling, default: .m),
-        entry(.tile(.marked), .tiling, default: .m, plus: .shift),
-        entry(.clearMarks, .tiling, default: nil),
-        entry(.undoLayout, .tiling, default: .z),
+        entry(.tile(.frontmostApp), default: .a),
+        entry(.tile(.allVisible), default: .w),
+        // Not a command, so it has no command identifier to be named by.
+        entry(.toggleAppPicker, named: "pick-apps", default: .p),
+        entry(.toggleMark, default: .m),
+        entry(.tile(.marked), default: .m, plus: .shift),
+        entry(.clearMarks, default: nil),
+        entry(.undoLayout, default: .z),
     ]
 
-    /// An entry for `command`, named by its identifier, defaulting to
-    /// Ctrl+Opt (plus `extra`) + `key`, or to nothing when `key` is nil.
+    /// An entry for `command`, named by the command's identifier.
     private static func entry(
-        _ command: RutaCommand, _ section: HotkeySection, default key: KeyboardShortcuts.Key?,
+        _ command: RutaCommand, default key: KeyboardShortcuts.Key?, plus extra: NSEvent.ModifierFlags = []
+    ) -> HotkeyEntry {
+        entry(.command(command), named: command.identifier, default: key, plus: extra)
+    }
+
+    /// An entry for `action`, stored under `name`, defaulting to Ctrl+Opt
+    /// (plus `extra`) + `key`, or to nothing when `key` is nil.
+    ///
+    /// The title is the action's own, the one the menu shows, so a rename
+    /// in `Presentation.swift` reaches the menu, the Shortcuts tab and the
+    /// clash alert together.
+    private static func entry(
+        _ action: UserAction, named name: String, default key: KeyboardShortcuts.Key?,
         plus extra: NSEvent.ModifierFlags = []
     ) -> HotkeyEntry {
         let initial = key.map { KeyboardShortcuts.Shortcut($0, modifiers: controlOption.union(extra)) }
         return HotkeyEntry(
-            name: KeyboardShortcuts.Name(command.identifier, initial: initial), title: command.title,
-            symbolName: command.symbolName, section: section, action: .command(command))
+            name: KeyboardShortcuts.Name(name, initial: initial), title: action.title, action: action)
     }
 }

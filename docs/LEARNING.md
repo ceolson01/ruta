@@ -224,8 +224,9 @@ It has no main window: the menu, Settings and the welcome window are three scene
 
 **Read.**
 - `App/RutaApp.swift`: all three scenes, and how the icon can be hidden by a config setting.
-- `App/MenuBar/MenuBarContent.swift`, `ActionSection.swift`, `ActionMenuSection.swift`: the
-  menu, built from one list of sections that Settings reuses.
+- `App/MenuBar/MenuBarContent.swift`, `ActionMenuSection.swift`, and
+  `App/Commands/ActionSection.swift`: the menu, built from one list of sections that Settings
+  reuses.
 - `App/Settings/SettingsView.swift`, `SettingsTab.swift`: the tabs.
 - `App/Onboarding/OnboardingWindow.swift`: the `Window` scene.
 - `App/Design/ActionIcon.swift`, `DiagramCanvas.swift`: the diagrams beside menu items, drawn

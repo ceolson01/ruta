@@ -18,8 +18,9 @@ import RutaCore
 ///
 /// The sizes they share are ``DiagramMetrics``, the drawing is done on a
 /// ``DiagramCanvas``, and each icon is drawn once, as a template image (see
-/// ``image``).
-enum ActionIcon: Hashable, CaseIterable {
+/// ``image``). The "Every icon" preview (`ActionIcon+Gallery.swift`) shows
+/// them all side by side, pixel by pixel.
+enum ActionIcon: Hashable {
     /// A snap action: where the window goes.
     case snap(SnapAction)
     /// Restore: the focused window goes back where it was.
@@ -40,14 +41,6 @@ enum ActionIcon: Hashable, CaseIterable {
     case markWindow
     /// Unmark every window.
     case clearMarks
-
-    /// Every icon: one per snap action, then the rest.
-    static var allCases: [ActionIcon] {
-        SnapAction.allCases.map(ActionIcon.snap) + [
-            .restore, .undoLayout, .tileFrontmostApp, .tileAllVisible, .pickApps, .tileGroup, .tileMarked,
-            .markWindow, .clearMarks,
-        ]
-    }
 }
 
 // MARK: - Drawing

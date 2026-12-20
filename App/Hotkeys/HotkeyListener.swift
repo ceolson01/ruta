@@ -1,6 +1,9 @@
 import KeyboardShortcuts
 import Observation
 import RutaCore
+import os
+
+private let logger = Logger.ruta(.hotkeys)
 
 /// Listens to every hotkey in a ``HotkeyCatalog`` and performs its action
 /// when the key combination goes down.
@@ -19,12 +22,16 @@ import RutaCore
 ///
 /// Firing on key down (rather than key up) makes a snap feel immediate.
 ///
+/// Each hotkey registered and unregistered is logged (info, category
+/// `hotkeys`), with its name and the keys stored for it then, so a hotkey
+/// that stops firing can be traced to the moment it went away.
+///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when quitting; both are
 /// idempotent.
 final class HotkeyListener {
     private let catalog: HotkeyCatalog
-    private let perform: @MainActor (HotkeyAction) -> Void
+    private let perform: @MainActor (UserAction) -> Void
     /// One key-down task per entry name.
     private var listeners: [KeyboardShortcuts.Name: Task<Void, Never>] = [:]
     /// Follows the catalog's entries while started.
@@ -32,7 +39,7 @@ final class HotkeyListener {
 
     /// A listener for `catalog`'s entries that hands each pressed entry's
     /// action to `perform`.
-    init(catalog: HotkeyCatalog, perform: @escaping @MainActor (HotkeyAction) -> Void) {
+    init(catalog: HotkeyCatalog, perform: @escaping @MainActor (UserAction) -> Void) {
         self.catalog = catalog
         self.perform = perform
     }
@@ -60,9 +67,11 @@ final class HotkeyListener {
     func stop() {
         entryUpdates?.cancel()
         entryUpdates = nil
+        guard !listeners.isEmpty else { return }
         for listener in listeners.values {
             listener.cancel()
         }
+        logger.info("Unregistered all \(self.listeners.count, privacy: .public) hotkeys")
         listeners = [:]
     }
 
@@ -73,6 +82,9 @@ final class HotkeyListener {
         for (name, listener) in listeners where !wanted.contains(name) {
             listener.cancel()
             listeners[name] = nil
+            // A deleted group's shortcut is already erased by now, so this
+            // says "no shortcut"; one that vanished from the config keeps it.
+            logger.info("Unregistered \(name.rawValue, privacy: .public) (\(name.loggedKeys, privacy: .public))")
         }
         for entry in entries where listeners[entry.name] == nil {
             let perform = perform
@@ -82,6 +94,10 @@ final class HotkeyListener {
                     perform(action)
                 }
             }
+            // With no shortcut stored, nothing reaches the system yet:
+            // KeyboardShortcuts registers the keys once they're recorded.
+            logger.info(
+                "Registered \(entry.name.rawValue, privacy: .public) (\(entry.name.loggedKeys, privacy: .public))")
         }
     }
 }

@@ -21,8 +21,9 @@ struct ShortcutsSettingsView: View {
                 }
             }
 
-            // Never shown while every built-in hotkey has a section; there
-            // so that one added without a section can still be recorded.
+            // Never shown while some section lists every built-in hotkey's
+            // action; there so that one added to the catalog but to no
+            // section can still be recorded.
             let unsectioned = Self.unsectionedEntries
             if !unsectioned.isEmpty {
                 Section {
