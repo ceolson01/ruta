@@ -21,6 +21,9 @@ import os
 ///   in its queue.
 /// - The hotkey catalog starts after the config has loaded too, so groups
 ///   that already exist aren't mistaken for new ones and given defaults.
+/// - Drag-to-snap starts after the dispatcher and the config, so it never
+///   watches the mouse for a moment on the default settings when the user
+///   has turned Snap Areas off.
 final class AppEnvironment {
     // MARK: Use cases and state, read by views
 
@@ -55,6 +58,8 @@ final class AppEnvironment {
     private let feedback: CommandFeedback
     private let permissionMonitor: AccessibilityPermissionMonitor
     private let eventMonitor: SystemEventMonitor
+    private let dragToSnap: DragToSnap
+    private let snapPreview: SnapPreviewController
     private let logger = Logger.ruta(.app)
 
     /// Creates every adapter and use case. Nothing starts until ``start()``.
@@ -87,6 +92,12 @@ final class AppEnvironment {
         self.marks = marks
         let accessibility = AccessibilityStatus(permissions: permissionMonitor)
         self.accessibility = accessibility
+        let dragToSnap = DragToSnap(
+            mouse: MouseEventMonitor(), windowsUnderPointer: WindowServerHitTest(), windows: windowService,
+            screens: screens, events: eventMonitor, accessibility: accessibility, configuration: configuration,
+            perform: { dispatcher.submit($0) })
+        self.dragToSnap = dragToSnap
+        self.snapPreview = SnapPreviewController(dragToSnap: dragToSnap)
         self.settingsCompanion = SystemSettingsCompanion(events: eventMonitor, accessibility: accessibility)
         self.dispatcher = dispatcher
         self.hotkeys = hotkeys
@@ -131,6 +142,8 @@ final class AppEnvironment {
         dispatcher.start()
         hotkeys.start()
         hotkeyListener.start()
+        dragToSnap.start()
+        snapPreview.start()
         logger.info("Ruta started")
     }
 
@@ -142,6 +155,8 @@ final class AppEnvironment {
     /// stopping it would need a task that the quitting process never runs.
     /// Its file watches end with the process.
     func stop() {
+        snapPreview.stop()
+        dragToSnap.stop()
         hotkeyListener.stop()
         hotkeys.stop()
         dispatcher.stop()
