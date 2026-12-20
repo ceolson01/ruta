@@ -22,7 +22,42 @@ make run       # build and launch "Ruta Dev"
 make install   # build Release and install /Applications/Ruta.app
 ```
 
-Ruta needs Accessibility permission to move other apps' windows. It asks on first launch.
+## Allowing Accessibility
+
+macOS lets an app move other apps' windows only after you allow it under Accessibility. You do
+this once per build: the installed Ruta and the development build Ruta Dev are separate entries.
+Both builds are signed with your team, so the permission survives rebuilds.
+
+<img src="docs/images/onboarding.png" width="420" alt="Ruta's welcome window: Let Ruta arrange your windows">
+
+**macOS 27.3 and later**
+
+1. Open Ruta. Its welcome window opens. If you closed it, choose **Allow Accessibility Access…**
+   from the menu bar icon. Click **Open System Settings**. This opens Privacy & Security ▸
+   Accessibility, which macOS 27.3 titles **System & App Protection Override**.
+2. Click **+** under the list and choose **Ruta** in Applications. For Ruta Dev, press ⇧⌘G in the
+   file chooser and paste the path `make run` builds to:
+   `.build/DerivedData/Build/Products/Debug/Ruta Dev.app` inside this repo.
+3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**
+   so Ruta can arrange every app's windows. macOS's warning is generic. Ruta only reads window
+   positions and sizes and moves windows. It never reads what's in them. **Choose Apps** also
+   works, but then Ruta skips the windows of every app you didn't pick.
+4. Confirm with Touch ID or your password. Ruta notices right away. The welcome window changes
+   to "Ruta is ready", and you don't need to restart it.
+
+Why the **+**: on 27.3 macOS shows its own permission prompt only to apps with Apple's
+assistive-technology entitlement. Ruta doesn't have it, so it can't add itself to the list, and
+you add it by hand.
+
+**Before macOS 27.3**, clicking **Open System Settings** also adds Ruta to the Accessibility list.
+Turn on the switch next to it.
+
+**If it doesn't work**, follow what macOS decided:
+
+```sh
+log show --last 10m --info --predicate 'process == "universalAccessAuthWarn" AND eventMessage CONTAINS "event="'
+log stream --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'   # Ruta logs "Accessibility access is now …"
+```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it's put together.
 

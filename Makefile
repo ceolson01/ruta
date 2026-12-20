@@ -62,6 +62,7 @@ run: build ## Build, quit any running Ruta, and launch this build
 install: ## Build Release and install it as /Applications/Ruta.app
 	$(MAKE) build CONFIG=Release
 	-@$(call quit_app,$(BUNDLE_ID_Release))
+	-@$(call quit_app,$(BUNDLE_ID_Debug))
 	rm -rf /Applications/Ruta.app
 	cp -R "$(DERIVED_DATA)/Build/Products/Release/Ruta.app" /Applications/
 	open /Applications/Ruta.app
