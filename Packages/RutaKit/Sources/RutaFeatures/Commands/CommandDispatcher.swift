@@ -7,10 +7,10 @@ import os
 /// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
 /// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
 /// A window Ruta placed that the user starts dragging away arrives as a
-/// ``RestoreSizeRequest`` through ``restoreSize(_:)``: it gets its own size
-/// back, as part of the user's drag rather than as a command, so it
-/// publishes no result and isn't remembered. The caller hears back whether
-/// the window was resized.
+/// ``RestoreSizeRequest`` through ``restoreSize(_:isLatestPress:)``: it gets
+/// its own size back, as part of the user's drag rather than as a command,
+/// so it publishes no result and isn't remembered. The caller hears back
+/// whether the window was resized.
 ///
 /// ## One at a time
 /// Commands run strictly one after another, in the order they arrive. Each
@@ -70,8 +70,12 @@ public final class CommandDispatcher {
     private enum Job: Sendable {
         case command(RutaCommand)
         case windowSnap(WindowSnapRequest)
-        /// Resumed with whether the window was resized, once the job has run.
-        case restoreSize(RestoreSizeRequest, reply: CheckedContinuation<Bool, Never>)
+        /// `isLatestPress` says whether the request's drag is still the
+        /// user's latest; `reply` is resumed with whether the window was
+        /// resized, once the job has run.
+        case restoreSize(
+            RestoreSizeRequest, isLatestPress: @MainActor @Sendable (Int) -> Bool,
+            reply: CheckedContinuation<Bool, Never>)
         case work(@MainActor @Sendable () async -> Void)
     }
 
@@ -151,16 +155,32 @@ public final class CommandDispatcher {
     /// run. Unlike a command, it publishes no result: the resize is part of
     /// the user's drag, so there is nothing to give feedback about.
     ///
+    /// - Parameters:
+    ///   - request: The window, and the press that started dragging it.
+    ///   - isLatestPress: Whether a press, by number, is still the user's
+    ///     latest: no other press has started since. Asked about
+    ///     `request`'s press just before the window is read, and again just
+    ///     before it's resized. A command running slowly can hold the queue
+    ///     past the end of the drag that asked; resized during the user's
+    ///     next drag, around the old press's grab point, the window would
+    ///     jump under the pointer, and that drag, expecting no resize of
+    ///     Ruta's, would end. So once the user has pressed again, the
+    ///     request skips itself. A press that has only ended (a quick flick,
+    ///     let go before the request ran) is still the latest, and its
+    ///     window still gets its size back.
     /// - Returns: Whether Ruta resized the window. Drag-to-snap needs the
     ///   answer to know whose the window's resizes are: after a resize of
     ///   Ruta's, the drag expects them, but after a decline (the window is
     ///   being resized by an edge, say) a resize is the user's and ends it.
-    ///   False when the request was declined, or commands have stopped.
-    ///   A request still waiting when the dispatcher stops (Ruta is
-    ///   quitting) is dropped unrun, and its caller is never answered.
-    public func restoreSize(_ request: RestoreSizeRequest) async -> Bool {
+    ///   False when the request was declined or skipped itself, or commands
+    ///   have stopped. A request still waiting when the dispatcher stops
+    ///   (Ruta is quitting) is dropped unrun, and its caller is never
+    ///   answered.
+    public func restoreSize(
+        _ request: RestoreSizeRequest, isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool
+    ) async -> Bool {
         await withCheckedContinuation { reply in
-            guard queue.submit(.restoreSize(request, reply: reply)) else {
+            guard queue.submit(.restoreSize(request, isLatestPress: isLatestPress, reply: reply)) else {
                 logger.notice("Ignoring a window dragged away: commands have stopped")
                 reply.resume(returning: false)
                 return
@@ -220,7 +240,8 @@ public final class CommandDispatcher {
         switch job {
         case .command(let command): await run(command)
         case .windowSnap(let request): await run(request)
-        case .restoreSize(let request, let reply): reply.resume(returning: await run(request))
+        case .restoreSize(let request, let isLatestPress, let reply):
+            reply.resume(returning: await run(request, isLatestPress: isLatestPress))
         case .work(let work): await work()
         }
     }
@@ -252,7 +273,9 @@ public final class CommandDispatcher {
     /// Gives the window `request` names its own size back, partway through
     /// the user's drag, keeping the point they grabbed under the pointer
     /// (``DragAwayResize``). Returns whether it resized the window: false
-    /// when it declined, for any of the reasons below, or the move failed.
+    /// when it declined, for any of the reasons below, skipped itself
+    /// because the user has pressed again since (`isLatestPress`: see
+    /// ``restoreSize(_:isLatestPress:)``), or the move failed.
     ///
     /// ## Part of the drag, not a command
     /// The user didn't ask Ruta for this; it's how their drag behaves. So it
@@ -288,8 +311,14 @@ public final class CommandDispatcher {
     /// resized, by an edge, and an app that reported the resize late let
     /// drag-to-snap take it for a drag. Resizing it to its own size would
     /// fight the user's hand.
-    private func run(_ request: RestoreSizeRequest) async -> Bool {
+    private func run(
+        _ request: RestoreSizeRequest, isLatestPress: @MainActor (Int) -> Bool
+    ) async -> Bool {
         let id = request.window.description
+        guard isLatestPress(request.press) else {
+            logger.info("Leaving \(id, privacy: .public) at its size: the user has pressed again since")
+            return false
+        }
         guard let size = restoreFrames.sizeToRestore(for: request.window, at: request.frameAtPress) else {
             logger.info("Leaving \(id, privacy: .public) at its size: no longer where Ruta left it, or its own size")
             return false
@@ -308,6 +337,12 @@ public final class CommandDispatcher {
         }
         guard !FrameMatch.matches(window.frame.size, size) else {
             logger.debug("Leaving \(id, privacy: .public) at its size: it already has its own")
+            return false
+        }
+
+        // The read took a moment, and the user may have pressed again meanwhile.
+        guard isLatestPress(request.press) else {
+            logger.info("Leaving \(id, privacy: .public) at its size: the user has pressed again since")
             return false
         }
 

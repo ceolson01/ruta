@@ -30,10 +30,10 @@ struct DispatcherRestoreSizeTests {
     }
 
     /// Asks the dispatcher to give window `id`, pressed at `frame`, its own
-    /// size back, as drag-to-snap does, and returns its answer: whether it
-    /// resized the window.
+    /// size back, as drag-to-snap does while that press is still the
+    /// latest, and returns its answer: whether it resized the window.
     func restoreSize(_ id: UInt32, at frame: CGRect, in harness: DispatcherHarness) async -> Bool {
-        await harness.dispatcher.restoreSize(request(id, at: frame))
+        await harness.dispatcher.restoreSize(request(id, at: frame), isLatestPress: { _ in true })
     }
 
     /// Snaps window 1 to the left half, and returns where it was before and
@@ -295,5 +295,61 @@ struct DispatcherRestoreSizeTests {
         harness.configuration.update { $0.ignoredBundleIDs = [F.terminal.bundleID ?? ""] }
         #expect(!(await restoreSize(1, at: snapped, in: harness)))
         #expect(harness.desktop.frame(of: 1) == snapped)
+    }
+
+    // MARK: Only for the drag that asked
+
+    @Test("While its press is the latest, the request asks about it before reading and before resizing")
+    func asksAboutItsPress() async throws {
+        let harness = await harness()
+        let (original, snapped) = try await snapLeft(harness)
+        let asked = PressQuestions(answeringYes: 2)
+        #expect(await harness.dispatcher.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest))
+        #expect(asked.presses == [1, 1])
+        #expect(harness.desktop.frame(of: 1)?.size == original.size)
+    }
+
+    @Test("Held up until the user pressed again, the request skips itself")
+    func pressedAgainFirst() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        let applies = applyCount(harness)
+        let asked = PressQuestions(answeringYes: 0)
+        #expect(!(await harness.dispatcher.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest)))
+        #expect(asked.presses == [1])
+        #expect(harness.desktop.frame(of: 1) == snapped)
+        #expect(applyCount(harness) == applies)
+    }
+
+    @Test("Pressed again while the window was being read, it isn't resized")
+    func pressedAgainDuringRead() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        let applies = applyCount(harness)
+        let asked = PressQuestions(answeringYes: 1)
+        #expect(!(await harness.dispatcher.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest)))
+        #expect(asked.presses == [1, 1])
+        #expect(harness.desktop.frame(of: 1) == snapped)
+        #expect(applyCount(harness) == applies)
+    }
+}
+
+/// Answers the dispatcher's "is this press still the latest?", and notes
+/// each press it was asked about.
+final class PressQuestions {
+    /// The presses asked about, in order.
+    private(set) var presses: [Int] = []
+    /// How many more times to answer yes; no after that, as if the user
+    /// pressed again just then.
+    private var yesesLeft: Int
+
+    init(answeringYes yeses: Int) {
+        yesesLeft = yeses
+    }
+
+    func isLatest(_ press: Int) -> Bool {
+        presses.append(press)
+        defer { yesesLeft -= 1 }
+        return yesesLeft > 0
     }
 }

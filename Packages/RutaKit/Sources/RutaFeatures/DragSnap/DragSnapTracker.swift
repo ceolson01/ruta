@@ -64,7 +64,10 @@ import RutaCore
 ///   answer was on its way, that was the user's too, and the drag ends then,
 ///   as a resize ends any drag. Otherwise the next one ends it.
 ///
-/// An answer meant for an earlier press is ignored, like a late read.
+/// An answer meant for an earlier press is ignored, like a late read. And a
+/// request that's still waiting its turn when the user presses again skips
+/// itself (``isLatest(press:)``), so it can't resize the window under a
+/// later drag.
 ///
 /// The drag keeps the window as it was read (``Drag/window``), at the size
 /// it had before. Nothing the drag does depends on that size: the zones'
@@ -293,6 +296,13 @@ struct DragSnapTracker {
         case .dragging, .over: true
         case .idle, .pressed, .releasedDuringRead, .dropped: false
         }
+    }
+
+    /// Whether `press` is the latest press: no other has started since. A
+    /// press that has ended, its button let go, is still the latest until
+    /// the next one.
+    func isLatest(press: Int) -> Bool {
+        press == pressCount
     }
 
     /// Forgets the current press, as if the button had come up outside every

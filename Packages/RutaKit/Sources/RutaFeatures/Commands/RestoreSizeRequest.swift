@@ -13,13 +13,15 @@ import RutaCore
 /// window far enough from where Ruta placed it, when the dispatcher said, as
 /// the drag began, that the window has a size to get back
 /// (``CommandDispatcher/shouldRestoreSize(for:at:)``).
-/// ``CommandDispatcher/restoreSize(_:)`` carries it out in the same queue as
-/// every other move, so it never races a hotkey, and answers whether it
-/// resized the window: drag-to-snap needs that to tell Ruta's resize from
-/// the user's.
+/// ``CommandDispatcher/restoreSize(_:isLatestPress:)`` carries it out in the
+/// same queue as every other move, so it never races a hotkey, and answers
+/// whether it resized the window: drag-to-snap needs that to tell Ruta's
+/// resize from the user's.
 public struct RestoreSizeRequest: Hashable, Sendable {
     /// The press of the mouse button that started the drag, as drag-to-snap
-    /// numbers them, so the answer reaches that drag and no later one.
+    /// numbers them. The answer goes to that drag and no later one, and the
+    /// request skips itself if the user has pressed again by the time it
+    /// runs: it belongs to a drag that's over.
     public let press: Int
     /// The window being dragged.
     public let window: WindowID

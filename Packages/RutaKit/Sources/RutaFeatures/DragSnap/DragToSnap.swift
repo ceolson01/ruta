@@ -73,7 +73,8 @@ public final class DragToSnap {
     @ObservationIgnored private let accessibility: AccessibilityStatus
     @ObservationIgnored private let configuration: ConfigController
     @ObservationIgnored private let perform: @MainActor (WindowSnapRequest) -> Void
-    @ObservationIgnored private let restoreSize: @MainActor (RestoreSizeRequest) async -> Bool
+    @ObservationIgnored private let restoreSize:
+        @MainActor (RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool) async -> Bool
     @ObservationIgnored private let shouldRestoreSize: @MainActor (WindowID, CGRect) -> Bool
 
     @ObservationIgnored private var tracker = DragSnapTracker()
@@ -104,7 +105,10 @@ public final class DragToSnap {
     ///     ``CommandDispatcher/submit(_:)-(WindowSnapRequest)``.
     ///   - restoreSize: Gives a window dragged away its own size back, and
     ///     says whether it resized the window: the dispatcher's
-    ///     ``CommandDispatcher/restoreSize(_:)``.
+    ///     ``CommandDispatcher/restoreSize(_:isLatestPress:)``. It's handed a
+    ///     question to ask as it runs, whether the request's press is still
+    ///     the latest, so a request held up until the user has pressed
+    ///     again skips itself.
     ///   - shouldRestoreSize: Whether a window, at a frame, gets its own
     ///     size back if it's dragged away now: the dispatcher's
     ///     ``CommandDispatcher/shouldRestoreSize(for:at:)``. Asked once per
@@ -113,7 +117,9 @@ public final class DragToSnap {
         mouse: any MouseEventSource, windowsUnderPointer: any WindowHitTesting, windows: any WindowProviding,
         screens: any ScreenProviding, events: any SystemEventSource, accessibility: AccessibilityStatus,
         configuration: ConfigController, perform: @escaping @MainActor (WindowSnapRequest) -> Void,
-        restoreSize: @escaping @MainActor (RestoreSizeRequest) async -> Bool,
+        restoreSize:
+            @escaping @MainActor (RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool)
+            async -> Bool,
         shouldRestoreSize: @escaping @MainActor (WindowID, CGRect) -> Bool
     ) {
         self.mouse = mouse
@@ -279,11 +285,15 @@ public final class DragToSnap {
     /// The tracker can't tell Ruta's resize from the user's by looking at
     /// it, so it waits for this answer: see "Dragged away" in
     /// ``DragSnapTracker``. The dispatcher answers once the request has had
-    /// its turn in the queue; the drag carries on meanwhile.
+    /// its turn in the queue; the drag carries on meanwhile. As the request
+    /// runs, the dispatcher checks with the tracker that its press is still
+    /// the latest, and skips it if the user has pressed again.
     private func giveSizeBack(_ request: RestoreSizeRequest) {
         let restoreSize = restoreSize
         Task { [weak self] in
-            let didResize = await restoreSize(request)
+            let didResize = await restoreSize(request) { [weak self] press in
+                self?.tracker.isLatest(press: press) ?? false
+            }
             self?.handle(.restoreSizeFinished(press: request.press, didResize: didResize))
         }
     }
