@@ -87,7 +87,7 @@ Ruta never polls. These sources drive everything outside a command:
 | Source | Becomes | Used by |
 |---|---|---|
 | `AXObserver` per app | `SystemEvent.window*` | Marked windows (removal on destroy), drag-to-snap |
-| `NSWorkspace` notifications | `SystemEvent.application*`, `.activeSpaceChanged` | Attaching and detaching AX observers, menu state |
+| `NSWorkspace` notifications | `SystemEvent.application*`, `.activeSpaceChanged` | Attaching and detaching AX observers, menu state, moving onboarding beside System Settings when it activates |
 | `didChangeScreenParametersNotification` | `SystemEvent.displaysChanged` | Overlays, drag-to-snap zones |
 | `com.apple.accessibility.api` + any app activating | `AccessibilityAuthorizing.accessChanges()` (none / some apps / all apps) | Onboarding, command gating |
 | `DispatchSource` on `config.json` and its folder | `ConfigStoring.externalChanges()` | Live reload of hand edits |

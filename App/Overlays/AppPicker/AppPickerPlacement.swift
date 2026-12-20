@@ -18,20 +18,7 @@ enum AppPickerPlacement {
     /// - Parameter focusedWindowFrame: In global display coordinates (origin
     ///   top-left), as ``WindowSnapshot/frame`` gives it.
     static func screen(forFocusedWindowFrame focusedWindowFrame: CGRect?) -> NSScreen? {
-        let screens = NSScreen.screens
-        // The first screen is the primary display, whose height anchors the
-        // flip between global and AppKit coordinates.
-        guard let primary = screens.first else { return nil }
-        if let focusedWindowFrame {
-            let frame = CoordinateConversion.appKitRect(
-                fromGlobal: focusedWindowFrame, primaryDisplayHeight: primary.frame.height)
-            let overlaps = screens.map { screen in (screen, screen.frame.intersection(frame).area) }
-            if let best = overlaps.max(by: { $0.1 < $1.1 }), best.1 > 0 {
-                return best.0
-            }
-        }
-        let mouse = NSEvent.mouseLocation
-        return screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? primary
+        ScreenLookup.screen(showingMostOf: focusedWindowFrame)
     }
 
     /// The screen showing `display`, matched by frame. Nil when it's no

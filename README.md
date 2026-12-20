@@ -28,29 +28,33 @@ macOS lets an app move other apps' windows only after you allow it under Accessi
 this once per build: the installed Ruta and the development build Ruta Dev are separate entries.
 Both builds are signed with your team, so the permission survives rebuilds.
 
-<img src="docs/images/onboarding.png" width="420" alt="Ruta's welcome window: Let Ruta arrange your windows">
+<img src="docs/images/onboarding.png" width="520" alt="Ruta's welcome window: Let Ruta arrange your windows, with two illustrated steps">
 
 **macOS 27.3 and later**
 
-1. Open Ruta. Its welcome window opens. If you closed it, choose **Allow Accessibility Access…**
-   from the menu bar icon. Click **Open System Settings**. This opens Privacy & Security ▸
-   Accessibility, which macOS 27.3 titles **System & App Protection Override**.
-2. Click **+** under the list and choose **Ruta** in Applications. For Ruta Dev, press ⇧⌘G in the
-   file chooser and paste the path `make run` builds to:
-   `.build/DerivedData/Build/Products/Debug/Ruta Dev.app` inside this repo.
+1. Open Ruta. Its welcome window shows the two steps below. If you closed it, choose **Allow
+   Accessibility Access…** from the menu bar icon. Click **Open System Settings**. This opens
+   Privacy & Security ▸ Accessibility, which macOS 27.3 titles **System & App Protection
+   Override**. Ruta's window stays on top and moves beside System Settings, so the steps stay in
+   view.
+2. Click **+** under the list and choose **Ruta** in Applications. Ruta Dev isn't in
+   Applications: click **Copy Path** in its welcome window, press ⇧⌘G in the file chooser, and
+   paste.
 3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**
    so Ruta can arrange every app's windows. macOS's warning is generic. Ruta only reads window
    positions and sizes and moves windows. It never reads what's in them. **Choose Apps** also
    works, but then Ruta skips the windows of every app you didn't pick.
-4. Confirm with Touch ID or your password. Ruta notices right away. The welcome window changes
-   to "Ruta is ready", and you don't need to restart it.
+4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
+   ready" and a shortcut to try. You don't need to restart it.
+
+<img src="docs/images/onboarding-ready.png" width="520" alt="Ruta is ready: press Control-Option-W to arrange every window">
 
 Why the **+**: on 27.3 macOS shows its own permission prompt only to apps with Apple's
 assistive-technology entitlement. Ruta doesn't have it, so it can't add itself to the list, and
 you add it by hand.
 
-**Before macOS 27.3**, clicking **Open System Settings** also adds Ruta to the Accessibility list.
-Turn on the switch next to it.
+**Before macOS 27.3**, clicking **Open System Settings** also adds Ruta to the Accessibility list,
+and the welcome window shows one step: turn on the switch next to Ruta.
 
 **If it doesn't work**, follow what macOS decided:
 

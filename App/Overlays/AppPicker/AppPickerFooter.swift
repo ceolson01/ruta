@@ -43,6 +43,7 @@ struct AppPickerFooter: View {
                 tileTitle
             }
             .buttonStyle(.borderedProminent)
+            .tint(Theme.accentFill)
             .disabled(model.appsToTile.isEmpty)
         }
     }
@@ -73,6 +74,7 @@ struct AppPickerFooter: View {
                 Button("Cancel", action: model.cancelNamingGroup)
                 Button("Save Group", action: actions.saveGroup)
                     .buttonStyle(.borderedProminent)
+                    .tint(Theme.accentFill)
                     .disabled(!model.canSaveGroup)
             }
         }

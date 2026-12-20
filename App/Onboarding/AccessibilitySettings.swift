@@ -2,7 +2,8 @@ import AppKit
 import RutaFeatures
 
 /// The System Settings pane where the user turns Accessibility on for Ruta,
-/// and the one way Ruta sends them there.
+/// and the one way Ruta sends them there. Onboarding goes through
+/// ``SystemSettingsCompanion``, which also keeps its window beside the pane.
 enum AccessibilitySettings {
     /// Privacy & Security ▸ Accessibility.
     static let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")

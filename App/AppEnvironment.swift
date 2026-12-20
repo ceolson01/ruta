@@ -39,6 +39,8 @@ final class AppEnvironment {
     let appPicker: AppPickerController
     /// Opens the Settings and onboarding windows from outside SwiftUI.
     let scenes: ScenePresenter
+    /// Opens Accessibility settings and keeps onboarding beside them.
+    let settingsCompanion: SystemSettingsCompanion
     /// Carries out URLs in Ruta's scheme.
     let urls: URLHandler
     #if DEBUG
@@ -83,7 +85,9 @@ final class AppEnvironment {
         self.appName = appName
         self.configuration = configuration
         self.marks = marks
-        self.accessibility = AccessibilityStatus(permissions: permissionMonitor)
+        let accessibility = AccessibilityStatus(permissions: permissionMonitor)
+        self.accessibility = accessibility
+        self.settingsCompanion = SystemSettingsCompanion(events: eventMonitor, accessibility: accessibility)
         self.dispatcher = dispatcher
         self.hotkeys = hotkeys
         self.scenes = scenes

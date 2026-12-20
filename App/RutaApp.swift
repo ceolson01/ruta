@@ -53,6 +53,9 @@ struct RutaApp: App {
         // the window's background.
         .windowStyle(.hiddenTitleBar)
         .windowResizability(.contentSize)
+        // Floats above other apps' windows, so System Settings doesn't cover
+        // the steps the user is following there (see `SystemSettingsCompanion`).
+        .windowLevel(.floating)
         // Opened from code only: at launch when Ruta has no access, and when
         // a command needs access. Never on its own at launch, never restored
         // from last time, and never for a URL (SwiftUI would otherwise show

@@ -15,6 +15,11 @@ enum Theme {
     static let surface = Color.adaptive(light: 0xE8E2D6, dark: 0x2A2D31)
     /// The single accent: fjord blue. Use it for interactive and selected things only.
     static let accent = Color.adaptive(light: 0x5B7C99, dark: 0x86A6C2)
+    /// The accent as a fill behind white text or glyphs, such as a
+    /// prominent button. The same fjord blue in light mode; deeper in dark
+    /// mode, where the lighter `accent` would leave white text too faint to
+    /// read (about 2.5:1 against 5:1).
+    static let accentFill = Color.adaptive(light: 0x5B7C99, dark: 0x4F7190)
     /// A quiet secondary accent for success and "granted" states.
     static let secondaryAccent = Color.adaptive(light: 0x8FA89A, dark: 0x9DB5A8)
     /// Primary text: charcoal in light mode, linen in dark mode.
