@@ -1,6 +1,7 @@
 import CoreGraphics
 import Observation
 import RutaCore
+import Synchronization
 import Testing
 
 @testable import RutaFeatures
@@ -28,9 +29,12 @@ final class DragToSnapHarness {
     let dragToSnap: DragToSnap
 
     /// Drag-to-snap on `desktop`, where every press lands on `pressed`.
+    ///
+    /// - Parameter windows: Reads the dragged window; `desktop` itself
+    ///   unless a test needs to hold the read.
     init(
         _ desktop: FakeDesktop, pressing pressed: WindowHit?, access: AccessibilityAccess = .allApps,
-        config: RutaConfig = .default
+        config: RutaConfig = .default, windows: (any WindowProviding)? = nil
     ) async {
         self.desktop = desktop
         hits = FakeWindowHits(window: pressed)
@@ -39,7 +43,7 @@ final class DragToSnapHarness {
         configuration = ConfigController(store: FakeConfigStore(stored: config))
         let drops = drops
         dragToSnap = DragToSnap(
-            mouse: mouse, windowsUnderPointer: hits, windows: desktop, screens: desktop, events: events,
+            mouse: mouse, windowsUnderPointer: hits, windows: windows ?? desktop, screens: desktop, events: events,
             accessibility: accessibility, configuration: configuration, perform: { drops.record($0) })
         await configuration.start()
         accessibility.start()
@@ -56,6 +60,65 @@ final class DragToSnapHarness {
             events.send(.windowMoved(window.id))
         }
         await waitUntil { [dragToSnap] in dragToSnap.phase == .dragging }
+    }
+}
+
+/// A ``WindowProviding`` whose window reads wait until the test lets them
+/// go: a slow Accessibility read, so a release can come before it's back.
+nonisolated final class HeldWindowReads: WindowProviding {
+    private let desktop: FakeDesktop
+    private let held = Mutex(Held())
+    private let readStarts = AsyncBroadcaster<Void>()
+
+    private struct Held {
+        var isHolding = true
+        var reads: [CheckedContinuation<Void, Never>] = []
+    }
+
+    /// Reads from `desktop`, each one held until ``letReadsGo()``.
+    init(_ desktop: FakeDesktop) {
+        self.desktop = desktop
+    }
+
+    /// A stream that yields each time a read of eligible windows starts.
+    func readStartEvents() -> AsyncStream<Void> {
+        readStarts.stream()
+    }
+
+    /// Lets every held read finish, and stops holding new ones.
+    func letReadsGo() {
+        let reads = held.withLock { held in
+            held.isHolding = false
+            defer { held.reads = [] }
+            return held.reads
+        }
+        for read in reads {
+            read.resume()
+        }
+    }
+
+    func eligibleWindows(ownedBy pids: Set<ProcessID>?) async throws(WindowQueryError) -> [WindowSnapshot] {
+        readStarts.yield(())
+        await withCheckedContinuation { continuation in
+            let isHolding = held.withLock { held in
+                if held.isHolding { held.reads.append(continuation) }
+                return held.isHolding
+            }
+            if !isHolding { continuation.resume() }
+        }
+        return try await desktop.eligibleWindows(ownedBy: pids)
+    }
+
+    func frontmostApplication() async -> RunningApplication? {
+        await desktop.frontmostApplication()
+    }
+
+    func focusedWindow() async throws(WindowQueryError) -> WindowSnapshot? {
+        try await desktop.focusedWindow()
+    }
+
+    func runningApplications() async -> [RunningApplication] {
+        await desktop.runningApplications()
     }
 }
 
@@ -172,6 +235,35 @@ struct DragToSnapTests {
         harness.mouse.send(.released(Self.middle))
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
         #expect(harness.drops.requests.isEmpty)
+    }
+
+    @Test("A window flicked into a zone and let go before it's been read still snaps there")
+    func flick() async {
+        let desktop = FakeDesktop(windows: F.cascade(1))
+        let slowReads = HeldWindowReads(desktop)
+        let harness = await DragToSnapHarness(desktop, pressing: Self.pressed, windows: slowReads)
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
+        let readStarts = slowReads.readStartEvents()
+
+        harness.mouse.send(.pressed(Self.titleBar))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        harness.events.send(.windowMoved(Self.pressed.id))
+        for await _ in readStarts { break }
+
+        // Let go in a zone while the read is still under way.
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .releasedDuringRead }
+        #expect(harness.drops.requests.isEmpty)
+
+        slowReads.letReadsGo()
+        await waitUntil { [drops = harness.drops] in !drops.requests.isEmpty }
+        #expect(
+            harness.drops.requests == [
+                WindowSnapRequest(
+                    window: Self.pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+                    frameBeforeDrag: Self.windowFrame)
+            ])
+        #expect(harness.dragToSnap.phase == .dropped)
     }
 
     @Test("A plain click snaps nothing, even at an edge")
