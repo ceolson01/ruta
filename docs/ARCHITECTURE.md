@@ -152,8 +152,8 @@ Snap Areas tab.
 
 ## Menu and Settings
 
-`ActionSection` (App/Commands) is the one list of actions and their groups: tiling, marked
-windows, halves, quarters, thirds, size and position, displays, undo. The menu and the Shortcuts
+`ActionSection` (App/Commands) is the one list of actions and their groups: halves, quarters,
+thirds, size and position, displays, tiling, marked windows, undo. The menu and the Shortcuts
 tab both read it, so an action is in the same place in both. Each action is a `UserAction` (a
 command, or opening the app picker) and has an `ActionIcon`, a small diagram that
 `ActionIcon+Image.swift` draws with Core Graphics (`DiagramCanvas`) into a template `NSImage`,

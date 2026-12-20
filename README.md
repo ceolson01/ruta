@@ -11,8 +11,8 @@ A small macOS menu bar app that arranges windows:
 
 ## Using it
 
-**The menu** lists every action in sections: tiling, marked windows, halves, quarters, thirds,
-size and position, displays, and undo. Each item has a small diagram of where the window goes,
+**The menu** lists every action in sections: halves, quarters, thirds, size and position,
+displays, tiling, marked windows, and undo. Each item has a small diagram of where the window goes,
 and its shortcut. Saved groups are in a Groups submenu under tiling. The Shortcuts tab in
 Settings lists the same sections, and is where you change a shortcut.
 

@@ -12,17 +12,19 @@ import SwiftUI
 /// Snapping is split the way the actions are alike, so a long list becomes
 /// a few short ones to scan: the halves, the quarters, the thirds, the
 /// actions that size or place a window without a fixed region, and the
-/// display moves. Tiling comes first because it's what Ruta adds to
-/// snapping. Undo comes last, on its own: it takes back a snap as well as a
-/// tiling.
+/// display moves. Snapping comes first, so the everyday
+/// actions are nearest the top; tiling and marked windows follow. Undo
+/// comes last, on its own: it takes back a snap as well as a tiling.
+///
+/// The cases are declared in menu order: `allCases` is that order.
 enum ActionSection: CaseIterable, Identifiable {
-    case tiling
-    case markedWindows
     case halves
     case quarters
     case thirds
     case sizeAndPosition
     case displays
+    case tiling
+    case markedWindows
     case undo
 
     /// `Identifiable` conformance: each case is its own identity.
@@ -31,13 +33,13 @@ enum ActionSection: CaseIterable, Identifiable {
     /// The section's heading, or nil when the section needs none.
     var title: String? {
         switch self {
-        case .tiling: "Tiling"
-        case .markedWindows: "Marked Windows"
         case .halves: "Halves"
         case .quarters: "Quarters"
         case .thirds: "Thirds"
         case .sizeAndPosition: "Size and Position"
         case .displays: "Displays"
+        case .tiling: "Tiling"
+        case .markedWindows: "Marked Windows"
         // "Undo Last Layout" says it all.
         case .undo: nil
         }
@@ -49,10 +51,6 @@ enum ActionSection: CaseIterable, Identifiable {
     /// tiling section, and Settings records their hotkeys in the Groups tab.
     var actions: [UserAction] {
         switch self {
-        case .tiling:
-            [.command(.tile(.frontmostApp)), .command(.tile(.allVisible)), .toggleAppPicker]
-        case .markedWindows:
-            [.command(.toggleMark), .command(.tile(.marked)), .command(.clearMarks)]
         case .halves:
             Self.snaps(.leftHalf, .rightHalf, .topHalf, .bottomHalf)
         case .quarters:
@@ -65,6 +63,10 @@ enum ActionSection: CaseIterable, Identifiable {
         case .displays:
             // Previous before next, like the ← and → keys they default to.
             Self.snaps(.previousDisplay, .nextDisplay)
+        case .tiling:
+            [.command(.tile(.frontmostApp)), .command(.tile(.allVisible)), .toggleAppPicker]
+        case .markedWindows:
+            [.command(.toggleMark), .command(.tile(.marked)), .command(.clearMarks)]
         case .undo:
             [.command(.undoLayout)]
         }
