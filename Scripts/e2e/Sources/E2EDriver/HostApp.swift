@@ -41,16 +41,8 @@ actor HostApp {
             exitContinuation.yield()
             exitContinuation.finish()
         }
-        let (lineStream, lineContinuation) = AsyncStream.makeStream(of: String.self)
-        let reader = output.fileHandleForReading
-        Task {
-            // Ends when the host exits and closes its end of the pipe.
-            do {
-                for try await line in reader.bytes.lines { lineContinuation.yield(line) }
-            } catch {}
-            lineContinuation.finish()
-        }
-        lines = lineStream
+        // Ends when the host exits and closes its end of the pipe.
+        lines = output.fileHandleForReading.incomingLines()
         exits = exitStream
         try process.run()
     }
