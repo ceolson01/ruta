@@ -137,6 +137,16 @@ struct ChecksTests {
         #expect(Gaps.default == Gaps(all: 0))
     }
 
+    @Test("With the default gaps a 2×3 grid is flush, as the README's example failure shows")
+    func flushGrid() throws {
+        // The sample display's visible frame is 1728×1080 at y 37, so the
+        // first of six cells is a third of its width and half its height.
+        let area = try context(gaps: .default).area
+        let grid = try #require(
+            ExpectedLayout.grid(shape: .init(rows: 2, columns: 3), windowCount: 6, in: area, innerGap: 0))
+        #expect(grid.cells.first?.description == "(0, 37, 576×540)")
+    }
+
     @Test("Tiling settings that aren't the defaults stop the run")
     func preflightGridSettings() throws {
         let all = try SampleDump.make(frames: [], command: "tile-app")

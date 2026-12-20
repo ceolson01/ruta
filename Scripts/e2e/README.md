@@ -31,8 +31,8 @@ PASS  snap-left-half: focused window in the left half
 PASS  tile-apps, two apps: one grid, grouped by app
 ```
 
-A failure lists what's off, such as `Window 4211 is (8, 45, 600×500), expected
-(8, 45, 565×528)`. The exit status is 0 when everything passed, 1 when a check failed, and 2 when
+A failure lists what's off, such as `Window 4211 is (0, 37, 600×500), expected
+(0, 37, 576×540)`. The exit status is 0 when everything passed, 1 when a check failed, and 2 when
 the run couldn't start (see below).
 
 The host quits when the run ends, even after a failure. If the harness dies, the
