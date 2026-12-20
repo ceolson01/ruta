@@ -52,7 +52,7 @@ struct OnboardingPrivacyNote: View {
 
     private var message: String {
         let promise =
-            "Ruta only looks at where your windows are, what they're called, and when you drag one. "
+            "Ruta only looks at where your windows are, what they're called, and your clicks, to spot a window being dragged. "
             + "It never reads your messages, photos, files or typing, and nothing leaves your Mac."
         guard expectsWarnings else { return promise }
         return "It warns about every app that arranges windows, because it has no narrower permission to give. "
