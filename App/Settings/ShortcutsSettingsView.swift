@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// The Shortcuts tab: a recorder for every built-in hotkey, by section.
+/// The Shortcuts tab: a recorder for every built-in hotkey, in the menu's
+/// sections and order (``ActionSection``), with the menu's diagrams, so an
+/// action is found in the same place in both.
 ///
 /// Group hotkeys are recorded in the Groups tab, next to the group they
-/// start, so the ``HotkeySection/groups`` section is skipped here.
+/// start.
 struct ShortcutsSettingsView: View {
     @Environment(HotkeyCatalog.self) private var catalog
     /// Whether the "Restore Defaults" confirmation is showing.
@@ -11,9 +13,20 @@ struct ShortcutsSettingsView: View {
 
     var body: some View {
         Form {
-            ForEach(Self.sections) { section in
-                Section(section.title) {
-                    ForEach(catalog.entries(in: section)) { entry in
+            ForEach(ActionSection.allCases) { section in
+                ActionSectionView(section: section) {
+                    ForEach(section.actions.compactMap(catalog.entry(for:))) { entry in
+                        ShortcutRow(entry: entry)
+                    }
+                }
+            }
+
+            // Never shown while every built-in hotkey has a section; there
+            // so that one added without a section can still be recorded.
+            let unsectioned = Self.unsectionedEntries
+            if !unsectioned.isEmpty {
+                Section {
+                    ForEach(unsectioned) { entry in
                         ShortcutRow(entry: entry)
                     }
                 }
@@ -34,8 +47,11 @@ struct ShortcutsSettingsView: View {
         }
     }
 
-    /// The sections listed here: all but groups.
-    private static let sections = HotkeySection.allCases.filter { $0 != .groups }
+    /// The built-in hotkeys that no ``ActionSection`` lists.
+    private static let unsectionedEntries: [HotkeyEntry] = {
+        let sectioned = Set(ActionSection.allCases.flatMap(\.actions))
+        return HotkeyCatalog.standardEntries.filter { !sectioned.contains($0.action) }
+    }()
 
     /// What restoring changes: every built-in shortcut, and any group
     /// shortcut that one of the defaults would clash with, named so the
