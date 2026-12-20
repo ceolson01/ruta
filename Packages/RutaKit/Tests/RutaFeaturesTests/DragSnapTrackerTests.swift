@@ -291,9 +291,10 @@ struct DragSnapTrackerTests {
         #expect(tracker.phase == .dragging)
     }
 
-    @Test("Confirming a drag with a size to get back asks for it, from the press")
+    @Test("Confirmed with the pointer already far enough, the size is asked for at once, from the press")
     func restoreOnConfirmation() {
         var tracker = trackerReadingWindow()
+        // The pointer is 12 points across and 4 down from the press.
         let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         #expect(effect == .restoreSize(restoreRequest))
         #expect(tracker.phase == .dragging)
@@ -484,14 +485,6 @@ struct DragSnapTrackerTests {
         #expect(tracker.handle(.dragged(to: fromTitleBar(0, distance))) == .restoreSize(restoreRequest))
         #expect(tracker.handle(.dragged(to: middle)) == nil)
         #expect(tracker.phase == .dragging)
-    }
-
-    @Test("Confirmed with the pointer already far enough, the size is asked for at once")
-    func asksAtConfirmationWhenFarEnough() {
-        var tracker = trackerReadingWindow()
-        // The pointer is 12 points across and 4 down from the press.
-        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
-        #expect(effect == .restoreSize(restoreRequest))
     }
 
     @Test("While the size is pending, a resize is the user's and ends the drag")
