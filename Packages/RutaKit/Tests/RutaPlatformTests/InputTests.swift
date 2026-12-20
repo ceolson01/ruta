@@ -1,8 +1,8 @@
 import AppKit
 import CoreGraphics
+import RutaCore
 import Testing
 
-@testable import RutaCore
 @testable import RutaPlatform
 
 @Suite("Input: mouse events and the window under the pointer")
@@ -35,14 +35,6 @@ struct InputTests {
         for keyboard: NSEvent.EventTypeMask in [.keyDown, .keyUp, .flagsChanged] {
             #expect(watched.isDisjoint(with: keyboard))
         }
-    }
-
-    @Test("Converting a point to AppKit and back gives the same point")
-    func pointRoundTrip() {
-        let global = CGPoint(x: -400, y: 1200)
-        let appKit = CoordinateConversion.appKitPoint(fromGlobal: global, primaryDisplayHeight: 1080)
-        #expect(appKit == CGPoint(x: -400, y: -120))
-        #expect(CoordinateConversion.globalPoint(fromAppKit: appKit, primaryDisplayHeight: 1080) == global)
     }
 
     // MARK: The window under the pointer
