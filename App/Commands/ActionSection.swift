@@ -6,7 +6,8 @@ import SwiftUI
 /// The Shortcuts settings tab lists its hotkeys under the same sections in
 /// the same order, so an action is in the same place in both, with the same
 /// diagram. ``actions`` is the one list of what goes where: neither the menu
-/// nor Settings lists actions of its own.
+/// nor Settings lists actions of its own. That's why it lives here, beside
+/// ``UserAction``, rather than with either of them.
 ///
 /// Snapping is split the way the actions are alike, so a long list becomes
 /// a few short ones to scan: the halves, the quarters, the thirds, the
@@ -46,7 +47,7 @@ enum ActionSection: CaseIterable, Identifiable {
     ///
     /// Saved groups aren't here: the menu lists them in a submenu of the
     /// tiling section, and Settings records their hotkeys in the Groups tab.
-    var actions: [HotkeyAction] {
+    var actions: [UserAction] {
         switch self {
         case .tiling:
             [.command(.tile(.frontmostApp)), .command(.tile(.allVisible)), .toggleAppPicker]
@@ -69,9 +70,9 @@ enum ActionSection: CaseIterable, Identifiable {
         }
     }
 
-    /// The hotkey actions for `actions`.
-    private static func snaps(_ actions: SnapAction...) -> [HotkeyAction] {
-        actions.map { .command(.snap($0)) }
+    /// An action that snaps for each of `snaps`, in order.
+    private static func snaps(_ snaps: SnapAction...) -> [UserAction] {
+        snaps.map { .command(.snap($0)) }
     }
 }
 

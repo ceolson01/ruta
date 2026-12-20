@@ -16,7 +16,7 @@ struct ActionMenuItem: View {
     @Environment(MarkedWindows.self) private var markedWindows
 
     /// The action to perform.
-    let action: HotkeyAction
+    let action: UserAction
     /// Replaces the action's own title, for an item that names its subject,
     /// such as a saved group.
     var title: String?

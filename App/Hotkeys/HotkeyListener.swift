@@ -24,7 +24,7 @@ import RutaCore
 /// idempotent.
 final class HotkeyListener {
     private let catalog: HotkeyCatalog
-    private let perform: @MainActor (HotkeyAction) -> Void
+    private let perform: @MainActor (UserAction) -> Void
     /// One key-down task per entry name.
     private var listeners: [KeyboardShortcuts.Name: Task<Void, Never>] = [:]
     /// Follows the catalog's entries while started.
@@ -32,7 +32,7 @@ final class HotkeyListener {
 
     /// A listener for `catalog`'s entries that hands each pressed entry's
     /// action to `perform`.
-    init(catalog: HotkeyCatalog, perform: @escaping @MainActor (HotkeyAction) -> Void) {
+    init(catalog: HotkeyCatalog, perform: @escaping @MainActor (UserAction) -> Void) {
         self.catalog = catalog
         self.perform = perform
     }

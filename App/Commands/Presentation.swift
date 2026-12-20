@@ -112,9 +112,9 @@ extension TileScope {
     }
 }
 
-/// How a `HotkeyAction` appears in the menu and the Shortcuts tab, which
+/// How a `UserAction` appears in the menu and the Shortcuts tab, which
 /// list the same actions (see ``ActionSection``).
-extension HotkeyAction {
+extension UserAction {
     /// The title: the command's, or the app picker's.
     var title: String {
         switch self {

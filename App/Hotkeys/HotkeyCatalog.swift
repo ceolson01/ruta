@@ -74,7 +74,7 @@ final class HotkeyCatalog {
     /// The entry that performs `action`, for the menu and Settings, which
     /// show its shortcut or a recorder for it. Nil when there's none, as for
     /// a group the catalog hasn't caught up with yet.
-    func entry(for action: HotkeyAction) -> HotkeyEntry? {
+    func entry(for action: UserAction) -> HotkeyEntry? {
         entries.first { $0.action == action }
     }
 
@@ -275,7 +275,7 @@ final class HotkeyCatalog {
     /// in `Presentation.swift` reaches the menu, the Shortcuts tab and the
     /// clash alert together.
     private static func entry(
-        _ action: HotkeyAction, named name: String, default key: KeyboardShortcuts.Key?,
+        _ action: UserAction, named name: String, default key: KeyboardShortcuts.Key?,
         plus extra: NSEvent.ModifierFlags = []
     ) -> HotkeyEntry {
         let initial = key.map { KeyboardShortcuts.Shortcut($0, modifiers: controlOption.union(extra)) }

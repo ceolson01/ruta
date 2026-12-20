@@ -1,14 +1,4 @@
 import KeyboardShortcuts
-import RutaCore
-
-/// What pressing a hotkey does.
-enum HotkeyAction: Hashable, Sendable {
-    /// Carry out a command through the dispatcher.
-    case command(RutaCommand)
-    /// Open the "pick apps to tile" panel, or close it when it's open. UI
-    /// only, so not a `RutaCommand`.
-    case toggleAppPicker
-}
 
 /// One rebindable hotkey: its KeyboardShortcuts name (which stores the key
 /// combination in UserDefaults), what it's called, and what it does.
@@ -26,7 +16,7 @@ struct HotkeyEntry: Hashable, Identifiable, Sendable {
     /// refuses a clash names the hotkey by it.
     let title: String
     /// What pressing it does.
-    let action: HotkeyAction
+    let action: UserAction
 
     /// `Identifiable` conformance: the name is unique.
     var id: String { name.rawValue }
