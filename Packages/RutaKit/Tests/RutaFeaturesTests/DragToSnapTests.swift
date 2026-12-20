@@ -321,7 +321,18 @@ struct DragToSnapTests {
         harness.configuration.update { $0.snap.snapAreas.isEnabled = false }
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview == nil }
         #expect(harness.dragToSnap.phase == .idle)
+        // Nothing hears the mouse while Snap Areas is off.
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 0 }
+
+        // Back on before the button comes up: the release finds no drag to
+        // drop, because the drag was forgotten, not paused.
+        harness.configuration.update { $0.snap.snapAreas.isEnabled = true }
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 1 }
         harness.mouse.send(.released(Self.leftEdge))
+        // Mouse events are handled in order, so once this press is, the
+        // release before it has been too.
+        harness.mouse.send(.pressed(Self.middle))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
         #expect(harness.drops.requests.isEmpty)
     }
 
