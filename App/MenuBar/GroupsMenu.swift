@@ -9,37 +9,25 @@ struct GroupsMenu: View {
     @Environment(\.openSettings) private var openSettings
 
     var body: some View {
-        Menu("Groups", systemImage: TileScope.groupSymbolName) {
+        Menu {
             let groups = configController.config.groups
             if groups.isEmpty {
                 Text("No groups yet")
             } else {
                 ForEach(groups) { group in
-                    GroupMenuItem(group: group)
+                    ActionMenuItem(action: .command(.tile(.group(group.id))), title: group.displayName)
                 }
             }
             Divider()
             Button("Edit Groups…", systemImage: SettingsTab.groups.symbolName) {
                 SettingsOpener(openSettings)(tab: .groups)
             }
-        }
-    }
-}
-
-/// One group in the Groups submenu: tiles the group, showing its hotkey.
-private struct GroupMenuItem: View {
-    @Environment(\.performCommand) private var performCommand
-    @Environment(HotkeyCatalog.self) private var hotkeyCatalog
-
-    let group: AppGroup
-
-    var body: some View {
-        let command = RutaCommand.tile(.group(group.id))
-        HotkeyHintButton(
-            title: group.displayName, symbolName: command.symbolName,
-            hotkey: hotkeyCatalog.entry(for: .command(command))?.name
-        ) {
-            performCommand(command)
+        } label: {
+            Label {
+                Text("Groups")
+            } icon: {
+                Image(.tileGroup)
+            }
         }
     }
 }
