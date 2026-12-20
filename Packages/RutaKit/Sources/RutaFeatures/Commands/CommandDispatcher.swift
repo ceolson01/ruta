@@ -180,22 +180,19 @@ public final class CommandDispatcher {
     /// press, to decide whether to submit a ``RestoreSizeRequest``. Nil when:
     /// - Restoring the size is turned off
     ///   (``SnapAreaOptions/restoresSizeWhenDraggedAway``).
-    /// - The window isn't where Ruta's latest streak of moves left it
-    ///   (``RestoreFrames/restoreFrame(for:at:)``): Ruta never moved it, or
-    ///   someone else has since, so its current size is the user's own.
-    /// - The streak didn't change its size (it was only moved, centered,
-    ///   say), so there is nothing to give back.
+    /// - ``RestoreFrames/sizeToRestore(for:at:)`` finds none: the window
+    ///   isn't where Ruta's latest streak of moves left it (Ruta never moved
+    ///   it, or someone else has since), its size isn't one Ruta chose by
+    ///   placing it (the user made it larger or smaller since, say), or the
+    ///   streak didn't change its size, so there is nothing to give back.
     ///
     /// Answers at once from what the dispatcher remembers, without reading
     /// any window: `frame` is the fresh reading. The request checks the
     /// streak again when it runs, in case a command queued before it moved
     /// the window meanwhile.
     public func sizeToRestore(for window: WindowID, at frame: CGRect) -> CGSize? {
-        guard configuration.config.snap.snapAreas.restoresSizeWhenDraggedAway,
-            let restoreFrame = restoreFrames.restoreFrame(for: window, at: frame),
-            !FrameMatch.matches(restoreFrame.size, frame.size)
-        else { return nil }
-        return restoreFrame.size
+        guard configuration.config.snap.snapAreas.restoresSizeWhenDraggedAway else { return nil }
+        return restoreFrames.sizeToRestore(for: window, at: frame)
     }
 
     // MARK: Running
@@ -256,8 +253,9 @@ public final class CommandDispatcher {
     ///
     /// ## Checked again
     /// The size was looked up as the drag began (``sizeToRestore(for:at:)``),
-    /// but a command queued before this request may have moved the window
-    /// since. So the streak is checked again against the frame at the press,
+    /// but a command queued before this request may have moved or resized
+    /// the window since. So the streak is checked again against the frame at
+    /// the press (``RestoreFrames/sizeToRestore(for:at:)``),
     /// and the window is read fresh, the way a drop is
     /// (``SnapDropRules/window(_:ownedBy:from:)``: only its app's windows,
     /// and never an ignored app's).
@@ -271,8 +269,8 @@ public final class CommandDispatcher {
     /// fight the user's hand.
     private func run(_ request: RestoreSizeRequest) async {
         let id = request.window.description
-        guard let restoreFrame = restoreFrames.restoreFrame(for: request.window, at: request.frameAtPress) else {
-            logger.info("Leaving \(id, privacy: .public) at its size: it's no longer where Ruta left it")
+        guard let size = restoreFrames.sizeToRestore(for: request.window, at: request.frameAtPress) else {
+            logger.info("Leaving \(id, privacy: .public) at its size: no longer where Ruta left it, or its own size")
             return
         }
         let window: WindowSnapshot
@@ -287,15 +285,15 @@ public final class CommandDispatcher {
             logger.info("Leaving \(id, privacy: .public) at its size: it's being resized, not dragged")
             return
         }
-        guard !FrameMatch.matches(window.frame.size, restoreFrame.size) else {
+        guard !FrameMatch.matches(window.frame.size, size) else {
             logger.debug("Leaving \(id, privacy: .public) at its size: it already has its own")
             return
         }
 
-        let frame = DragAwayResize.frame(
-            resizing: window.frame, to: restoreFrame.size, grabbedAt: request.grabOffset)
-        // Straight to the mover: apply(_:to:) would record the move for
-        // Undo and Restore, which this must not be (see above).
+        let frame = DragAwayResize.frame(resizing: window.frame, to: size, grabbedAt: request.grabOffset)
+        // Straight to the mover: apply(_:to:sizing:recordingUndo:) would
+        // record the move for Undo and Restore, which this must not be (see
+        // above).
         let report = await mover.apply(LayoutPlan([Placement(windowID: window.id, frame: frame)]))
         switch report.outcomes[window.id] {
         case .placed(let actualFrame):
@@ -352,7 +350,7 @@ public final class CommandDispatcher {
         }
 
         let plan = LayoutPlan([Placement(windowID: window.id, frame: target)])
-        let report = await apply(plan, to: [window])
+        let report = await apply(plan, to: [window], sizing: MoveSizing(action))
         cycle.record(
             command, variant: variant, of: variantCount, leavingWindowsAt: Self.frames(of: [window], after: report))
         return .applied(AppliedLayout(plan: plan, report: report, variant: variant))
@@ -395,7 +393,7 @@ public final class CommandDispatcher {
         // Undo and Restore remember the window where it was before the drag,
         // not where it was dropped: see WindowSnapRequest.frameBeforeDrag.
         let before = request.frameBeforeDrag.map { window.withFrame($0) } ?? window
-        let report = await apply(plan, to: [before])
+        let report = await apply(plan, to: [before], sizing: MoveSizing(request.action))
         cycle.record(
             command, variant: SnapDropRules.variant, of: rules.planner.variantCount(for: request.action),
             leavingWindowsAt: Self.frames(of: [window], after: report))
@@ -410,7 +408,9 @@ public final class CommandDispatcher {
             throw .nothingToDo(.noRestoreFrame)
         }
         let plan = LayoutPlan([Placement(windowID: window.id, frame: frame)])
-        let report = await apply(plan, to: [window])
+        // The user's own frame, so their own size. (A restore that happened
+        // ends the streak just below, so the mark is never asked about.)
+        let report = await apply(plan, to: [window], sizing: .chosenByUser)
         // Only a restore that happened ends the streak. A window that didn't
         // move (its app was busy, say) is still where Ruta left it, and the
         // next Restore must still know where to send it.
@@ -439,7 +439,7 @@ public final class CommandDispatcher {
         let variant = cycle.variant(for: command, windowsAt: Self.frames(of: target.windows))
         let tile = planner.plan(windows: target.windows, in: target.area, variant: variant, appOrder: target.appOrder)
 
-        let report = await apply(tile.layout, to: target.windows)
+        let report = await apply(tile.layout, to: target.windows, sizing: .chosenByRuta)
         cycle.record(
             command, variant: tile.variant, of: tile.variantCount,
             leavingWindowsAt: Self.frames(of: target.windows, after: report))
@@ -490,7 +490,8 @@ public final class CommandDispatcher {
             case .ready(let moves):
                 history.remove(at: index)
                 let plan = LayoutPlan(moves.map { Placement(windowID: $0.window, frame: $0.before) })
-                let report = await apply(plan, to: reader.snapshots(of: moves), recordingUndo: false)
+                let report = await apply(
+                    plan, to: reader.snapshots(of: moves), sizing: .asBefore, recordingUndo: false)
                 return .applied(AppliedLayout(plan: plan, report: report))
             case .unreadable(let owners):
                 if await reader.isAnyRunning(owners) {
@@ -590,8 +591,12 @@ public final class CommandDispatcher {
 
     /// Applies `plan` to `windows` (as they were just read) and remembers the
     /// moves for restore and, unless `recordingUndo` is false, for undo.
+    ///
+    /// - Parameter sizing: Who chose the size the moves leave the windows at,
+    ///   which ``RestoreFrames`` keeps so that only a window at a size Ruta
+    ///   chose gets its own size back when it's dragged away.
     private func apply(
-        _ plan: LayoutPlan, to windows: [WindowSnapshot], recordingUndo: Bool = true
+        _ plan: LayoutPlan, to windows: [WindowSnapshot], sizing: MoveSizing, recordingUndo: Bool = true
     ) async
         -> ApplyReport
     {
@@ -600,7 +605,7 @@ public final class CommandDispatcher {
         if recordingUndo {
             history.record(moves)
         }
-        restoreFrames.record(moves)
+        restoreFrames.record(moves, sizing: sizing)
         return report
     }
 

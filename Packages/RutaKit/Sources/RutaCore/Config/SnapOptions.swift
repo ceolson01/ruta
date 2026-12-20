@@ -33,9 +33,11 @@ public struct SnapAreaOptions: Hashable, Sendable, Codable {
     /// as the user drags it away, as with macOS's own tiling.
     ///
     /// "Its own size" is the size it had before Ruta's latest streak of
-    /// moves, the one Restore would give it. It only applies while Snap
-    /// Areas is on, because that's the only time Ruta watches the mouse and
-    /// can see a window being dragged.
+    /// moves, the one Restore would give it. Only a window still at a size
+    /// Ruta chose gets it back: one the user has made larger or smaller
+    /// since keeps the size they gave it. It only applies while Snap Areas
+    /// is on, because that's the only time Ruta watches the mouse and can
+    /// see a window being dragged.
     public var restoresSizeWhenDraggedAway: Bool
 
     /// Drag-to-snap options; by default it's on, in every zone, and a

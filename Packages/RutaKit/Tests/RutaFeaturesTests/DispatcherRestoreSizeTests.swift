@@ -69,6 +69,44 @@ struct DispatcherRestoreSizeTests {
         #expect(harness.dispatcher.sizeToRestore(for: first, at: centered) == nil)
     }
 
+    @Test("Made larger or smaller after a snap, the size is the user's: none to get back")
+    func snapThenResize() async throws {
+        for step in [SnapAction.larger, .smaller] {
+            let harness = await harness()
+            _ = try await snapLeft(harness)
+            _ = try await harness.applied(.snap(step))
+            let resized = try #require(harness.desktop.frame(of: 1))
+            #expect(harness.dispatcher.sizeToRestore(for: first, at: resized) == nil, "\(step)")
+        }
+    }
+
+    @Test("Centered after a snap, it's still a size Ruta chose")
+    func snapThenCenter() async throws {
+        let harness = await harness()
+        let (original, _) = try await snapLeft(harness)
+        _ = try await harness.applied(.snap(.center))
+        let centered = try #require(harness.desktop.frame(of: 1))
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: centered) == original.size)
+    }
+
+    @Test("Made larger on its own, the size is the user's")
+    func largerAlone() async throws {
+        let harness = await harness()
+        _ = try await harness.applied(.snap(.larger))
+        let larger = try #require(harness.desktop.frame(of: 1))
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: larger) == nil)
+    }
+
+    @Test("Made larger, then snapped: the size from before both comes back")
+    func largerThenSnap() async throws {
+        let harness = await harness()
+        let original = try #require(harness.desktop.frame(of: 1))
+        _ = try await harness.applied(.snap(.larger))
+        _ = try await harness.applied(.snap(.leftHalf))
+        let snapped = try #require(harness.desktop.frame(of: 1))
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == original.size)
+    }
+
     @Test("Turned off in Settings, no window has a size to get back")
     func turnedOff() async throws {
         let harness = await harness()
