@@ -38,6 +38,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return .terminateLater
     }
 
+    /// Keeps Ruta running when its last window closes: it's a menu bar app,
+    /// and its hotkeys work with no window open.
+    ///
+    /// SwiftUI otherwise quits the app when the onboarding or Settings window
+    /// closes. It treats a menu bar extra as keeping the app open only when
+    /// the extra can't be hidden. Ruta's can be (the General setting "Show
+    /// menu bar icon" binds `MenuBarExtra(isInserted:)`), so SwiftUI counts
+    /// it out even while the icon is showing. A test app with Ruta's scenes
+    /// quit when either window closed, and only removing `isInserted:`
+    /// changed that. Answering here applies whether the icon shows or not.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        false
+    }
+
     /// Opening Ruta again (from Finder, Spotlight or the Dock) shows
     /// Settings. That's the way back when the menu bar icon is hidden: the
     /// General tab's "Show menu bar icon" setting brings it back.
