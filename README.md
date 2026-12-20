@@ -42,9 +42,12 @@ Both builds are signed with your team, so the permission survives rebuilds.
    paste.
 3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**,
    the plain button on the left (macOS highlights **Choose Apps** instead), so Ruta can arrange
-   every app's windows. macOS's warning is generic. Ruta only reads window
-   positions and sizes and moves windows. It never reads what's in them. **Choose Apps** also
-   works, but then Ruta skips the windows of every app you didn't pick.
+   every app's windows. A second sheet then lists everything the permission allows, and
+   **Allow** stays off until you click OK on each item. It's broad because macOS can't limit
+   Accessibility to window positions: the same API can read and operate any app's interface.
+   Ruta uses it to read window positions, sizes and titles, and to move and resize windows,
+   nothing else. **Choose Apps** also works, but then Ruta skips the windows of every app you
+   didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it.
 
