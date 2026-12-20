@@ -21,10 +21,25 @@ enum MoveSizing: Hashable, Sendable {
     case chosenByUser
     /// The move says nothing new about the size, so whoever chose it before
     /// still did: centering and moving to another display keep the size the
-    /// window had, and undo puts back an earlier layout. (Undo could be
-    /// putting back either kind of size; the streak keeps what it knew
-    /// rather than guess.)
+    /// window had.
     case asBefore
+    /// Ruta can't tell who chose the size, so it's treated as the user's.
+    /// Undo moves this way: it puts back an earlier frame, and that
+    /// frame's size could be either kind.
+    ///
+    /// Telling would take history Ruta doesn't keep. ``UndoHistory``
+    /// remembers frames, not who chose them, and a streak keeps only its
+    /// latest mark, not the one before each move. So undoing a snap made
+    /// after Make Larger, back to the user's larger size, looks just like
+    /// undoing one snap made after another, back to a size Ruta chose.
+    ///
+    /// Treating it as the user's is the safe side. When that's wrong, the
+    /// worst is that a window dragged away after undoing one snap into
+    /// another keeps the size the snap gave it, as with the setting off.
+    /// Treating it as Ruta's, when that's wrong, would let a drag take away
+    /// a size the user chose, and that resize is part of the drag, not a
+    /// command, so neither Undo nor Restore could bring it back.
+    case unknown
 
     /// Who chose the size `action` leaves a window at.
     ///
@@ -45,7 +60,7 @@ enum MoveSizing: Hashable, Sendable {
     func leavesRutasSize(after wasRutas: Bool) -> Bool {
         switch self {
         case .chosenByRuta: true
-        case .chosenByUser: false
+        case .chosenByUser, .unknown: false
         case .asBefore: wasRutas
         }
     }

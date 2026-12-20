@@ -74,9 +74,11 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
      The streak ends only when Restore actually moved the window back. Each streak also marks
      whether the size it left the window at is one Ruta chose (`MoveSizing`, passed with every
      move the dispatcher records): snaps that fill part of the screen, drops and grid tiles set
-     it; Make Larger and Make Smaller clear it; center, display moves and undo leave it as it
-     was. Drag-to-snap goes by both, through the dispatcher, to give a window dragged away its
-     own size back (see Drag-to-snap below).
+     it; Make Larger and Make Smaller clear it; center and display moves leave it as it was.
+     Undo clears it too (`MoveSizing.unknown`): it can't tell whose size it puts back, and
+     taking away a size the user chose would be worse than keeping one Ruta chose. Drag-to-snap
+     goes by both, through the dispatcher, to give a window dragged away its own size back (see
+     Drag-to-snap below).
    - `CycleTracker` lets the same command again cycle to the next variant (a different shape
      or order), but only if the windows are still where the last plan put them.
 8. The command ends in a `CommandOutcome` (applied, nothing to do and why, needs

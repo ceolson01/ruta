@@ -21,11 +21,14 @@ import RutaCore
 /// Each streak also keeps a mark: whether the size its latest move left the
 /// window at is one Ruta chose by placing it (see ``MoveSizing``). A snap
 /// that fills a set part of the screen, a drop on a snap zone and a grid
-/// tile set it; Make Larger and Make Smaller clear it; centering, moving to
-/// another display and undo leave it as it was. A streak starts out
-/// cleared, because the size the window had before it was the user's own.
-/// Only a window at a size Ruta chose gets its own size back when it's
-/// dragged away (``sizeToRestore(for:at:)``).
+/// tile set it; Make Larger and Make Smaller clear it; centering and moving
+/// to another display leave it as it was. Undo clears it too: it can't tell
+/// whether the size it puts back was Ruta's or the user's, so it plays safe
+/// (``MoveSizing/unknown``), at the cost of keeping a size Ruta chose after
+/// undoing one snap into another. A streak starts out cleared, because the
+/// size the window had before it was the user's own. Only a window at a
+/// size Ruta chose gets its own size back when it's dragged away
+/// (``sizeToRestore(for:at:)``).
 ///
 /// ## When it's asked
 /// Nothing here listens for window events. Every question comes with the

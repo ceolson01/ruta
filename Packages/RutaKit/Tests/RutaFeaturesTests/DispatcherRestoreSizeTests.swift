@@ -126,6 +126,37 @@ struct DispatcherRestoreSizeTests {
         #expect(await sizeAfterDraggingAway(1, at: snapped, in: harness) == original.size)
     }
 
+    @Test("Made larger, snapped, then undone: back at the user's larger size, which it keeps")
+    func largerThenSnapThenUndo() async throws {
+        let harness = await harness()
+        _ = try await harness.applied(.snap(.larger))
+        let larger = try #require(harness.desktop.frame(of: 1))
+        _ = try await harness.applied(.snap(.leftHalf))
+        _ = try await harness.applied(.undoLayout)
+        #expect(harness.desktop.frame(of: 1) == larger)
+
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: larger))
+        #expect(!(await restoreSize(1, at: larger, in: harness)))
+        #expect(harness.desktop.frame(of: 1) == larger)
+    }
+
+    @Test("Snapped twice, then undone: no size to get back, though Ruta chose it, since Undo can't tell")
+    func snapThenSnapThenUndo() async throws {
+        let harness = await harness()
+        let (original, snapped) = try await snapLeft(harness)
+        _ = try await harness.applied(.snap(.rightHalf))
+        _ = try await harness.applied(.undoLayout)
+        #expect(harness.desktop.frame(of: 1) == snapped)
+        // The trade-off for never taking away a size the user chose: the
+        // left half is Ruta's, but after Undo it's kept like the user's.
+        #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: snapped))
+        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(harness.desktop.frame(of: 1) == snapped)
+        // Restore still knows the way home: Undo continued the streak.
+        _ = try await harness.applied(.restore)
+        #expect(harness.desktop.frame(of: 1) == original)
+    }
+
     @Test("Turned off in Settings, no window has a size to get back")
     func turnedOff() async throws {
         let harness = await harness()

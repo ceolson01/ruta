@@ -555,8 +555,11 @@ public final class CommandDispatcher {
             case .ready(let moves):
                 history.remove(at: index)
                 let plan = LayoutPlan(moves.map { Placement(windowID: $0.window, frame: $0.before) })
+                // Undo can't tell whether the size it puts back was Ruta's
+                // or the user's, so it counts as the user's: see
+                // MoveSizing.unknown.
                 let report = await apply(
-                    plan, to: reader.snapshots(of: moves), sizing: .asBefore, recordingUndo: false)
+                    plan, to: reader.snapshots(of: moves), sizing: .unknown, recordingUndo: false)
                 return .applied(AppliedLayout(plan: plan, report: report))
             case .unreadable(let owners):
                 if await reader.isAnyRunning(owners) {

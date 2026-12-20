@@ -309,6 +309,17 @@ struct RestoreFramesTests {
         #expect(users.sizeToRestore(for: id, at: movedOver) == nil)
     }
 
+    @Test("A move that can't tell whose size it leaves, as undo's, clears the mark but continues the streak")
+    func unknownClearsMark() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        frames.record([move(from: leftHalf, to: rightHalf)], sizing: .chosenByRuta)
+        // Undo puts the left half back.
+        frames.record([move(from: rightHalf, to: leftHalf)], sizing: .unknown)
+        #expect(frames.sizeToRestore(for: id, at: leftHalf) == nil)
+        #expect(frames.restoreFrame(for: id, at: leftHalf) == home)
+    }
+
     @Test("A new streak after a move by someone else starts from the user's own size")
     func newStreakForgetsMark() {
         var frames = RestoreFrames()
@@ -347,12 +358,13 @@ struct MoveSizingTests {
         }
     }
 
-    @Test("Each kind decides the mark, or keeps the one before")
+    @Test("Each kind decides the mark, or keeps the one before; a size no one can vouch for is the user's")
     func marks() {
         for wasRutas in [false, true] {
             #expect(MoveSizing.chosenByRuta.leavesRutasSize(after: wasRutas))
             #expect(!MoveSizing.chosenByUser.leavesRutasSize(after: wasRutas))
             #expect(MoveSizing.asBefore.leavesRutasSize(after: wasRutas) == wasRutas)
+            #expect(!MoveSizing.unknown.leavesRutasSize(after: wasRutas))
         }
     }
 }
