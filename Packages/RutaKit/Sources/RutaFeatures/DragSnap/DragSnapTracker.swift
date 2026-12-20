@@ -127,8 +127,9 @@ struct DragSnapTracker {
     struct WindowRead: Hashable {
         /// The press the read was for.
         let press: Int
-        /// The window, if Ruta may snap it: eligible for layout, and not an
-        /// ignored app's. Nil otherwise, or if it couldn't be read.
+        /// The window, if a drop may snap it (``SnapDropRules``): eligible
+        /// for layout, and not an ignored app's. Nil otherwise, or if it
+        /// couldn't be read.
         let window: WindowSnapshot?
         /// The displays and zones as they are now.
         let zones: DropZones
@@ -349,9 +350,9 @@ extension DragSnapTracker.Press {
 /// Where a dragged window can be dropped: the displays as they are, and the
 /// zones that are turned on.
 ///
-/// Read once, when a drag begins, so a change to the zones in Settings
-/// applies from the next drag. The displays are read again if they change
-/// mid-drag.
+/// Read once, when the pressed window starts moving, so a change to the
+/// zones in Settings applies from the next drag. The displays are read
+/// again if they change mid-drag.
 struct DropZones: Hashable {
     /// Every connected display.
     var layout: ScreenLayout
