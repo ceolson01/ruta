@@ -3,8 +3,8 @@ import RutaFeatures
 import SwiftUI
 
 /// The General tab's "Open at login" switch, with a line under it when
-/// macOS wants the user's OK or a change didn't happen (see
-/// ``LaunchAtLoginNotice``).
+/// macOS wants the user's OK, when the user is back from Login Items, or
+/// when a change didn't happen (see ``LaunchAtLoginNotice``).
 ///
 /// The system's login items are the source of truth, so the section reads
 /// them again when it appears and when the user comes back to Ruta, in case
