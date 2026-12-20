@@ -35,6 +35,8 @@ final class AppEnvironment {
     let accessibility: AccessibilityStatus
     /// Every hotkey, built-in and per group.
     let hotkeys: HotkeyCatalog
+    /// Whether Ruta opens at login.
+    let launchAtLogin: LaunchAtLogin
     /// The "pick apps to tile" panel.
     let appPicker: AppPickerController
     /// Opens the Settings and onboarding windows from outside SwiftUI.
@@ -90,6 +92,7 @@ final class AppEnvironment {
         self.settingsCompanion = SystemSettingsCompanion(events: eventMonitor, accessibility: accessibility)
         self.dispatcher = dispatcher
         self.hotkeys = hotkeys
+        self.launchAtLogin = LaunchAtLogin(loginItem: MainAppLoginItem())
         self.scenes = scenes
         self.appPicker = appPicker
         self.feedback = CommandFeedback(dispatcher: dispatcher, scenes: scenes)
