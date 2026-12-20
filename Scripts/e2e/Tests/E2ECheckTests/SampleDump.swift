@@ -7,6 +7,7 @@ import Foundation
 /// than computed, so a mistake in ``ExpectedLayout`` can't hide itself.
 enum SampleDump {
     static let host = "com.curtisolson.ruta-e2e-host"
+    static let host2 = "com.curtisolson.ruta-e2e-host2"
 
     /// A 1728×1117 display whose visible frame starts below a 37 pt menu bar.
     static let display = """
@@ -24,14 +25,16 @@ enum SampleDump {
     }
 
     /// A dump of host windows "E2E 1"…, the last command, and optionally a layout.
+    /// `owners` gives each window's bundle ID, in order; windows past its end
+    /// belong to ``host``.
     static func make(
-        frames: [Frame], focused: Int = 1, accessibility: String = "allApps",
+        frames: [Frame], owners: [String] = [], focused: Int = 1, accessibility: String = "allApps",
         command: String, outcome: String = "applied",
         shape: (rows: Int, columns: Int)? = nil, variant: Int = 0, failures: [Int: String] = [:]
     ) throws -> Dump {
         let windows = frames.enumerated().map { index, frame in
             """
-            {"app":{"bundleID":"\(host)","name":"Ruta E2E Host","pid":900},"frame":\(frame.json),
+            {"app":{"bundleID":"\(owners.indices.contains(index) ? owners[index] : host)","name":"Ruta E2E Host","pid":900},"frame":\(frame.json),
              "id":\(100 + index),"isFocused":\(index + 1 == focused),"title":"E2E \(index + 1)"}
             """
         }
@@ -71,6 +74,18 @@ enum SampleDump {
         Frame(x: 868, y: 402, width: 852, height: 350),
         Frame(x: 8, y: 760, width: 852, height: 349),
         Frame(x: 868, y: 760, width: 852, height: 349),
+    ]
+
+    /// Eight windows in a 2×4 grid, 1712 wide: cells are 422×528.
+    static let eightInTwoByFour: [Frame] = [
+        Frame(x: 8, y: 45, width: 422, height: 528),
+        Frame(x: 438, y: 45, width: 422, height: 528),
+        Frame(x: 868, y: 45, width: 422, height: 528),
+        Frame(x: 1298, y: 45, width: 422, height: 528),
+        Frame(x: 8, y: 581, width: 422, height: 528),
+        Frame(x: 438, y: 581, width: 422, height: 528),
+        Frame(x: 868, y: 581, width: 422, height: 528),
+        Frame(x: 1298, y: 581, width: 422, height: 528),
     ]
 
     /// Five windows in 2×3: the focused one (first) takes the whole left column.

@@ -14,12 +14,16 @@ struct DumpWatcherTests {
         return directory.appending(path: "windows.json")
     }
 
+    /// What the stand-in writes as the fresh dump.
     private static let json = Data(
         #"{"schemaVersion":1,"accessibility":"allApps","displays":[],"windows":[]}"#.utf8)
+    /// An earlier dump, different in content so a test can tell which it read.
+    private static let staleJSON = Data(
+        #"{"schemaVersion":1,"accessibility":"none","displays":[],"windows":[]}"#.utf8)
 
     /// What Ruta does: write a temporary file, then rename it over the dump.
-    private static func replaceAtomically(_ url: URL) throws {
-        try json.write(to: url, options: .atomic)
+    private static func replaceAtomically(_ url: URL, with data: Data = json) throws {
+        try data.write(to: url, options: .atomic)
     }
 
     @Test("A dump written after the request is returned")
@@ -34,11 +38,24 @@ struct DumpWatcherTests {
     @Test("A dump from before the request doesn't count; the next one does")
     func staleDumpIgnored() async throws {
         let url = try scratchFile()
-        try Self.replaceAtomically(url)
+        try Self.replaceAtomically(url, with: Self.staleJSON)
         let watcher = try DumpWatcher(fileURL: url)
-        // The request writes nothing at first: the old file must not satisfy the wait.
-        _ = try await watcher.dump(timeout: 5) {
+        // The request writes nothing at first: the old file must not satisfy
+        // the wait. The result has the fresh content, never the stale one.
+        let dump = try await watcher.dump(timeout: 5) {
             Task { try? Self.replaceAtomically(url) }
+        }
+        #expect(dump.accessibility == "allApps")
+        await watcher.stop()
+    }
+
+    @Test("An existing dump and a request that writes nothing time out")
+    func staleDumpAloneTimesOut() async throws {
+        let url = try scratchFile()
+        try Self.replaceAtomically(url, with: Self.staleJSON)
+        let watcher = try DumpWatcher(fileURL: url)
+        await #expect(throws: E2EError.self) {
+            try await watcher.dump(timeout: 0.3) {}
         }
         await watcher.stop()
     }

@@ -4,7 +4,17 @@ import Foundation
 /// The window host (`Scripts/e2e/WindowHost`), launched as a child process and
 /// spoken to over stdin and stdout.
 actor HostApp {
-    static let bundleID = "com.curtisolson.ruta-e2e-host"
+    /// The first host's bundle ID: the one the single-app scenarios tile.
+    static let firstBundleID = "com.curtisolson.ruta-e2e-host"
+    /// The second host: the same program in a second bundle (`run.sh` makes
+    /// it), so Ruta sees two apps. That's how the cross-app scenario mixes
+    /// apps without moving a window of the user's.
+    static let secondBundleID = "com.curtisolson.ruta-e2e-host2"
+
+    /// The bundle ID this host's app runs under.
+    let bundleID: String
+    /// What its windows' titles start with, before the number.
+    let titlePrefix: String
 
     private let appURL: URL
     private let process = Process()
@@ -16,11 +26,13 @@ actor HostApp {
 
     /// Starts the host app at `appURL` with `windowCount` windows. It reports
     /// on stdout when they're on screen: see ``waitUntilReady(windowCount:)``.
-    init(appURL: URL, windowCount: Int) throws {
+    init(appURL: URL, bundleID: String = HostApp.firstBundleID, titlePrefix: String = "E2E", windowCount: Int) throws {
         self.appURL = appURL
+        self.bundleID = bundleID
+        self.titlePrefix = titlePrefix
         let output = Pipe()
         process.executableURL = appURL.appending(path: "Contents/MacOS/WindowHost")
-        process.arguments = [String(windowCount)]
+        process.arguments = [String(windowCount), titlePrefix]
         process.standardInput = input
         process.standardOutput = output
 
@@ -49,7 +61,8 @@ actor HostApp {
     }
 
     /// Closes the window titled `title`, and suspends until the host says it did.
-    func closeWindow(titled title: String) async throws {
+    func closeWindow(number: Int) async throws {
+        let title = "\(titlePrefix) \(number)"
         try send("close \(title)")
         try await waitForLine("closed \(title)", timeout: 10)
     }
@@ -59,23 +72,39 @@ actor HostApp {
     /// The host asks for focus itself, but an app started from a terminal
     /// can't always take it, so this asks the system as well (the same request
     /// as clicking its Dock icon).
+    ///
+    /// The listener goes in *before* the request. Activation can land before
+    /// `openApplication` returns, and a notification posted while nobody
+    /// listens is gone for good, which would turn a fast success into a
+    /// five-second timeout.
     func activate() async throws {
         guard !isFrontmost else { return }
         let pid = process.processIdentifier
+        let (activations, continuation) = AsyncStream.makeStream(of: pid_t.self)
+        let center = NSWorkspace.shared.notificationCenter
+        // `addObserver` registers at once, unlike an async sequence of
+        // notifications, which may only start listening when first iterated.
+        let observer = center.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: nil
+        ) { note in
+            let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            if let activated = app?.processIdentifier { continuation.yield(activated) }
+        }
+        defer {
+            center.removeObserver(observer)
+            continuation.finish()
+        }
+
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
         _ = try await NSWorkspace.shared.openApplication(at: appURL, configuration: configuration)
         do {
             try await withDeadline(5, waitingFor: "the host to come to the front") {
-                let activations = NSWorkspace.shared.notificationCenter.notifications(
-                    named: NSWorkspace.didActivateApplicationNotification)
-                for await note in activations {
-                    let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
-                    if app?.processIdentifier == pid { return }
-                }
+                for await activated in activations where activated == pid { return }
             }
         } catch {
-            // The activation may have landed before the wait began.
+            // The activation may have been announced before the host was the
+            // process the system meant; ask what's in front now.
             guard isFrontmost else {
                 let front = NSWorkspace.shared.frontmostApplication?.localizedName ?? "another app"
                 throw E2EError("The host couldn't take focus; \(front) is still in front.")

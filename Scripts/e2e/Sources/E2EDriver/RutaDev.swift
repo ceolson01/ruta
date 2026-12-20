@@ -32,8 +32,18 @@ struct RutaDev: Sendable {
     ///
     /// The dump waits in Ruta's command queue, so it can't describe a state
     /// from before the command.
-    func run(_ command: String) async throws -> Dump {
-        try await open("\(Self.scheme)://run?command=\(command)")
+    ///
+    /// - Parameter parameters: What the command takes besides its name, such
+    ///   as `apps` for `tile-apps`. Values are percent-encoded here.
+    func run(_ command: String, parameters: KeyValuePairs<String, String> = [:]) async throws -> Dump {
+        var components = URLComponents()
+        components.scheme = Self.scheme
+        components.host = "run"
+        components.queryItems =
+            [URLQueryItem(name: "command", value: command)]
+            + parameters.map { URLQueryItem(name: $0.key, value: $0.value) }
+        guard let url = components.url else { throw E2EError("Can't make a URL for \(command).") }
+        try await open(url.absoluteString)
         return try await dump()
     }
 

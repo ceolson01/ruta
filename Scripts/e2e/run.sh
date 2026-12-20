@@ -14,16 +14,29 @@ bin="$(swift build --configuration release --show-bin-path)"
 # The host has to be an app bundle: macOS only treats a process as a regular
 # app, with a bundle ID and windows that can be focused, when it's in one.
 # Ad-hoc signed (`-`), which needs no certificate and is enough to run locally.
+#
+# It's wrapped twice, under two bundle IDs, so Ruta sees two different apps and
+# the harness can tile across apps without touching the user's windows.
+wrap_host() {
+    local app="$1" bundle_id="$2" name="$3"
+    rm -rf "$app"
+    mkdir -p "$app/Contents/MacOS"
+    cp "$bin/WindowHost" "$app/Contents/MacOS/WindowHost"
+    cp WindowHost/Info.plist "$app/Contents/Info.plist"
+    /usr/libexec/PlistBuddy \
+        -c "Set :CFBundleIdentifier $bundle_id" \
+        -c "Set :CFBundleName $name" "$app/Contents/Info.plist"
+    codesign --force --sign - "$app"
+}
+
 host=".build/WindowHost.app"
-rm -rf "$host"
-mkdir -p "$host/Contents/MacOS"
-cp "$bin/WindowHost" "$host/Contents/MacOS/WindowHost"
-cp WindowHost/Info.plist "$host/Contents/Info.plist"
-codesign --force --sign - "$host"
+host2=".build/WindowHost2.app"
+wrap_host "$host" com.curtisolson.ruta-e2e-host "Ruta E2E Host"
+wrap_host "$host2" com.curtisolson.ruta-e2e-host2 "Ruta E2E Host 2"
 
 if [[ "${1:-}" == "--build-only" ]]; then
-    echo "Built $PWD/$host and $bin/ruta-e2e"
+    echo "Built $PWD/$host, $PWD/$host2 and $bin/ruta-e2e"
     exit 0
 fi
 
-exec "$bin/ruta-e2e" --host "$PWD/$host"
+exec "$bin/ruta-e2e" --host "$PWD/$host" --host2 "$PWD/$host2"
