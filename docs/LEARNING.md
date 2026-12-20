@@ -2,7 +2,8 @@
 
 A tour of the ideas this code uses, for reading it with no Swift background. Each topic says
 what the idea is, why Ruta uses it, and where to read it. Paths are from the repo root. The
-Swift code lives in `Packages/RutaKit/Sources` (shortened to `Sources/` below) and `App/`.
+Swift code lives in `Packages/RutaKit/Sources` and `App/`, and its tests in
+`Packages/RutaKit/Tests`. Below, `Sources/` and `Tests/` mean those two folders.
 
 The topics build on each other, so read them in order. A suggested path through the code is at
 the end.
@@ -68,7 +69,10 @@ and gives blocking Accessibility calls their own actor so they never freeze the 
 - `Sources/RutaFeatures/Commands/CommandDispatcher.swift` and `Support/SerialQueue.swift`: main
   actor code that runs commands strictly one at a time.
 - `Sources/RutaPlatform/LoginItem/MainAppLoginItem.swift` shows `@concurrent`, which runs a
-  function off the caller's actor.
+  function off the caller's actor. `register()` waits on a system service (XPC), which holds
+  a thread from Swift's shared pool while it waits. That's fine for one call that happens
+  rarely. Accessibility calls are frequent and each can block up to its timeout, so they get a thread
+  of their own (`AXActor`, below).
 - The concurrency table in `docs/ARCHITECTURE.md`.
 
 ## 4. The custom global actor `AXActor`
@@ -165,9 +169,9 @@ display.
 - `Tests/RutaFeaturesTests/Support/FakeDesktop.swift`, `FakePorts.swift`, `FakePointer.swift`,
   `FakeLoginItem.swift`, `DispatcherHarness.swift`: the fakes and the harness.
 - `Tests/RutaFeaturesTests/DispatcherSnapTests.swift`, `DragToSnapTests.swift`,
-  `LaunchAtLoginTests.swift`: use cases against the fakes.
-- `Scripts/e2e` goes the other way: a real desktop, run with `make e2e`. Its README explains
-  it.
+  `SnapDropRulesTests.swift`, `LaunchAtLoginTests.swift`: use cases against the fakes.
+- `Scripts/e2e` goes the other way: a real desktop, run with `make e2e`, with two host apps
+  so the checks span two apps. Its README explains it.
 
 ## 9. AppKit interop
 
@@ -206,7 +210,8 @@ private function, `_AXUIElementGetWindow`, gives windows a stable ID.
 **Read.**
 - `Sources/RutaPlatform/AX/AXElement.swift`, `AXAttribute.swift`: thin wrappers.
 - `Sources/RutaPlatform/Windows/AXWindowReader.swift`, `AXWindowMover.swift`: reading and
-  moving windows.
+  moving windows. `AXWindowReader` also keeps the windows it skipped and why, which the debug
+  dump lists (`docs/debug-dump.md`).
 - `Sources/RutaPlatform/Events/ApplicationObserver.swift`, `ApplicationObserverPool.swift`,
   `WindowTracker.swift`: one observer per app, and keeping them attached as apps come and go.
 - `Sources/RutaPlatform/Private/AXPrivate.swift`: the private declaration.
@@ -229,8 +234,11 @@ It has no main window: the menu, Settings and the welcome window are three scene
   reuses.
 - `App/Settings/SettingsView.swift`, `SettingsTab.swift`: the tabs.
 - `App/Onboarding/OnboardingWindow.swift`: the `Window` scene.
-- `App/Design/ActionIcon.swift`, `DiagramCanvas.swift`: the diagrams beside menu items, drawn
-  with SwiftUI's `Canvas`.
+- `App/Commands/UserAction.swift`: what a menu item, hotkey or Settings row does: a command, or
+  opening the app picker.
+- `App/Design/ActionIcon.swift`, `ActionIcon+Image.swift`, `DiagramCanvas.swift`: the diagrams
+  beside menu items, drawn with Core Graphics into a template image, one bitmap per screen
+  scale (`ActionIcon+Image.swift`).
 
 ## 12. XcodeGen and SwiftPM
 
@@ -265,9 +273,13 @@ it. Window titles can be private, so they are logged with `privacy: .private`.
 Read logs with the full path, `/usr/bin/log`, because a shell profile can define its own `log`:
 
 ```sh
-/usr/bin/log stream --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'
-/usr/bin/log stream --predicate 'subsystem == "com.curtisolson.Ruta.dev" && category == "ax"'
+/usr/bin/log stream --level info --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'
+/usr/bin/log stream --level info --predicate 'subsystem == "com.curtisolson.Ruta.dev" && category == "hotkeys"'
 ```
+
+`log stream` hides info and debug messages unless you ask. Ruta logs what happened (command
+outcomes, drag-to-snap drops, monitors starting) at info, why a window was skipped at debug
+(`--level debug`), and problems at error. For `log show`, add `--info` or `--debug`.
 
 ## 14. Code signing and privacy permissions
 
@@ -307,9 +319,11 @@ them as separate apps and each needs its own permission.
    `Environment/FeatureEnvironment.swift`, then `MenuBar/MenuBarContent.swift`.
 7. **The macOS edge.** `Sources/RutaPlatform/AX/AXActor.swift`, `AXElement.swift`,
    `Windows/AXWindowService.swift`, then `Events/ApplicationObserver.swift`.
-8. **A feature end to end.** Drag-to-snap: `Input/MouseEventMonitor.swift`,
+8. **A feature end to end.** Drag-to-snap:
+   `Sources/RutaPlatform/Input/MouseEventMonitor.swift`,
    `Sources/RutaFeatures/DragSnap/DragSnapTracker.swift`, `DragToSnap.swift`,
-   `App/Overlays/SnapPreview/`.
+   `Sources/RutaFeatures/Commands/SnapDropRules.swift` (the rule the preview and the drop
+   share), `App/Overlays/SnapPreview/`.
 9. **Config.** `Sources/RutaCore/Config/` and `Sources/RutaPlatform/Storage/`.
 10. **Signing and onboarding.** `Config/Signing.xcconfig.example`, `App/Onboarding/`.
 
