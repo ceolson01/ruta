@@ -76,14 +76,16 @@ struct DragSnapTrackerTests {
         #expect(tracker.handle(.windowMoved(pressed.id)) == nil)
     }
 
-    @Test("A resize reported before the read ends the press as a candidate")
-    func resizeBeforeRead() {
-        var tracker = trackerReadingWindow()
-        _ = tracker.handle(.windowChanged(pressed.id))
-        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
-        _ = tracker.handle(.dragged(to: leftEdge))
-        #expect(tracker.phase == .pressed)
-        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    @Test("A resize, minimize or close reported before the read ends the press as a candidate")
+    func changedBeforeRead() {
+        for change in [Input.windowResized(pressed.id), .windowMinimizedOrClosed(pressed.id)] {
+            var tracker = trackerReadingWindow()
+            _ = tracker.handle(change)
+            _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
+            _ = tracker.handle(.dragged(to: leftEdge))
+            #expect(tracker.phase == .pressed)
+            #expect(tracker.handle(.released(at: leftEdge)) == nil)
+        }
     }
 
     @Test("A size changed since the press is a resize, not a drag")
@@ -109,7 +111,17 @@ struct DragSnapTrackerTests {
         var tracker = trackerDragging()
         _ = tracker.handle(.dragged(to: leftEdge))
         #expect(tracker.phase == .over)
-        _ = tracker.handle(.windowChanged(pressed.id))
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .pressed)
+        #expect(tracker.hovered == nil)
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    }
+
+    @Test("Minimizing or closing the window during the drag ends it")
+    func minimizedDuringDrag() {
+        var tracker = trackerDragging()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.windowMinimizedOrClosed(pressed.id))
         #expect(tracker.phase == .pressed)
         #expect(tracker.hovered == nil)
         #expect(tracker.handle(.released(at: leftEdge)) == nil)
@@ -118,7 +130,8 @@ struct DragSnapTrackerTests {
     @Test("Another window changing during the drag doesn't matter")
     func otherWindowChanges() {
         var tracker = trackerDragging()
-        _ = tracker.handle(.windowChanged(WindowID(rawValue: 99)))
+        _ = tracker.handle(.windowResized(WindowID(rawValue: 99)))
+        _ = tracker.handle(.windowMinimizedOrClosed(WindowID(rawValue: 99)))
         #expect(tracker.phase == .dragging)
     }
 
@@ -255,7 +268,116 @@ struct DragSnapTrackerTests {
         #expect(tracker.handle(.windowMoved(pressed.id)) == .readWindow(pressed, press: 2))
     }
 
+    // MARK: Dragged away
+
+    /// The size the window had before Ruta placed it.
+    let ownSize = CGSize(width: 400, height: 300)
+
+    /// The request for the window's own size back: about the press, not the
+    /// moment the read came back.
+    var restoreRequest: RestoreSizeRequest {
+        RestoreSizeRequest(window: pressed.id, owner: F.terminal.pid, frameAtPress: pressed.frame, pressPoint: titleBar)
+    }
+
+    /// A tracker whose drag was confirmed with a size to get back.
+    func trackerRestoring() -> DragSnapTracker {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        return tracker
+    }
+
+    @Test("Without a size to get back, confirming the drag asks for nothing")
+    func noRestore() {
+        var tracker = trackerReadingWindow()
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
+        #expect(tracker.phase == .dragging)
+    }
+
+    @Test("Confirming a drag with a size to get back asks for it, from the press")
+    func restoreOnConfirmation() {
+        var tracker = trackerReadingWindow()
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        #expect(effect == .restoreSize(restoreRequest))
+        #expect(tracker.phase == .dragging)
+        // The grab is measured at the press: where the title bar was hit.
+        #expect(restoreRequest.grabOffset == CGPoint(x: 300, y: 10))
+    }
+
+    @Test("The preview goes by the window's own size, resized around the grabbed point")
+    func previewUsesRestoredSize() throws {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        let window = try #require(tracker.hovered?.window)
+        #expect(window.frame.size == ownSize)
+        #expect(
+            window.frame
+                == DragAwayResize.frame(resizing: moved.frame, to: ownSize, grabbedAt: restoreRequest.grabOffset))
+    }
+
+    @Test("Ruta's own resize doesn't end the drag, and the drop still remembers the frame at the press")
+    func dragSurvivesRestoreResize() {
+        var tracker = trackerRestoring()
+        #expect(tracker.handle(.windowResized(pressed.id)) == nil)
+        #expect(tracker.phase == .dragging)
+        _ = tracker.handle(.dragged(to: leftEdge))
+        // A resize reported late, or twice, changes nothing either.
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .over)
+
+        let expected = WindowSnapRequest(
+            window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+            frameBeforeDrag: pressed.frame)
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(expected))
+    }
+
+    @Test("Minimizing or closing the window still ends a drag that's getting its size back")
+    func minimizeEndsRestoringDrag() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.windowMinimizedOrClosed(pressed.id))
+        #expect(tracker.phase == .pressed)
+        #expect(tracker.hovered == nil)
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    }
+
+    @Test("A resize before the drag is confirmed is the user's, size to get back or not")
+    func resizeBeforeConfirmationWithRestore() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize))) == nil)
+        #expect(tracker.phase == .pressed)
+    }
+
+    @Test("Released outside every zone, nothing more is asked: the size was asked for already")
+    func dropOutsideAfterRestore() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: middle))
+        #expect(tracker.handle(.released(at: middle)) == nil)
+        #expect(tracker.phase == .idle)
+    }
+
     // MARK: A quick flick
+
+    @Test("A flick let go outside every zone gets the window its own size back")
+    func flickAwayRestores() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: middle))
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        #expect(effect == .restoreSize(restoreRequest))
+        #expect(tracker.phase == .idle)
+    }
+
+    @Test("A flick let go in a zone snaps there, with no size given back first")
+    func flickIntoZoneSnaps() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: leftEdge))
+        let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoreSize: ownSize)))
+        let expected = WindowSnapRequest(
+            window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+            frameBeforeDrag: pressed.frame)
+        #expect(effect == .snap(expected))
+        #expect(tracker.state == .dropped(expected))
+    }
 
     @Test("A release before the read is back waits for it, then snaps where it was let go")
     func flickSnaps() {
@@ -317,9 +439,9 @@ struct DragSnapTrackerTests {
         var tracker = trackerReadingWindow()
         _ = tracker.handle(.released(at: leftEdge))
         // Another window changing doesn't matter.
-        _ = tracker.handle(.windowChanged(WindowID(rawValue: 99)))
+        _ = tracker.handle(.windowResized(WindowID(rawValue: 99)))
         #expect(tracker.phase == .releasedDuringRead)
-        _ = tracker.handle(.windowChanged(pressed.id))
+        _ = tracker.handle(.windowResized(pressed.id))
         #expect(tracker.phase == .idle)
         #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
     }

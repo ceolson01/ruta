@@ -94,10 +94,14 @@ final class AppEnvironment {
         self.marks = marks
         let accessibility = AccessibilityStatus(permissions: permissionMonitor)
         self.accessibility = accessibility
+        // Drag-to-snap hands drops, and windows dragged away getting their
+        // size back, to the dispatcher, which also knows where Ruta left
+        // each window and so what size it has to get back.
         let dragToSnap = DragToSnap(
             mouse: MouseEventMonitor(), windowsUnderPointer: WindowServerHitTest(), windows: windowService,
             screens: screens, events: eventMonitor, accessibility: accessibility, configuration: configuration,
-            perform: { dispatcher.submit($0) })
+            perform: { dispatcher.submit($0) }, restoreSize: { dispatcher.submit($0) },
+            sizeToRestore: { dispatcher.sizeToRestore(for: $0, at: $1) })
         self.dragToSnap = dragToSnap
         self.snapPreview = SnapPreviewController(dragToSnap: dragToSnap)
         self.settingsCompanion = SystemSettingsCompanion(events: eventMonitor, accessibility: accessibility)
