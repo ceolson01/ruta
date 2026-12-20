@@ -28,7 +28,11 @@ macOS lets an app move other apps' windows only after you allow it under Accessi
 this once per build: the installed Ruta and the development build Ruta Dev are separate entries.
 Both builds are signed with your team, so the permission survives rebuilds.
 
-<img src="docs/images/onboarding.png" width="520" alt="Ruta's welcome window: Let Ruta arrange your windows, with two illustrated steps">
+<img src="docs/images/onboarding.png" width="640" alt="Ruta's welcome window: Let Ruta arrange your windows, with three illustrated steps and a heads-up about macOS's warnings">
+
+The welcome window shows each step and warns, before you start, that macOS will show red
+warnings about your data. It shows them for every app that arranges windows, because it has no
+narrower permission to give.
 
 **macOS 27.3 and later**
 
@@ -46,12 +50,12 @@ Both builds are signed with your team, so the permission survives rebuilds.
    **Allow** stays off until you click OK on each item. It's broad because macOS can't limit
    Accessibility to window positions: the same API can read and operate any app's interface.
    Ruta uses it to read window positions, sizes and titles, and to move and resize windows,
-   nothing else. **Choose Apps** also works, but then Ruta skips the windows of every app you
+   nothing else, and it has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
    didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it.
 
-<img src="docs/images/onboarding-ready.png" width="520" alt="Ruta is ready: press Control-Option-W to arrange every window">
+<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window">
 
 Why the **+**: on 27.3 macOS shows its own permission prompt only to apps with Apple's
 assistive-technology entitlement. Ruta doesn't have it, so it can't add itself to the list, and

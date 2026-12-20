@@ -8,10 +8,11 @@ import SwiftUI
 /// macOS 27.3 lets people allow Accessibility per app, so "trusted or not" is
 /// not enough: `access` has three states, each with its own steps.
 /// - **None:** from 27.3 Ruta can't add itself to the list (see
-///   `AccessibilityTrustAPI.showPrompt`), so the user adds it with +, and
-///   macOS then asks whether it may control every app ("Override System
-///   Protections") or chosen ones. Before 27.3 Ruta is already in the list,
-///   and the user turns it on.
+///   `AccessibilityTrustAPI.showPrompt`), so the user adds it with +. macOS
+///   then asks whether it may control every app ("Override System
+///   Protections") or chosen ones, and for every app shows a red sheet to
+///   review, which ``OnboardingPrivacyNote`` prepares them for. Before 27.3
+///   Ruta is already in the list, and the user turns it on.
 /// - **Some apps:** the user chose specific apps; one step widens it.
 /// - **All apps:** done. The window says so and teaches one shortcut.
 ///
@@ -58,14 +59,27 @@ struct AccessibilityOnboardingView: View {
             steps
                 .padding(.top, Theme.Spacing.lg)
 
+            if access != .allApps {
+                OnboardingPrivacyNote(expectsWarnings: hasPerAppAccess)
+                    .padding(.top, Theme.Spacing.sm)
+            }
+
             actions
                 .padding(.top, Theme.Spacing.lg)
         }
         .padding(Theme.Spacing.xl)
-        .frame(width: 520, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(Theme.background)
         .tint(Theme.accent)
         .animation(.smooth, value: access)
+    }
+
+    /// Wide enough for three step cards side by side when there are three,
+    /// otherwise narrower, so the other states don't sit in empty space.
+    /// The window follows its content's size, so it resizes when access
+    /// changes.
+    private var width: CGFloat {
+        access == .none && hasPerAppAccess ? 720 : 520
     }
 
     /// Whether this Mac runs macOS 27.3 or later.
@@ -99,12 +113,15 @@ struct AccessibilityOnboardingView: View {
     private var steps: some View {
         switch access {
         case .none where hasPerAppAccess:
-            // Fixing the row's height lets both cards stretch to the taller one.
+            // Fixing the row's height lets the cards stretch to the tallest.
             HStack(alignment: .top, spacing: Theme.Spacing.sm) {
                 addStep
                 // "Click", not "Choose": the dialog's default button is
                 // Choose Apps, the one not to pick.
-                overrideStep(number: 2, instruction: Text("Click **Override System Protections**"))
+                overrideStep(
+                    number: 2, instruction: Text("Click **Override System Protections**"),
+                    note: Text("It's on the left."))
+                reviewStep(number: 3)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .none:
@@ -112,7 +129,12 @@ struct AccessibilityOnboardingView: View {
                 SwitchOnIllustration(appName: appName, appIcon: appIcon)
             }
         case .someApps:
-            overrideStep(number: nil, instruction: Text("Switch \(appName) to **Override System Protections**"))
+            HStack(alignment: .top, spacing: Theme.Spacing.sm) {
+                overrideStep(
+                    number: 1, instruction: Text("Switch \(appName) to **Override System Protections**"), note: nil)
+                reviewStep(number: 2)
+            }
+            .fixedSize(horizontal: false, vertical: true)
         case .allApps:
             if !arrangeKeys.isEmpty {
                 tryItCard
@@ -140,17 +162,24 @@ struct AccessibilityOnboardingView: View {
         }
     }
 
-    /// Clicking "Override System Protections" in macOS's dialog. The note
-    /// says where it is, because the dialog highlights Choose Apps instead,
-    /// and puts the dialog's warning in proportion: it's about every app's
-    /// data, which sounds alarming for a window tiler.
-    private func overrideStep(number: Int?, instruction: Text) -> some View {
+    /// Clicking "Override System Protections" in macOS's dialog, which
+    /// highlights Choose Apps instead, so the note can say where it is.
+    private func overrideStep(number: Int, instruction: Text, note: Text?) -> some View {
+        OnboardingStepCard(number: number, instruction: instruction, note: note) {
+            OverrideIllustration(appIcon: appIcon)
+        }
+    }
+
+    /// The red review sheet: an OK for each kind of access, then Allow,
+    /// then Touch ID or the password. ``OnboardingPrivacyNote`` says ahead
+    /// of time why it looks the way it does.
+    private func reviewStep(number: Int) -> some View {
         OnboardingStepCard(
             number: number,
-            instruction: instruction,
-            note: Text("It's on the left. Ruta only uses it to arrange windows.")
+            instruction: Text("Click each **OK**, then **Allow**"),
+            note: Text("Last, confirm with Touch ID or your password.")
         ) {
-            OverrideIllustration(appIcon: appIcon)
+            ReviewSheetIllustration()
         }
     }
 
@@ -177,23 +206,26 @@ struct AccessibilityOnboardingView: View {
             Spacer()
             switch access {
             case .none:
-                Button("Open System Settings", action: onOpenSettings)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                primaryButton("Open System Settings", action: onOpenSettings)
             case .someApps:
                 Button("Not Now", action: onDone)
                     .keyboardShortcut(.cancelAction)
-                Button("Open System Settings", action: onOpenSettings)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                primaryButton("Open System Settings", action: onOpenSettings)
             case .allApps:
-                Button("Done", action: onDone)
-                    .buttonStyle(.borderedProminent)
-                    .keyboardShortcut(.defaultAction)
+                primaryButton("Done", action: onDone)
             }
         }
         .controlSize(.large)
-        .tint(Theme.accentFill)
+    }
+
+    /// The state's main button, filled with the accent. Only this button
+    /// takes `accentFill`: a plain button's label would take the tint too,
+    /// and the deeper blue is too dark for text in dark mode.
+    private func primaryButton(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            .buttonStyle(.borderedProminent)
+            .tint(Theme.accentFill)
+            .keyboardShortcut(.defaultAction)
     }
 }
 

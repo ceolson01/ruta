@@ -70,7 +70,7 @@ struct OverrideIllustration: View {
 
     var body: some View {
         // As wide as a step card allows: the button row needs it.
-        MiniWindow(width: 194) {
+        MiniWindow(width: 186) {
             VStack(spacing: 5) {
                 appIcon
                     .resizable()
@@ -102,11 +102,7 @@ struct OverrideIllustration: View {
                     .padding(.horizontal, 5)
                     .frame(height: 15)
                     .background(Theme.hairline, in: RoundedRectangle(cornerRadius: 4))
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 5.5)
-                            .strokeBorder(Theme.accent, lineWidth: 1.5)
-                            .padding(-2.5)
-                    }
+                    .markedAsTheStep(cornerRadius: 4)
                     .overlay(alignment: .bottomTrailing) {
                         PointerGlyph()
                             .offset(x: -8, y: 12)
@@ -116,13 +112,60 @@ struct OverrideIllustration: View {
                 // system accent colour, quieter here than the step itself.
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Theme.hairline)
-                    .frame(width: 18, height: 15)
+                    .frame(width: 16, height: 15)
                 RoundedRectangle(cornerRadius: 4)
                     .fill(Color(nsColor: .controlAccentColor).opacity(0.55))
-                    .frame(width: 26, height: 15)
+                    .frame(width: 24, height: 15)
             }
             .padding(.horizontal, Theme.Spacing.xs)
             .padding(.vertical, 6)
+        }
+    }
+}
+
+/// The sheet macOS shows after "Override System Protections": a red
+/// warning sign, a row for each kind of access with its own OK button, and
+/// "Allow System & App Protection Override" at the bottom left, which stays
+/// off until every row is OK'd.
+///
+/// Drawn with macOS's own red, because that's what the user will see, and
+/// the guide's note warns them it's coming. The OK buttons and the Allow
+/// button are marked as the step; the pointer rests on the first OK. Three
+/// rows stand for the sheet's five.
+struct ReviewSheetIllustration: View {
+    var body: some View {
+        MiniWindow {
+            Image(systemName: "exclamationmark.octagon.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(.white, Color(nsColor: .systemRed))
+                .frame(maxWidth: .infinity)
+                .padding(.top, 6)
+                .padding(.bottom, Theme.Spacing.xxs)
+
+            VStack(spacing: 3) {
+                ReviewRow(hasPointer: true)
+                ReviewRow()
+                ReviewRow()
+            }
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.bottom, 5)
+
+            Rectangle()
+                .fill(Theme.hairline)
+                .frame(height: 1)
+
+            HStack {
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Theme.hairline)
+                    .frame(width: 84, height: 13)
+                    .markedAsTheStep(cornerRadius: 4)
+                Spacer(minLength: 0)
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Theme.hairline)
+                    .frame(width: 22, height: 13)
+            }
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 4)
         }
     }
 }
@@ -246,6 +289,57 @@ private struct MiniSwitch: View {
     }
 }
 
+/// One kind of access in the review sheet: a lock, its name and
+/// description as blank lines, and its OK button in macOS's red.
+private struct ReviewRow: View {
+    /// Whether the pointer rests on this row's OK button.
+    var hasPointer = false
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 6))
+                .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 2) {
+                Capsule()
+                    .fill(Theme.text.opacity(0.28))
+                    .frame(width: 54, height: 3.5)
+                Capsule()
+                    .fill(Theme.placeholder)
+                    .frame(width: 78, height: 3)
+            }
+            Spacer(minLength: 0)
+            Text("OK")
+                .font(.system(size: 6.5, weight: .semibold))
+                .foregroundStyle(Color(nsColor: .systemRed))
+                .frame(width: 20, height: 11)
+                .background(Theme.hairline, in: RoundedRectangle(cornerRadius: 3))
+                .markedAsTheStep(cornerRadius: 3)
+                .overlay(alignment: .bottomTrailing) {
+                    if hasPointer {
+                        PointerGlyph()
+                            .offset(x: 6, y: 10)
+                    }
+                }
+        }
+        .padding(3)
+        .background(Theme.text.opacity(0.04), in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
+extension View {
+    /// Rings a control in the accent colour, like keyboard focus: the
+    /// control the step is about. Used instead of restyling the control, so
+    /// it still looks the way macOS draws it.
+    fileprivate func markedAsTheStep(cornerRadius: CGFloat) -> some View {
+        overlay {
+            RoundedRectangle(cornerRadius: cornerRadius + 1.5)
+                .strokeBorder(Theme.accent, lineWidth: 1.5)
+                .padding(-2.5)
+        }
+    }
+}
+
 /// The mouse pointer, resting on the control to click.
 private struct PointerGlyph: View {
     var body: some View {
@@ -268,6 +362,7 @@ extension Theme {
     HStack(spacing: Theme.Spacing.md) {
         AddToListIllustration(appName: "Ruta Dev", appIcon: Image(systemName: "app.fill"))
         OverrideIllustration(appIcon: Image(systemName: "app.fill"))
+        ReviewSheetIllustration()
         SwitchOnIllustration(appName: "Ruta", appIcon: Image(systemName: "app.fill"))
     }
     .padding()

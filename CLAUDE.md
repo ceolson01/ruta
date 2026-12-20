@@ -48,6 +48,19 @@ command runs. AX is the source of truth, so don't cache window state between com
 If something truly seems to need polling, stop and explain why in your report instead of
 adding it.
 
+## Privacy promise
+
+Onboarding tells users, in plain words, what Ruta does with Accessibility access
+(`App/Onboarding/OnboardingPrivacyNote.swift`). Keep every claim there true:
+
+- Ruta reads only window attributes (position, size, title, role, minimized and focused
+  state), never what's inside windows.
+- It never monitors typing: hotkeys are system hotkeys.
+- It has no networking code; nothing leaves the Mac.
+
+A change that breaks one of these (reading another AX attribute, a keyboard event tap, any
+network call) must update that copy and the README in the same commit.
+
 ## Concurrency
 
 - Swift 6 language mode with complete checking. No `@unchecked Sendable` or `nonisolated(unsafe)`
