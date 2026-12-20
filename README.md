@@ -7,6 +7,23 @@ A small macOS menu bar app that arranges windows:
 - **A smart grid** that tiles many windows at once. Six windows become 2×3, never 1×6. It can tile
   the frontmost app's windows, every visible window, a saved group of apps, apps you pick on
   the fly, or windows you've marked.
+- **Drag-to-snap**: drag a window to a screen edge or corner, see where it will go, and let go.
+
+## Using it
+
+**The menu** lists every action in sections: tiling, marked windows, halves, quarters, thirds,
+size and position, displays, and undo. Each item has a small diagram of where the window goes,
+and its shortcut. Saved groups are in a Groups submenu under tiling. The Shortcuts tab in
+Settings lists the same sections, and is where you change a shortcut.
+
+**Snap Areas** (Settings ▸ Snap Areas) turn on drag-to-snap. Drag a window to the left or right
+edge for a half, the top edge to maximize, or a corner for a quarter. A preview shows where the
+window will land, and releasing snaps it. You can switch off individual zones. macOS has its own
+drag-to-tile, which acts on the same drags, so the tab says which of its switches to turn off.
+Drag-to-snap watches the left mouse button, and never the keyboard.
+
+**Open at login** is in Settings ▸ General. If macOS wants your approval, the setting says so
+and opens Login Items in System Settings.
 
 ## Building
 
@@ -18,7 +35,13 @@ cp Config/Signing.xcconfig.example Config/Signing.xcconfig   # then add your tea
 make test      # unit tests
 make run       # build Debug, install it as /Applications/Ruta Dev.app, and launch it
 make install   # build Release and install /Applications/Ruta.app
+make e2e       # tile a real desktop with Ruta Dev and check the result
 ```
+
+`make e2e` briefly takes focus and moves six windows of its own, never yours. It needs Ruta Dev
+running (`make run`) and allowed under Accessibility. See [Scripts/e2e](Scripts/e2e/README.md).
+New to Swift? [docs/LEARNING.md](docs/LEARNING.md) is a tour of the ideas used here and where
+to read them.
 
 ## Allowing Accessibility
 
@@ -49,7 +72,8 @@ narrower permission to give.
    **Allow** stays off until you click OK on each item. It's broad because macOS can't limit
    Accessibility to window positions: the same API can read and operate any app's interface.
    Ruta uses it to read window positions, sizes and titles, and to move and resize windows,
-   nothing else, and it has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
+   nothing else. It watches the left mouse button while Snap Areas is on, to see a window
+   dragged to an edge, and never the keyboard. It has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
    didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it. **Open System Settings** stays in

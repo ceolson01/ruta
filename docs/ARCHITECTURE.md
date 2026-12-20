@@ -8,11 +8,14 @@ Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (App
  ├──▶ RutaFeatures              Use cases: CommandDispatcher, ScopeResolver and its
  │                              TargetDisplayRule, UndoHistory, CycleTracker,
  │                              MarkedWindows, ConfigController, AccessibilityStatus,
- │                              GroupShortcutNames, HotkeyClashes, and the app picker's
- │                              AppPickerModel.
+ │                              GroupShortcutNames, HotkeyClashes, the app picker's
+ │                              AppPickerModel, DragToSnap (drag-to-snap and its
+ │                              DragSnapTracker, SnapPreview and SystemTilingCheck), and
+ │                              LaunchAtLogin.
  │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
- │                              CGEventTap, SMAppService, config file storage.
+ │                              an NSEvent mouse monitor and window server hit test,
+ │                              SMAppService, config file storage.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
                                 the other two layers meet at. No AppKit, no AX, no I/O.
 ```
@@ -80,6 +83,23 @@ owns it, starts it at launch and stops it at quit; `RutaApp` injects the actions
 through the environment. A view outside those scenes (SwiftUI hosted in an AppKit panel) must
 apply `rutaEnvironment(_:)` itself: reading a value that wasn't injected logs a fault.
 
+## Ports
+
+The protocols in `RutaCore/Ports` are the only way RutaFeatures touches the system. Each has a
+RutaPlatform adapter, and an in-memory fake in `Tests/RutaFeaturesTests/Support`.
+
+| Port | Adapter | Used for |
+|---|---|---|
+| `WindowProviding` | `AXWindowService` | Frontmost app, focused window, eligible windows |
+| `WindowMoving` | `AXWindowMover` | Applying a `LayoutPlan` |
+| `ScreenProviding` | `AppKitScreenService` | Displays |
+| `SystemEventSource` | `SystemEventMonitor` | Window, application, Space and display events |
+| `AccessibilityAuthorizing` | `AccessibilityPermissionMonitor` | Access level and its changes |
+| `ConfigStoring` | `FileConfigStore` | Loading, saving and watching `config.json` |
+| `LoginItemManaging` | `MainAppLoginItem` | Launch at login |
+| `MouseEventSource` | `MouseEventMonitor` | Left button pressed, dragged, released |
+| `WindowHitTesting` | `WindowServerHitTest` | Which window is under a point |
+
 ## Events
 
 Ruta never polls. These sources drive everything outside a command:
@@ -92,6 +112,7 @@ Ruta never polls. These sources drive everything outside a command:
 | `com.apple.accessibility.api` + any app activating | `AccessibilityAuthorizing.accessChanges()` (none / some apps / all apps) | Onboarding, command gating |
 | `com.apple.accessibility.api` that leaves Ruta's level unchanged, after asking Finder to confirm (the system's own check lags behind an Override grant while Ruta is in the background) | `AccessibilityAuthorizing.settingsChangesThatMissedRuta()` | Onboarding's "still isn't allowed" state |
 | `DispatchSource` on `config.json` and its folder | `ConfigStoring.externalChanges()` | Live reload of hand edits |
+| Ruta becoming the active app (the user back from System Settings) | `LaunchAtLogin.refresh()`, `SystemTilingCheck.update(enabled:)` | The Launch at login switch, the Snap Areas notice. macOS doesn't announce these changes, so Ruta looks again when the user can have made one |
 | `NSEvent` global monitor (left mouse button only, listen-only, installed only while Snap Areas is on and Ruta has access) | `MouseEventSource.events()`: pressed, dragged, released | Drag-to-snap |
 
 `SystemEventSource.events()` returns an independent stream per caller, backed by
@@ -102,6 +123,33 @@ events without one (a `CGEventTap` risks the Input Monitoring prompt), and it ne
 the keyboard. The window a press lands on comes from the window server
 (`WindowHitTesting`: its number, owner and bounds); a press only becomes a drag when the AX
 observer reports that window moving.
+
+## Drag-to-snap
+
+`DragToSnap` (RutaFeatures) turns a mouse drag into a snap, in four steps.
+
+1. `MouseEventSource` reports the left button. On a press, `WindowHitTesting` names the window
+   under it.
+2. When `SystemEventSource` reports that window moving, `DragSnapTracker`, a pure state machine,
+   decides it is a drag. It reads that one app's windows once to learn whether Ruta may snap it.
+3. While the pointer is in a zone, `SnapZoneHitTest` (RutaCore) finds the zone, and `DragToSnap`
+   publishes a `SnapPreview`. `SnapPreviewController` (App) draws it in a non-activating
+   `SnapPreviewPanel`.
+4. On release in a zone, `DragToSnap` submits a `WindowSnapRequest` to `CommandDispatcher`, so a
+   drop runs like a snap command, with undo.
+
+It runs only while Snap Areas is on and Ruta has access. `SystemTilingCheck` tracks whether
+macOS's own drag-to-tile is still on, which would act on the same drags, for the notice in the
+Snap Areas tab.
+
+## Menu and Settings
+
+`ActionSection` (App/MenuBar) is the one list of actions and their groups: tiling, marked
+windows, halves, quarters, thirds, size and position, displays, undo. The menu and the Shortcuts
+tab both read it, so an action is in the same place in both. Each action has an `ActionIcon`, a
+small diagram drawn once on a `DiagramCanvas` from what the planner does (`SnapEffect`). Saved
+groups are a submenu of the tiling section. The Snap Areas tab uses `SnapZoneDiagram` to show
+the zones where they are on the screen.
 
 ## Coordinates
 
@@ -130,7 +178,10 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
   for the last save (`applicationShouldTerminate` replies `.terminateLater` until then).
 - Hotkeys → UserDefaults, through KeyboardShortcuts. Each shortcut is stored under its command's
   identifier (`snap-left-half`), or `tile-group-<UUID>` for a group.
-- Launch at login → `SMAppService.mainApp`. The system's login-item list is the source of truth.
+- Snap Areas (on or off, which zones) → `RutaConfig.snap.snapAreas`, in the same file.
+- Launch at login → `SMAppService.mainApp`, through `LoginItemManaging`. The system's login-item
+  list is the source of truth, so `LaunchAtLogin` reads it back after each change and doesn't
+  store its own copy. Ruta and Ruta Dev are separate login items.
 
 ## Debugging
 
@@ -140,6 +191,14 @@ Debug ▸ Dump Windows writes the same dump through the `dumpWindows` environmen
 than the URL, because opening Ruta's own URL would bring Ruta to the front and hide the app
 the user was in. The dump runs in the command queue, after any command sent before it. See
 `docs/debug-dump.md` for the format.
+
+## End-to-end test
+
+`make e2e` (`Scripts/e2e`, a Swift package of its own, apart from RutaKit) tiles a real desktop
+with Ruta Dev and checks the result. A small host app opens six windows; the driver sends Ruta
+Dev `ruta-dev://` commands and compares the debug dump with the layout it expects. It waits on
+the dump file being replaced, not on timers. `make e2e-test` runs the checks on sample dumps
+without a desktop. See `Scripts/e2e/README.md`.
 
 ## Why a private API
 
