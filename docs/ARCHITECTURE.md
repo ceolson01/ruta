@@ -92,10 +92,16 @@ Ruta never polls. These sources drive everything outside a command:
 | `com.apple.accessibility.api` + any app activating | `AccessibilityAuthorizing.accessChanges()` (none / some apps / all apps) | Onboarding, command gating |
 | `com.apple.accessibility.api` that leaves Ruta's level unchanged, after asking Finder to confirm (the system's own check lags behind an Override grant while Ruta is in the background) | `AccessibilityAuthorizing.settingsChangesThatMissedRuta()` | Onboarding's "still isn't allowed" state |
 | `DispatchSource` on `config.json` and its folder | `ConfigStoring.externalChanges()` | Live reload of hand edits |
-| `CGEventTap` (listen-only) | mouse down, drag, up | Drag-to-snap |
+| `NSEvent` global monitor (left mouse button only, listen-only, installed only while Snap Areas is on and Ruta has access) | `MouseEventSource.events()`: pressed, dragged, released | Drag-to-snap |
 
 `SystemEventSource.events()` returns an independent stream per caller, backed by
 `AsyncBroadcaster`, so several features can listen at once.
+
+Drag-to-snap needs no extra permission. An AppKit global monitor sees other apps' mouse
+events without one (a `CGEventTap` risks the Input Monitoring prompt), and it never watches
+the keyboard. The window a press lands on comes from the window server
+(`WindowHitTesting`: its number, owner and bounds); a press only becomes a drag when the AX
+observer reports that window moving.
 
 ## Coordinates
 
