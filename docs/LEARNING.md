@@ -67,7 +67,8 @@ and gives blocking Accessibility calls their own actor so they never freeze the 
 - `Config/Shared.xcconfig`: the same settings for the app target
   (`SWIFT_DEFAULT_ACTOR_ISOLATION`, `SWIFT_STRICT_CONCURRENCY`).
 - `Sources/RutaFeatures/Commands/CommandDispatcher.swift` and `Support/SerialQueue.swift`: main
-  actor code that runs commands strictly one at a time.
+  actor code that runs commands strictly one at a time, in one queue with the other jobs that
+  move windows (a window dropped on a snap zone, a window dragged away getting its size back).
 - `Sources/RutaPlatform/LoginItem/MainAppLoginItem.swift` shows `@concurrent`, which runs a
   function off the caller's actor. `register()` waits on a system service (XPC), which holds
   a thread from Swift's shared pool while it waits. That's fine for one call that happens
@@ -323,7 +324,8 @@ them as separate apps and each needs its own permission.
    `Sources/RutaPlatform/Input/MouseEventMonitor.swift`,
    `Sources/RutaFeatures/DragSnap/DragSnapTracker.swift`, `DragToSnap.swift`,
    `Sources/RutaFeatures/Commands/SnapDropRules.swift` (the rule the preview and the drop
-   share), `App/Overlays/SnapPreview/`.
+   share), `RestoreSizeRequest.swift` with `Sources/RutaCore/Snap/DragAwayResize.swift` (a
+   window dragged away getting its own size back), `App/Overlays/SnapPreview/`.
 9. **Config.** `Sources/RutaCore/Config/` and `Sources/RutaPlatform/Storage/`.
 10. **Signing and onboarding.** `Config/Signing.xcconfig.example`, `App/Onboarding/`.
 
