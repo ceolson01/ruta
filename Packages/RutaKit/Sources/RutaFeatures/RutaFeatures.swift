@@ -3,8 +3,8 @@
 // This module turns a `RutaCommand` into window moves. It depends only on
 // RutaCore: it reads and moves windows through the ports (`WindowProviding`,
 // `WindowMoving`, `ScreenProviding`, `SystemEventSource`,
-// `AccessibilityAuthorizing`, `ConfigStoring`), so every use case runs in
-// tests against in-memory fakes.
+// `AccessibilityAuthorizing`, `ConfigStoring`, `LoginItemManaging`), so every
+// use case runs in tests against in-memory fakes.
 //
 //   Commands/     CommandDispatcher, the one entry point for every command;
 //                 the outcomes it reports; CycleTracker for repeat presses.
@@ -17,6 +17,8 @@
 //                 may be erased. HotkeyClashes: no two hotkeys share a key
 //                 combination. The app does the KeyboardShortcuts calls.
 //   Permissions/  AccessibilityStatus, the access level for the UI.
+//   LoginItem/    LaunchAtLogin: the "Open at login" setting, its states, and
+//                 the switch that registers Ruta with the system.
 //   Picker/       AppPickerModel and PickableApp: the app picker's rows, filter,
 //                 checks and keys. The app draws them and does the AppKit work.
 //   Support/      SerialQueue and FrameMatch, shared by the above.
