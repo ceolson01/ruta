@@ -1,18 +1,20 @@
 import CoreGraphics
 import RutaCore
 
-/// A window Ruta placed, which the user has started dragging away: give it
-/// back its own size.
+/// A window Ruta snapped or tiled, which the user has started dragging
+/// away: give it back its own size.
 ///
 /// "Its own size" is the size of its Restore frame (``RestoreFrames``): the
 /// size it had before Ruta's latest streak of moves. That's what macOS's
 /// own tiling does, and what someone dragging a snapped or tiled window off
-/// its spot expects: the window they had, not a half-screen slab.
+/// its spot expects: the window they had, not a half-screen slab. Only a
+/// window still at a size Ruta chose gets it back; one the user has made
+/// larger or smaller since keeps theirs.
 ///
-/// Drag-to-snap makes one (``DragToSnap``) once the drag has taken the
-/// window far enough from where Ruta placed it, when the dispatcher said, as
-/// the drag began, that the window has a size to get back
-/// (``CommandDispatcher/shouldRestoreSize(for:at:)``).
+/// Drag-to-snap makes one (``DragToSnap``) once the pointer is a few points
+/// from where the button went down (``DragSnapTracker/dragAwayDistance``),
+/// when the dispatcher said, as the drag began, that the window has a size
+/// to get back (``CommandDispatcher/shouldRestoreSize(for:at:)``).
 /// ``CommandDispatcher/restoreSize(_:isLatestPress:)`` carries it out in the
 /// same queue as every other move, so it never races a hotkey, and answers
 /// whether it resized the window: drag-to-snap needs that to tell Ruta's

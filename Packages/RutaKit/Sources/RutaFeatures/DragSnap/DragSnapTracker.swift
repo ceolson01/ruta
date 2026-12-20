@@ -29,13 +29,16 @@ import RutaCore
 ///    where the window would go.
 /// 5. **Dropped.** The button comes up inside a zone: the tracker asks for
 ///    the window to be snapped there (``Effect/snap(_:)``). Released
-///    anywhere else, the press simply ends.
+///    anywhere else, the press ends (once the window has asked for its own
+///    size back, if it was still due to: see "Dragged away").
 ///
 /// ## Dragged away
-/// A window Ruta snapped or tiled, still exactly where Ruta left it when the
-/// button went down, gets its own size back once it's really being dragged
-/// away, as with macOS's own tiling. The read says whether it has one
-/// (``WindowRead/restoresSize``); the dispatcher knows what size that is.
+/// A window Ruta snapped or tiled, still where Ruta left it when the button
+/// went down and at the size Ruta gave it (not one the user has made larger
+/// or smaller since: see ``RestoreFrames``), gets its own size back once
+/// it's really being dragged away, as with macOS's own tiling. The read
+/// says whether it has one (``WindowRead/restoresSize``); the dispatcher
+/// knows what size that is.
 ///
 /// Step 3 confirming the drag isn't enough on its own: clicking a title bar
 /// to bring the window forward can jitter it a point or two, and that
@@ -95,13 +98,16 @@ import RutaCore
 /// ends. A press on a window Ruta may not snap (a panel, an ignored app's
 /// window) ends up the same way. The one resize that doesn't end a drag is
 /// Ruta's own, giving the window its size back: it comes only after the
-/// drag asked for it, and the drag knows to expect it.
+/// drag asked for it, and the dispatcher's answer tells the drag whether it
+/// came (see "Dragged away").
 ///
 /// ## Late answers
 /// Reading the window takes a moment, and the user may have let go and
 /// pressed again meanwhile. Each press has a number, and a read for any
 /// press but the current one is ignored, even one whose release was waiting
-/// for it: a new press means the user has moved on.
+/// for it: a new press means the user has moved on. The same goes for the
+/// dispatcher's answer about a window's size, and for the request itself
+/// (see "Dragged away").
 struct DragSnapTracker {
     /// Where the current press is.
     enum State: Hashable {
@@ -301,13 +307,18 @@ struct DragSnapTracker {
     /// Whether `press` is the latest press: no other has started since. A
     /// press that has ended, its button let go, is still the latest until
     /// the next one.
+    ///
+    /// The dispatcher asks, through ``DragToSnap``, as it runs a request to
+    /// give a window its own size back: see "Dragged away" above.
     func isLatest(press: Int) -> Bool {
         press == pressCount
     }
 
     /// Forgets the current press, as if the button had come up outside every
     /// zone. Reads, and answers about a window's size, still on their way
-    /// are ignored when they arrive.
+    /// are ignored when they arrive. (A request for a window's own size that
+    /// was already made still runs: it's for a drag the user is still
+    /// making, just no longer followed.)
     mutating func cancel() {
         state = .idle
     }
@@ -369,7 +380,7 @@ struct DragSnapTracker {
         case .displaysRead:
             break  // The displays are read along with the window.
         case .restoreSizeFinished:
-            break  // For a drag that has ended: this press asked for nothing.
+            break  // No drag to tell: the answer is for one that has ended.
         }
         return nil
     }

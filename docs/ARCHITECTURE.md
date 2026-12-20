@@ -71,9 +71,12 @@ against in-memory fakes, and the macOS-specific code stays at the edge.
      can't be read right now (minimized, on another Space, an app not responding) is kept
      while its apps run, but doesn't block undoing the layouts before it.
    - `RestoreFrames` keeps each window's frame from before Ruta's current streak of moves.
-     The streak ends only when Restore actually moved the window back. Drag-to-snap goes by it
-     too, through the dispatcher, to give a window dragged away its own size back (see
-     Drag-to-snap below).
+     The streak ends only when Restore actually moved the window back. Each streak also marks
+     whether the size it left the window at is one Ruta chose (`MoveSizing`, passed with every
+     move the dispatcher records): snaps that fill part of the screen, drops and grid tiles set
+     it; Make Larger and Make Smaller clear it; center, display moves and undo leave it as it
+     was. Drag-to-snap goes by both, through the dispatcher, to give a window dragged away its
+     own size back (see Drag-to-snap below).
    - `CycleTracker` lets the same command again cycle to the next variant (a different shape
      or order), but only if the windows are still where the last plan put them.
 8. The command ends in a `CommandOutcome` (applied, nothing to do and why, needs
@@ -135,17 +138,25 @@ observer reports that window moving.
 1. `MouseEventSource` reports the left button. On a press, `WindowHitTesting` names the window
    under it.
 2. When `SystemEventSource` reports that window moving, `DragSnapTracker`, a pure state machine,
-   decides it is a drag. It reads that one app's windows once to learn whether Ruta may snap it,
-   and asks `CommandDispatcher.sizeToRestore(for:at:)`, with the window's frame at the press,
+   decides it is a drag. It reads that one app's windows once to learn whether Ruta may snap it
+   and whether its size is still the one at the press (`FrameMatch.reportsSameSize`, half a
+   point: two reports of one window, moments apart), and asks
+   `CommandDispatcher.shouldRestoreSize(for:at:)`, with the window's frame at the press,
    whether it has a size to get back.
 3. If it has (Ruta snapped or tiled it, it was still where Ruta's latest streak of moves left
-   it, and **Restore size when dragged away** is on), `DragToSnap` submits a
-   `RestoreSizeRequest` as soon as the drag is confirmed. The dispatcher runs it in its queue
-   like any move: it checks the streak again against the frame at the press, reads the window,
-   and resizes it with `DragAwayResize` (RutaCore) so the grabbed point stays under the pointer.
-   It goes straight to `WindowMoving`, so it's not in `UndoHistory` or `RestoreFrames`, and it
-   publishes no result. The tracker ignores that window's resizes for the rest of the drag, so
-   Ruta's own resize doesn't end it; minimizing or closing the window still does.
+   it, at a size Ruta chose, and **Restore size when dragged away** is on), the tracker waits
+   until the pointer is 8 pt from the press (`DragSnapTracker.dragAwayDistance`), so a click
+   that jitters the window leaves it alone. Then `DragToSnap` hands a `RestoreSizeRequest` to
+   `CommandDispatcher.restoreSize(_:isLatestPress:)` and awaits the answer, whether it resized
+   the window (a continuation the job resumes, not polling). The dispatcher runs it in its
+   queue like any move: it skips it if the user has pressed again since, checks the streak
+   again against the frame at the press, reads the window (declining if its size changed since
+   the press: it's being resized by an edge), and resizes it with `DragAwayResize` (RutaCore)
+   so the grabbed point stays under the pointer. It goes straight to `WindowMoving`, so it's
+   not in `UndoHistory` or `RestoreFrames`, and it publishes no result. The answer goes back to
+   the tracker: after Ruta resized the window, its resizes are ignored for the rest of the
+   drag; after a decline they're the user's and end the drag, as does one that came while the
+   answer was on its way. Minimizing or closing the window always ends it.
 4. While the pointer is in a zone, `SnapZoneHitTest` (RutaCore) finds the zone, and `DragToSnap`
    publishes a `SnapPreview`. `SnapPreviewController` (App) draws it in a non-activating
    `SnapPreviewPanel`.

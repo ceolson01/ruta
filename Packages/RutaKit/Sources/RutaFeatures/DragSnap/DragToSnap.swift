@@ -14,13 +14,15 @@ import os
 ///   for, and publishes ``preview`` for the app to draw.
 /// - The drop goes to ``CommandDispatcher`` as a ``WindowSnapRequest``
 ///   (through `perform`), so it runs like a snap command.
-/// - A window Ruta placed gets its own size back once it's dragged a few
-///   points away. The dispatcher, which remembers where Ruta left each
-///   window and what size it had before, says whether it has one to get
-///   back (`shouldRestoreSize`), and carries out the ``RestoreSizeRequest``
-///   (`restoreSize`) in the same queue as commands. Its answer, whether it
-///   resized the window, goes back to the tracker, which needs it to tell
-///   Ruta's resize from the user's.
+/// - A window Ruta snapped or tiled, still at the size Ruta gave it, gets
+///   its own size back once it's dragged a few points away
+///   (``DragSnapTracker/dragAwayDistance``). The dispatcher, which
+///   remembers where Ruta left each window and what size it had before,
+///   says whether it has one to get back (`shouldRestoreSize`), and carries
+///   out the ``RestoreSizeRequest`` (`restoreSize`) in the same queue as
+///   commands, skipping it if the user has pressed again by then. Its
+///   answer, whether it resized the window, goes back to the tracker, which
+///   needs it to tell Ruta's resize from the user's.
 /// - ``SnapDropRules`` say which windows a drop may snap and the frame one
 ///   gets. This class follows them for the drag and the preview, and the
 ///   dispatcher for the drop, so the preview always shows what the drop

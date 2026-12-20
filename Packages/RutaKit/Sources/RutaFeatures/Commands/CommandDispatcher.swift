@@ -6,7 +6,7 @@ import os
 /// `ruta://` URLs all hand their commands to ``submit(_:)-(RutaCommand)``.
 /// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
 /// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
-/// A window Ruta placed that the user starts dragging away arrives as a
+/// A window Ruta snapped or tiled that the user drags away arrives as a
 /// ``RestoreSizeRequest`` through ``restoreSize(_:isLatestPress:)``: it gets
 /// its own size back, as part of the user's drag rather than as a command,
 /// so it publishes no result and isn't remembered. The caller hears back
@@ -37,7 +37,9 @@ import os
 ///
 /// ## Lifecycle
 /// Commands submitted before ``start()`` wait for it. ``stop()`` is final:
-/// waiting commands are dropped, and later ones are ignored.
+/// waiting commands are dropped, and later ones are ignored. A size restore
+/// dropped that way is never answered; one asked for after the stop is
+/// answered at once, with false.
 public final class CommandDispatcher {
     /// The most recent command's result, for diagnostics such as the debug
     /// dump. Nil until the first command finishes.
@@ -296,13 +298,12 @@ public final class CommandDispatcher {
     ///
     /// ## Checked again
     /// The size was looked up as the drag began
-    /// (``shouldRestoreSize(for:at:)``),
-    /// but a command queued before this request may have moved or resized
-    /// the window since. So the streak is checked again against the frame at
-    /// the press (``RestoreFrames/sizeToRestore(for:at:)``),
-    /// and the window is read fresh, the way a drop is
-    /// (``SnapDropRules/window(_:ownedBy:from:)``: only its app's windows,
-    /// and never an ignored app's).
+    /// (``shouldRestoreSize(for:at:)``), but a command queued before this
+    /// request may have moved or resized the window since. So the streak is
+    /// checked again against the frame at the press
+    /// (``RestoreFrames/sizeToRestore(for:at:)``), and the window is read
+    /// fresh, the way a drop is (``SnapDropRules/window(_:ownedBy:from:)``:
+    /// only its app's windows, and never an ignored app's).
     ///
     /// The fresh read must also find the window the size it had at the
     /// press (``FrameMatch/reportsSameSize(_:_:)``, the same question
@@ -310,7 +311,12 @@ public final class CommandDispatcher {
     /// changes the size, so a window that's another size now is being
     /// resized, by an edge, and an app that reported the resize late let
     /// drag-to-snap take it for a drag. Resizing it to its own size would
-    /// fight the user's hand.
+    /// fight the user's hand. The answer, false, tells drag-to-snap that the
+    /// window's resizes are the user's, and the drag ends.
+    ///
+    /// Last, the request must still belong to the user's latest press, both
+    /// before the read and after it, just before the resize: see
+    /// ``restoreSize(_:isLatestPress:)``.
     private func run(
         _ request: RestoreSizeRequest, isLatestPress: @MainActor (Int) -> Bool
     ) async -> Bool {

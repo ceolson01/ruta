@@ -34,11 +34,12 @@ press cycles. **General** sets the gaps, the menu bar icon, ignored apps and Ope
 **Snap Areas** (Settings ▸ Snap Areas) is on by default: drag a window to the left or right
 edge for a half, the top edge to maximize, or a corner for a quarter. A preview shows where the
 window will land, and releasing snaps it. Drag a snapped or tiled window away and it gets its
-own size back right away, with the spot you grabbed still under the pointer (also on by
-default: **Restore size when dragged away**). The tab turns these off or switches individual
-zones. macOS has its own drag-to-tile, which acts on the same drags, so turn off its tiling
-switches; the tab says which. Drag-to-snap watches the left mouse button, and never the
-keyboard.
+own size back once the pointer is a few points from where you grabbed it, with that spot still
+under the pointer, so a click on its title bar leaves it be (also on by default: **Restore size
+when dragged away**). A window you've made larger or smaller since keeps that size. The tab
+turns these off or switches individual zones. macOS has its own drag-to-tile, which acts on the
+same drags, so turn off its tiling switches; the tab says which. Drag-to-snap watches the left
+mouse button, and never the keyboard.
 
 **Restore and Undo.** Restore (Ctrl+⌥+⌫) puts a window Ruta moved back where you had it, and
 Undo (Ctrl+⌥+Z) puts back the last layout. Getting its size back as you drag a window away
