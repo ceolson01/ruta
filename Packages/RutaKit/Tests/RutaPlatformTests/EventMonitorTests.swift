@@ -39,6 +39,11 @@ private final class FakeAccessibility: AccessibilityAuthorizing {
         return stream
     }
 
+    /// The event monitor doesn't listen for these, so there are none.
+    func settingsChangesThatMissedRuta() -> AsyncStream<AccessibilityAccess> {
+        AsyncStream { $0.finish() }
+    }
+
     func requestAccess() {}
 
     /// Changes the access level, as the user would in System Settings, and

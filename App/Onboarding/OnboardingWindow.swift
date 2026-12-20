@@ -8,7 +8,9 @@ import SwiftUI
 /// connected to the live access level and the real actions.
 ///
 /// It follows ``AccessibilityStatus`` from the environment, so the steps
-/// change the moment the user grants access in System Settings. The window
+/// change the moment the user grants access in System Settings, and say so
+/// the moment a change there misses Ruta (allowing Ruta instead of Ruta Dev,
+/// say). The window
 /// floats above other apps' windows (see `RutaApp`) and stands beside System
 /// Settings: when it opens, if System Settings is already on screen, and
 /// after "Open System Settings". So the steps stay in view while the user
@@ -29,6 +31,7 @@ struct OnboardingWindow: View {
     var body: some View {
         AccessibilityOnboardingView(
             access: status.access,
+            missedChange: status.settingsChangeMissedRuta,
             appName: appName,
             arrangeKeys: arrangeEveryWindowKeys,
             copyAppPath: Self.appPathToPaste.map { path in { Self.copy(path) } },
@@ -58,6 +61,13 @@ struct OnboardingWindow: View {
             NSApp.activate()
             window.makeKeyAndOrderFront(nil)
         }
+        // The window already floats beside System Settings, where the user
+        // can see it change. VoiceOver users hear it.
+        .onChange(of: status.settingsChangeMissedRuta) { _, missed in
+            guard missed else { return }
+            AccessibilityNotification.Announcement("\(appName) still isn't allowed. Check the name in the list.")
+                .post()
+        }
     }
 
     /// The keys of the "Tile All Visible" hotkey, taught once Ruta is ready.
@@ -71,8 +81,9 @@ struct OnboardingWindow: View {
     }
 
     /// Ruta's own path, when the + picker in System Settings won't show it:
-    /// the picker opens in Applications, and a development build lives in
-    /// the build folder. Nil when Ruta is in Applications.
+    /// the picker opens in Applications, and doesn't list a copy run from
+    /// elsewhere (Downloads, or a build folder). Nil when Ruta is in
+    /// Applications, where `make run` and `make install` put it.
     private static var appPathToPaste: String? {
         let path = Bundle.main.bundleURL.standardizedFileURL.path
         return path.hasPrefix("/Applications/") ? nil : path

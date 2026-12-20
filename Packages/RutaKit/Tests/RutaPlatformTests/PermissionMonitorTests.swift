@@ -290,3 +290,71 @@ struct PermissionMonitorLifecycleTests {
         #expect(await firstElements(2, of: changes) == [.none, .allApps])
     }
 }
+
+/// A settings change that leaves Ruta's level as it was: the user allowed a
+/// different app, such as Ruta instead of Ruta Dev.
+@MainActor
+@Suite("AccessibilityPermissionMonitor: changes that miss Ruta")
+struct PermissionMonitorMissedChangeTests {
+    @Test(
+        "A settings change that leaves the level as it was is reported as missed, not as a change",
+        arguments: [AccessibilityAccess.none, .someApps, .allApps]
+    )
+    func missed(access: AccessibilityAccess) async {
+        let harness = Harness(access)
+        let changes = harness.monitor.accessChanges()
+        let missed = harness.monitor.settingsChangesThatMissedRuta()
+        harness.monitor.start()
+
+        harness.postAccessibilityListChanged()
+        // A real change afterwards, so the change stream has something to
+        // show: had the miss been reported there too, it would come first.
+        harness.system.access = access == .none ? .allApps : .none
+        harness.postRutaBecameActive()
+
+        #expect(await firstElements(1, of: missed) == [access])
+        #expect(await firstElements(2, of: changes) == [access, harness.system.access])
+    }
+
+    @Test("A settings change that changes the level is a change, not a miss")
+    func reachedRuta() async {
+        let harness = Harness(.none)
+        let missed = harness.monitor.settingsChangesThatMissedRuta()
+        harness.monitor.start()
+
+        harness.system.access = .allApps
+        harness.postAccessibilityListChanged()  // Reached Ruta.
+        harness.postAccessibilityListChanged()  // Missed it: the level stayed.
+
+        // Only the second notification is a miss, reporting the level it left.
+        #expect(await firstElements(1, of: missed) == [.allApps])
+    }
+
+    @Test("Apps becoming active aren't settings changes, so they never report a miss")
+    func activationIsNotAMiss() async {
+        let harness = Harness(.none)
+        let missed = harness.monitor.settingsChangesThatMissedRuta()
+        harness.monitor.start()
+
+        harness.postRutaBecameActive()
+        harness.postApplicationActivated()
+        harness.system.access = .someApps
+        harness.postAccessibilityListChanged()  // Reached Ruta: not a miss either.
+        harness.postAccessibilityListChanged()  // The first miss.
+
+        #expect(await firstElements(1, of: missed) == [.someApps])
+    }
+
+    @Test("After stop(), settings changes aren't reported")
+    func stoppedMonitorReportsNothing() async throws {
+        var harness: Harness? = Harness(.none)
+        let missed = try #require(harness?.monitor.settingsChangesThatMissedRuta())
+        harness?.monitor.start()
+        harness?.monitor.stop()
+
+        harness?.postAccessibilityListChanged()
+        harness = nil  // Ends the stream, so the test can see everything it got.
+
+        #expect(await allElements(of: missed) == [])
+    }
+}

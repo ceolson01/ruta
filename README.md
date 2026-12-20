@@ -18,15 +18,16 @@ Requirements: macOS 26+, Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen
 ```sh
 cp Config/Signing.xcconfig.example Config/Signing.xcconfig   # then add your team ID
 make test      # unit tests
-make run       # build and launch "Ruta Dev"
+make run       # build Debug, install it as /Applications/Ruta Dev.app, and launch it
 make install   # build Release and install /Applications/Ruta.app
 ```
 
 ## Allowing Accessibility
 
-macOS lets an app move other apps' windows only after you allow it under Accessibility. You do
-this once per build: the installed Ruta and the development build Ruta Dev are separate entries.
-Both builds are signed with your team, so the permission survives rebuilds.
+macOS lets an app move other apps' windows only after you allow it under Accessibility. Ruta
+and the development build, Ruta Dev, are separate apps to macOS, so allow each one: allowing
+Ruta doesn't allow Ruta Dev. Both live in Applications, so System Settings' file chooser lists
+them, and both are signed with your team, so the permission survives rebuilds.
 
 <img src="docs/images/onboarding.png" width="640" alt="Ruta's welcome window: Let Ruta arrange your windows, with three illustrated steps and a heads-up about macOS's warnings">
 
@@ -41,9 +42,9 @@ narrower permission to give.
    Privacy & Security ▸ Accessibility, which macOS 27.3 titles **System & App Protection
    Override**. Ruta's window stays on top and moves beside System Settings, so the steps stay in
    view.
-2. Click **+** under the list and choose **Ruta** in Applications. Ruta Dev isn't in
-   Applications: click **Copy Path** in its welcome window, press ⇧⌘G in the file chooser, and
-   paste.
+2. Click **+** under the list and choose **Ruta** in Applications, or **Ruta Dev** for the
+   development build. (A copy outside Applications isn't listed: its welcome window then offers
+   **Copy Path**, for pasting into the file chooser's Go to Folder, ⇧⌘G.)
 3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**,
    the plain button on the left (macOS highlights **Choose Apps** instead), so Ruta can arrange
    every app's windows. A second sheet then lists everything the permission allows, and
@@ -53,9 +54,17 @@ narrower permission to give.
    nothing else, and it has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
    didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
-   ready" and a shortcut to try. You don't need to restart it.
+   ready" and a shortcut to try. You don't need to restart it. **Open System Settings** stays in
+   that window, for when you want to change the permission later.
 
-<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window">
+<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window, with Open System Settings and Done buttons">
+
+If your change in System Settings doesn't reach Ruta, the welcome window says so straight away,
+instead of showing the same steps. That happens when you allow a different app, such as Ruta
+when you're running Ruta Dev, or when an entry is left from a copy signed differently. It names
+the app to look for, and suggests removing an existing entry with **−** before adding it again.
+
+<img src="docs/images/onboarding-missed.png" width="640" alt="Ruta Dev still isn't allowed: System Settings changed, but not for Ruta Dev. Check the name, then try again.">
 
 Why the **+**: on 27.3 macOS shows its own permission prompt only to apps with Apple's
 assistive-technology entitlement. Ruta doesn't have it, so it can't add itself to the list, and
@@ -68,7 +77,8 @@ and the welcome window shows one step: turn on the switch next to Ruta.
 
 ```sh
 log show --last 10m --info --predicate 'process == "universalAccessAuthWarn" AND eventMessage CONTAINS "event="'
-log stream --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'   # Ruta logs "Accessibility access is now …"
+log stream --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'   # Ruta logs "Accessibility access is now …",
+                                                                       # or "… settings changed, but Ruta's access is still …"
 ```
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it's put together.

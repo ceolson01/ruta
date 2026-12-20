@@ -17,6 +17,12 @@ APP_NAME_Release   := Ruta
 BUNDLE_ID_Debug    := com.curtisolson.Ruta.dev
 BUNDLE_ID_Release  := com.curtisolson.Ruta
 APP_PATH = $(DERIVED_DATA)/Build/Products/$(CONFIG)/$(APP_NAME_$(CONFIG)).app
+# Where `run` installs the build. Applications, so the + picker in System
+# Settings lists it beside the installed Ruta: from macOS 27.3 that picker is
+# how the user allows Accessibility, and a build left in DerivedData isn't in
+# it. The path stays the same, and the build keeps its identity across
+# rebuilds (same bundle ID and signing team), so one allow lasts.
+INSTALLED_APP = /Applications/$(APP_NAME_$(CONFIG)).app
 
 # Sign only when a team is configured. Worktrees and fresh clones have no
 # Config/Signing.xcconfig and build unsigned, which is enough to compile.
@@ -54,18 +60,15 @@ build: gen ## Build the app (CONFIG=Debug by default, CONFIG=Release for release
 test: ## Run the RutaKit unit tests
 	cd $(PACKAGE_DIR) && swift test --quiet
 
-run: build ## Build, quit any running Ruta, and launch this build
+run: build ## Build, install as /Applications/Ruta Dev.app, quit any running Ruta, and launch it
 	-@$(call quit_app,$(BUNDLE_ID_Release))
 	-@$(call quit_app,$(BUNDLE_ID_Debug))
-	open "$(APP_PATH)"
+	rm -rf "$(INSTALLED_APP)"
+	ditto "$(APP_PATH)" "$(INSTALLED_APP)"
+	open "$(INSTALLED_APP)"
 
 install: ## Build Release and install it as /Applications/Ruta.app
-	$(MAKE) build CONFIG=Release
-	-@$(call quit_app,$(BUNDLE_ID_Release))
-	-@$(call quit_app,$(BUNDLE_ID_Debug))
-	rm -rf /Applications/Ruta.app
-	cp -R "$(DERIVED_DATA)/Build/Products/Release/Ruta.app" /Applications/
-	open /Applications/Ruta.app
+	$(MAKE) run CONFIG=Release
 
 e2e: ## Run the end-to-end tests against Ruta Dev
 	Scripts/e2e/run.sh

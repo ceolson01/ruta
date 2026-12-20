@@ -17,13 +17,16 @@ nonisolated final class FakeEventSource: SystemEventSource {
 
 /// An ``AccessibilityAuthorizing`` whose access level the test sets.
 ///
-/// Like the real monitor, each stream yields the current level first, then
-/// every change.
+/// Like the real monitor, each ``accessChanges()`` stream yields the current
+/// level first, then every change, and each
+/// ``settingsChangesThatMissedRuta()`` stream yields what
+/// ``missSettingsChange()`` reports from then on.
 nonisolated final class FakePermissions: AccessibilityAuthorizing {
     private struct State {
         var access: AccessibilityAccess
         var requestCount = 0
         var listeners: [AsyncStream<AccessibilityAccess>.Continuation] = []
+        var missListeners: [AsyncStream<AccessibilityAccess>.Continuation] = []
     }
 
     private let state: Mutex<State>
@@ -50,8 +53,27 @@ nonisolated final class FakePermissions: AccessibilityAuthorizing {
         return stream
     }
 
+    func settingsChangesThatMissedRuta() -> AsyncStream<AccessibilityAccess> {
+        let (stream, continuation) = AsyncStream.makeStream(of: AccessibilityAccess.self)
+        state.withLock { $0.missListeners.append(continuation) }
+        return stream
+    }
+
     func requestAccess() {
         state.withLock { $0.requestCount += 1 }
+    }
+
+    /// Reports a settings change that left Ruta's level as it was, as when
+    /// the user allows a different app in System Settings.
+    ///
+    /// - Parameter reportedAccess: The level the report carries; Ruta's
+    ///   current one unless a test needs a report that's out of date.
+    func missSettingsChange(reporting reportedAccess: AccessibilityAccess? = nil) {
+        state.withLock { state in
+            for listener in state.missListeners {
+                listener.yield(reportedAccess ?? state.access)
+            }
+        }
     }
 
     /// Changes the access level, as the user would in System Settings.

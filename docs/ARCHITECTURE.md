@@ -90,6 +90,7 @@ Ruta never polls. These sources drive everything outside a command:
 | `NSWorkspace` notifications | `SystemEvent.application*`, `.activeSpaceChanged` | Attaching and detaching AX observers, menu state, moving onboarding beside System Settings when it activates |
 | `didChangeScreenParametersNotification` | `SystemEvent.displaysChanged` | Overlays, drag-to-snap zones |
 | `com.apple.accessibility.api` + any app activating | `AccessibilityAuthorizing.accessChanges()` (none / some apps / all apps) | Onboarding, command gating |
+| `com.apple.accessibility.api` that leaves Ruta's level unchanged | `AccessibilityAuthorizing.settingsChangesThatMissedRuta()` | Onboarding's "still isn't allowed" state |
 | `DispatchSource` on `config.json` and its folder | `ConfigStoring.externalChanges()` | Live reload of hand edits |
 | `CGEventTap` (listen-only) | mouse down, drag, up | Drag-to-snap |
 

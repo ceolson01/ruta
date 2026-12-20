@@ -14,7 +14,7 @@ take a shortcut silently.
 | Unit tests (RutaKit) | `make test` |
 | Build the app | `make build` (signed when `Config/Signing.xcconfig` exists; unsigned in worktrees, which is fine for compiling) |
 | Format / lint | `make format`, `make lint` (both must be clean before committing) |
-| Run Ruta Dev | `make run` |
+| Run Ruta Dev | `make run` (installs it as `/Applications/Ruta Dev.app`, where System Settings' + picker lists it) |
 | Regenerate the Xcode project | `make gen` (the `.xcodeproj` is generated and gitignored; edit `project.yml`) |
 
 Xcode 27.3 is installed, so `#Preview`, `@Entry` and other Xcode macros are available. Prefer them

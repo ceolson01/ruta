@@ -13,14 +13,23 @@ import SwiftUI
 ///   Protections") or chosen ones, and for every app shows a red sheet to
 ///   review, which ``OnboardingPrivacyNote`` prepares them for. Before 27.3
 ///   Ruta is already in the list, and the user turns it on.
+/// - **None, after a change that missed Ruta:** System Settings changed but
+///   Ruta still has no access, most often because the user allowed a
+///   different app (Ruta instead of Ruta Dev). The window says so, names the
+///   app to look for, and keeps the steps, so nothing looks unchanged.
 /// - **Some apps:** the user chose specific apps; one step widens it.
-/// - **All apps:** done. The window says so and teaches one shortcut.
+/// - **All apps:** done. The window says so, teaches one shortcut, and keeps
+///   a way back to System Settings.
 ///
 /// The view takes plain inputs and closures, so previews can show every
 /// state on any macOS; ``OnboardingWindow`` connects the live ones.
 struct AccessibilityOnboardingView: View {
     /// How much Accessibility access Ruta has right now.
     let access: AccessibilityAccess
+    /// Whether a change in System Settings just missed Ruta (see
+    /// `AccessibilityStatus.settingsChangeMissedRuta`). Only matters while
+    /// `access` is `.none`.
+    var missedChange = false
     /// The name to look for in System Settings ("Ruta Dev" in Debug builds).
     var appName = "Ruta"
     /// Ruta's icon, at the top and in the drawings of the list.
@@ -43,7 +52,7 @@ struct AccessibilityOnboardingView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            StatusIcon(appIcon: appIcon, access: access)
+            StatusIcon(appIcon: appIcon, stage: stage)
                 .padding(.bottom, Theme.Spacing.md)
 
             Text(headline)
@@ -71,7 +80,16 @@ struct AccessibilityOnboardingView: View {
         .frame(width: width, alignment: .leading)
         .background(Theme.background)
         .tint(Theme.accent)
-        .animation(.smooth, value: access)
+        .animation(.smooth, value: stage)
+    }
+
+    /// Which of the window's states to show.
+    private var stage: Stage {
+        switch access {
+        case .none: missedChange ? .missed : .needsAccess
+        case .someApps: .someApps
+        case .allApps: .ready
+        }
     }
 
     /// Wide enough for three step cards side by side when there are three,
@@ -89,21 +107,25 @@ struct AccessibilityOnboardingView: View {
 
     // MARK: Copy
 
+    /// The state in a few words. A missed change names the app, since the
+    /// name is what most often went wrong.
     private var headline: String {
-        switch access {
-        case .none: "Let Ruta arrange your windows"
+        switch stage {
+        case .needsAccess: "Let Ruta arrange your windows"
+        case .missed: "\(appName) still isn't allowed"
         case .someApps: "Let Ruta arrange every window"
-        case .allApps: "Ruta is ready"
+        case .ready: "Ruta is ready"
         }
     }
 
     /// What's needed and why, in one line. The steps say how.
     private var line: Text {
-        switch access {
-        case .none: Text("Ruta moves other apps' windows, so macOS needs your OK first.")
+        switch stage {
+        case .needsAccess: Text("Ruta moves other apps' windows, so macOS needs your OK first.")
+        case .missed: Text("System Settings changed, but not for \(appName). Check the name, then try again.")
         case .someApps: Text("Right now Ruta only arranges the apps you picked.")
         // Lowered a little: the icon is taller than the text's capitals.
-        case .allApps: Text("Find it in the menu bar \(Text(menuBarIcon).baselineOffset(-2))")
+        case .ready: Text("Find it in the menu bar \(Text(menuBarIcon).baselineOffset(-2))")
         }
     }
 
@@ -143,14 +165,16 @@ struct AccessibilityOnboardingView: View {
     }
 
     /// Step 1 from macOS 27.3: add Ruta to the list with +. When Ruta isn't
-    /// in Applications (a development build), the picker won't show it, so
-    /// the card explains Go to Folder and offers the path.
+    /// in Applications, the picker won't show it, so the card explains Go to
+    /// Folder and offers the path. After a missed change it stresses the
+    /// name, and says how to replace an entry that's there but not working
+    /// (one left from a copy signed differently, say).
     private var addStep: some View {
         OnboardingStepCard(
             number: 1,
-            instruction: Text("Click **+** and choose \(appName)"),
-            note: copyAppPath == nil
-                ? nil : Text("Not in Applications, so press ⇧⌘G in the file chooser and paste its path.")
+            instruction: stage == .missed
+                ? Text("Click **+** and choose **\(appName)**") : Text("Click **+** and choose \(appName)"),
+            note: addStepNote
         ) {
             AddToListIllustration(appName: appName, appIcon: appIcon)
         } accessory: {
@@ -159,6 +183,18 @@ struct AccessibilityOnboardingView: View {
                     .buttonStyle(.link)
                     .font(Theme.Typography.caption)
             }
+        }
+    }
+
+    /// The note under step 1, if it needs one: finding Ruta comes first,
+    /// since without it nothing else helps.
+    private var addStepNote: Text? {
+        if copyAppPath != nil {
+            Text("Not in Applications, so press ⇧⌘G in the file chooser and paste its path.")
+        } else if stage == .missed {
+            Text("Already in the list? Remove it with **−** first.")
+        } else {
+            nil
         }
     }
 
@@ -199,19 +235,24 @@ struct AccessibilityOnboardingView: View {
 
     // MARK: Actions
 
-    /// One primary action per state; "Not Now" only where Ruta already works.
+    /// One primary action per state; "Not Now" only where Ruta already
+    /// works. Once Ruta is ready, System Settings stays a click away, at
+    /// the leading edge where a secondary action goes on the Mac.
     @ViewBuilder
     private var actions: some View {
         HStack {
-            Spacer()
-            switch access {
-            case .none:
+            switch stage {
+            case .needsAccess, .missed:
+                Spacer()
                 primaryButton("Open System Settings", action: onOpenSettings)
             case .someApps:
+                Spacer()
                 Button("Not Now", action: onDone)
                     .keyboardShortcut(.cancelAction)
                 primaryButton("Open System Settings", action: onOpenSettings)
-            case .allApps:
+            case .ready:
+                Button("Open System Settings", action: onOpenSettings)
+                Spacer()
                 primaryButton("Done", action: onDone)
             }
         }
@@ -229,11 +270,24 @@ struct AccessibilityOnboardingView: View {
     }
 }
 
-/// Ruta's icon with a badge for the access level: locked, partly open, or
-/// done. The badge changes with a symbol transition when access does.
+/// The states the window shows: the three access levels, with "none" split
+/// in two by whether a change in System Settings just missed Ruta.
+private enum Stage: Equatable {
+    /// No access, and nothing tried yet (or nothing that missed).
+    case needsAccess
+    /// No access, after a change in System Settings that missed Ruta.
+    case missed
+    /// Access to the apps the user picked.
+    case someApps
+    /// Access to every app.
+    case ready
+}
+
+/// Ruta's icon with a badge for the state: locked, needs another look,
+/// partly open, or done. The badge changes with a symbol transition.
 private struct StatusIcon: View {
     let appIcon: Image
-    let access: AccessibilityAccess
+    let stage: Stage
 
     var body: some View {
         appIcon
@@ -256,15 +310,20 @@ private struct StatusIcon: View {
     }
 
     private var symbol: String {
-        switch access {
-        case .none: "lock.fill"
+        switch stage {
+        case .needsAccess: "lock.fill"
+        case .missed: "exclamationmark"
         case .someApps: "lock.open.fill"
-        case .allApps: "checkmark"
+        case .ready: "checkmark"
         }
     }
 
     private var color: Color {
-        access == .allApps ? Theme.secondaryAccent : Theme.accentFill
+        switch stage {
+        case .needsAccess, .someApps: Theme.accentFill
+        case .missed: Theme.caution
+        case .ready: Theme.secondaryAccent
+        }
     }
 }
 
@@ -275,6 +334,11 @@ private struct StatusIcon: View {
 #Preview("No access, development build") {
     AccessibilityOnboardingView(
         access: .none, appName: "Ruta Dev", copyAppPath: {}, onOpenSettings: {}, onDone: {})
+}
+
+#Preview("A change that missed Ruta Dev") {
+    AccessibilityOnboardingView(
+        access: .none, missedChange: true, appName: "Ruta Dev", onOpenSettings: {}, onDone: {})
 }
 
 #Preview("No access, before macOS 27.3") {

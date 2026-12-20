@@ -26,6 +26,14 @@ private let logger = Logger.ruta(.events)
 /// scheduled for later: a check that finds no change simply waits for the
 /// next hint.
 ///
+/// ## A change that missed Ruta
+/// When the Accessibility list changed but Ruta's level didn't, the user
+/// most likely allowed a different app: Ruta instead of Ruta Dev, say, which
+/// macOS treats as separate apps. The monitor reports that on its own stream,
+/// ``settingsChangesThatMissedRuta()``. Deciding it here, with the same
+/// filter that decides what's a change, keeps the two streams consistent: a
+/// check is one or the other, never both.
+///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when done; both are
 /// idempotent, and the monitor can be started again. Without `start()`,
@@ -44,6 +52,9 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     private nonisolated let trustAPI: AccessibilityTrustAPI
     /// Carries each change to every ``accessChanges()`` stream.
     private nonisolated let changes = AsyncBroadcaster<AccessibilityAccess>()
+    /// Carries each settings change that left Ruta's level as it was to every
+    /// ``settingsChangesThatMissedRuta()`` stream.
+    private nonisolated let missedChanges = AsyncBroadcaster<AccessibilityAccess>()
     private let distributedCenter: NotificationCenter
     private let applicationCenter: NotificationCenter
     private let workspaceCenter: NotificationCenter
@@ -85,6 +96,7 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     isolated deinit {
         stop()
         changes.finish()
+        missedChanges.finish()
     }
 
     // MARK: AccessibilityAuthorizing
@@ -122,6 +134,13 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
         return stream
     }
 
+    /// A new stream of settings changes that left Ruta's level as it was.
+    /// Unlike ``accessChanges()`` it has no current value to start with:
+    /// there's nothing to report until the user changes something.
+    public nonisolated func settingsChangesThatMissedRuta() -> AsyncStream<AccessibilityAccess> {
+        missedChanges.stream()
+    }
+
     /// Asks the system to prompt the user, where it allows that (before
     /// macOS 27.3; see ``AccessibilityAuthorizing/requestAccess()``). The
     /// change, if the user makes it, arrives through ``accessChanges()``.
@@ -141,16 +160,17 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     public func start() {
         guard observations.isEmpty else { return }
         logger.info("Watching Accessibility permission")
-        let hints: [(Notification.Name, NotificationCenter)] = [
-            (Self.accessibilityListChanged, distributedCenter),
-            (NSApplication.didBecomeActiveNotification, applicationCenter),
-            (NSWorkspace.didActivateApplicationNotification, workspaceCenter),
+        observations = [
+            NotificationObservation(Self.accessibilityListChanged, on: distributedCenter) { [weak self] in
+                self?.recheck(afterSettingsChange: true)
+            },
+            NotificationObservation(NSApplication.didBecomeActiveNotification, on: applicationCenter) {
+                [weak self] in self?.recheck()
+            },
+            NotificationObservation(NSWorkspace.didActivateApplicationNotification, on: workspaceCenter) {
+                [weak self] in self?.recheck()
+            },
         ]
-        observations = hints.map { name, center in
-            NotificationObservation(name, on: center) { [weak self] in
-                self?.recheck()
-            }
-        }
         recheck()
     }
 
@@ -165,10 +185,19 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     // MARK: Re-checking
 
     /// Reads the access level and broadcasts it if it changed.
-    private func recheck() {
+    ///
+    /// - Parameter afterSettingsChange: Whether the hint was the Accessibility
+    ///   list changing. If so and Ruta's level didn't, the change missed Ruta,
+    ///   and ``settingsChangesThatMissedRuta()`` hears about it instead.
+    private func recheck(afterSettingsChange: Bool = false) {
         let access = trustAPI.access()
-        guard filter.shouldReport(access) else { return }
-        logger.notice("Accessibility access is now \(access, privacy: .public)")
-        changes.yield(access)
+        if filter.shouldReport(access) {
+            logger.notice("Accessibility access is now \(access, privacy: .public)")
+            changes.yield(access)
+        } else if afterSettingsChange {
+            logger.notice(
+                "Accessibility settings changed, but Ruta's access is still \(access, privacy: .public)")
+            missedChanges.yield(access)
+        }
     }
 }

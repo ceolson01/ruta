@@ -84,6 +84,21 @@ public protocol AccessibilityAuthorizing: Sendable {
     /// grants or revokes access in System Settings.
     func accessChanges() -> AsyncStream<AccessibilityAccess>
 
+    /// A new stream that yields Ruta's access level each time the system's
+    /// Accessibility settings change *without* changing it: the user allowed
+    /// or removed a different app, often another copy of Ruta (Ruta and
+    /// Ruta Dev are separate apps to macOS).
+    ///
+    /// Onboarding uses it to say a change missed Ruta, instead of leaving the
+    /// user to wonder why nothing happened. Changes to Ruta's own level
+    /// arrive through ``accessChanges()``, never here, and only changes that
+    /// happen after the stream is created are reported.
+    ///
+    /// A change can also land here when the system reports it a moment late
+    /// (see `AccessibilityPermissionMonitor`). The real change then follows
+    /// through ``accessChanges()``, so treat this as "missed so far".
+    func settingsChangesThatMissedRuta() -> AsyncStream<AccessibilityAccess>
+
     /// Asks the system to prompt the user for access, where the system allows
     /// it.
     ///

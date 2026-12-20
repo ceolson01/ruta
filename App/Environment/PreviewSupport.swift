@@ -84,5 +84,10 @@ private nonisolated struct PreviewPermissions: AccessibilityAuthorizing {
         }
     }
 
+    /// Nothing changes in a preview, so nothing is missed.
+    func settingsChangesThatMissedRuta() -> AsyncStream<AccessibilityAccess> {
+        AsyncStream { $0.finish() }
+    }
+
     func requestAccess() {}
 }

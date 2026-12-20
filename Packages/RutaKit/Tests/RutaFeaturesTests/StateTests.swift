@@ -82,6 +82,33 @@ struct AccessibilityStatusTests {
         #expect(status.access == .allApps)
     }
 
+    @Test("A settings change that misses Ruta while it has no access is noted, until access changes")
+    func missedChange() async {
+        let permissions = FakePermissions(access: .none)
+        let status = AccessibilityStatus(permissions: permissions)
+        status.start()
+        #expect(!status.settingsChangeMissedRuta)
+
+        permissions.missSettingsChange()
+        await waitUntil { status.settingsChangeMissedRuta }
+
+        // The user tries again, and this time it reaches Ruta.
+        permissions.change(to: .allApps)
+        await waitUntil { status.access == .allApps }
+        #expect(!status.settingsChangeMissedRuta)
+    }
+
+    @Test("Only a report of no access, while Ruta has none, is a miss")
+    func whatCountsAsAMiss() {
+        #expect(AccessibilityStatus.isMiss(reporting: .none, whileAccessIs: .none))
+        // Out of date: Ruta gained access after the check that reported none.
+        #expect(!AccessibilityStatus.isMiss(reporting: .none, whileAccessIs: .someApps))
+        #expect(!AccessibilityStatus.isMiss(reporting: .none, whileAccessIs: .allApps))
+        // With some access, the user changed Ruta's own list of apps.
+        #expect(!AccessibilityStatus.isMiss(reporting: .someApps, whileAccessIs: .someApps))
+        #expect(!AccessibilityStatus.isMiss(reporting: .allApps, whileAccessIs: .allApps))
+    }
+
     @Test("Asking for access shows the system prompt")
     func request() {
         let permissions = FakePermissions(access: .none)

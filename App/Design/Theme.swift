@@ -22,6 +22,12 @@ enum Theme {
     static let accentFill = Color.adaptive(light: 0x5B7C99, dark: 0x4F7190)
     /// A quiet secondary accent for success and "granted" states.
     static let secondaryAccent = Color.adaptive(light: 0x8FA89A, dark: 0x9DB5A8)
+    /// Swedish ochre, for something that needs another look, such as a
+    /// permission change that missed Ruta. Not an error colour: nothing is
+    /// broken, the user just has a step to redo. Dark enough for a white
+    /// glyph on it, and for it to stand out on the background, in both
+    /// modes (3:1 or better, the minimum for icons).
+    static let caution = Color.adaptive(light: 0xA8792A, dark: 0x9C6F26)
     /// Primary text: charcoal in light mode, linen in dark mode.
     static let text = Color.adaptive(light: 0x2E2E2E, dark: 0xECE8E1)
 
