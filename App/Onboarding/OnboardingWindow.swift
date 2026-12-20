@@ -53,13 +53,20 @@ struct OnboardingWindow: View {
         // behind the frontmost app's windows.
         .onAppear { NSApp.activate() }
         // Access arrives while the user is in System Settings. Coming
-        // forward shows them it worked, and puts Done under Return. With
-        // nothing left to follow, the window stops floating over other apps.
+        // forward shows them it worked, and puts Done under Return. macOS
+        // may refuse to activate an app in the background, so the window
+        // also orders itself front, and keeps floating until it's been seen.
         .onChange(of: status.access) { _, access in
             guard access == .allApps, let window = hostWindow.window else { return }
-            window.level = .normal
             NSApp.activate()
-            window.makeKeyAndOrderFront(nil)
+            window.orderFrontRegardless()
+            window.makeKey()
+        }
+        // Once the user has been to Ruta and moved on, there's nothing left
+        // to follow, so the window stops floating over other apps.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            guard status.access == .allApps else { return }
+            hostWindow.window?.level = .normal
         }
         // The window already floats beside System Settings, where the user
         // can see it change. VoiceOver users hear it.

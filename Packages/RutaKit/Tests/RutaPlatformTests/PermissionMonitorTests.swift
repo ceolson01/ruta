@@ -7,12 +7,17 @@ import Testing
 @testable import RutaPlatform
 
 /// A stand-in for the system's Accessibility permission that tests can
-/// change. It counts checks and prompts, so tests can see what the monitor did.
+/// change. It counts checks, prompts and confirming requests, so tests can
+/// see what the monitor did.
 private final class FakeAccess: Sendable {
     private struct State {
         var access: AccessibilityAccess
+        /// What an app says when asked to confirm access to every app: as if
+        /// the system's check lagged behind a grant when true.
+        var appConfirms = false
         var checks = 0
         var prompts = 0
+        var confirmations = 0
     }
 
     private let state: Mutex<State>
@@ -32,6 +37,15 @@ private final class FakeAccess: Sendable {
     /// How many times the monitor showed the prompt.
     var prompts: Int { state.withLock { $0.prompts } }
 
+    /// Whether an app confirms access to every app when asked.
+    var appConfirms: Bool {
+        get { state.withLock { $0.appConfirms } }
+        set { state.withLock { $0.appConfirms = newValue } }
+    }
+
+    /// How many times the monitor asked an app to confirm.
+    var confirmations: Int { state.withLock { $0.confirmations } }
+
     var api: AccessibilityTrustAPI {
         AccessibilityTrustAPI(
             access: { [self] in
@@ -40,7 +54,13 @@ private final class FakeAccess: Sendable {
                     return state.access
                 }
             },
-            prompt: { [self] in state.withLock { $0.prompts += 1 } }
+            prompt: { [self] in state.withLock { $0.prompts += 1 } },
+            confirmsAccessToAllApps: { [self] in
+                state.withLock { state in
+                    state.confirmations += 1
+                    return state.appConfirms
+                }
+            }
         )
     }
 }
@@ -199,6 +219,8 @@ struct PermissionMonitorChangeTests {
 
         harness.system.access = .someApps
         harness.postAccessibilityListChanged()
+        // Short of every app, so an app is asked to confirm first.
+        await harness.monitor.pendingSettingsCheck()
         harness.system.access = .allApps
         harness.postApplicationActivated()
         harness.system.access = .someApps
@@ -238,7 +260,9 @@ struct PermissionMonitorChangeTests {
 struct PermissionMonitorLifecycleTests {
     @Test("Each hint checks the access level once, right as it's posted, and schedules nothing")
     func oneCheckPerHint() {
-        let harness = Harness(.none)
+        // With access to every app, no app is asked to confirm, which would
+        // read the level once more when it answers.
+        let harness = Harness(.allApps)
         harness.monitor.start()
         let checksBefore = harness.system.checks
 
@@ -261,7 +285,7 @@ struct PermissionMonitorLifecycleTests {
 
     @Test("Starting twice observes each hint once, and stopping once leaves nothing observed")
     func startIsIdempotent() {
-        let harness = Harness(.none)
+        let harness = Harness(.allApps)
         harness.monitor.start()
         harness.monitor.start()
         let checksAfterStart = harness.system.checks
@@ -292,7 +316,8 @@ struct PermissionMonitorLifecycleTests {
 }
 
 /// A settings change that leaves Ruta's level as it was: the user allowed a
-/// different app, such as Ruta instead of Ruta Dev.
+/// different app, such as Ruta instead of Ruta Dev. And the system's check
+/// lagging behind a grant, which an app's answer corrects.
 @MainActor
 @Suite("AccessibilityPermissionMonitor: changes that miss Ruta")
 struct PermissionMonitorMissedChangeTests {
@@ -300,20 +325,18 @@ struct PermissionMonitorMissedChangeTests {
         "A settings change that leaves the level as it was is reported as missed, not as a change",
         arguments: [AccessibilityAccess.none, .someApps, .allApps]
     )
-    func missed(access: AccessibilityAccess) async {
-        let harness = Harness(access)
-        let changes = harness.monitor.accessChanges()
-        let missed = harness.monitor.settingsChangesThatMissedRuta()
-        harness.monitor.start()
+    func missed(access: AccessibilityAccess) async throws {
+        var harness: Harness? = Harness(access)
+        let changes = try #require(harness?.monitor.accessChanges())
+        let missed = try #require(harness?.monitor.settingsChangesThatMissedRuta())
+        harness?.monitor.start()
 
-        harness.postAccessibilityListChanged()
-        // A real change afterwards, so the change stream has something to
-        // show: had the miss been reported there too, it would come first.
-        harness.system.access = access == .none ? .allApps : .none
-        harness.postRutaBecameActive()
+        harness?.postAccessibilityListChanged()
+        await harness?.monitor.pendingSettingsCheck()
+        harness = nil  // Ends the streams, so the test sees everything they got.
 
-        #expect(await firstElements(1, of: missed) == [access])
-        #expect(await firstElements(2, of: changes) == [access, harness.system.access])
+        #expect(await allElements(of: missed) == [access])
+        #expect(await allElements(of: changes) == [access])
     }
 
     @Test("A settings change that changes the level is a change, not a miss")
@@ -330,19 +353,70 @@ struct PermissionMonitorMissedChangeTests {
         #expect(await firstElements(1, of: missed) == [.allApps])
     }
 
-    @Test("Apps becoming active aren't settings changes, so they never report a miss")
-    func activationIsNotAMiss() async {
+    @Test("When the system's check lags behind a grant, an app's answer reports it, and it isn't a miss")
+    func appConfirmsGrant() async throws {
+        var harness: Harness? = Harness(.none)
+        let changes = try #require(harness?.monitor.accessChanges())
+        let missed = try #require(harness?.monitor.settingsChangesThatMissedRuta())
+        harness?.monitor.start()
+
+        // The grant landed, but the system's check still says none.
+        harness?.system.appConfirms = true
+        harness?.postAccessibilityListChanged()
+        await harness?.monitor.pendingSettingsCheck()
+        #expect(harness?.system.confirmations == 1)
+        harness = nil
+
+        #expect(await allElements(of: changes) == [.none, .allApps])
+        #expect(await allElements(of: missed) == [])
+    }
+
+    @Test("No app is asked after other hints, or when the check already says every app")
+    func confirmationOnlyWhenNeeded() {
         let harness = Harness(.none)
-        let missed = harness.monitor.settingsChangesThatMissedRuta()
         harness.monitor.start()
 
         harness.postRutaBecameActive()
         harness.postApplicationActivated()
-        harness.system.access = .someApps
-        harness.postAccessibilityListChanged()  // Reached Ruta: not a miss either.
-        harness.postAccessibilityListChanged()  // The first miss.
+        harness.system.access = .allApps
+        harness.postAccessibilityListChanged()
 
-        #expect(await firstElements(1, of: missed) == [.someApps])
+        #expect(harness.system.confirmations == 0)
+    }
+
+    @Test("An answer that arrives after a newer check neither undoes it nor counts as a miss")
+    func lateAnswer() async throws {
+        var harness: Harness? = Harness(.someApps)
+        let changes = try #require(harness?.monitor.accessChanges())
+        let missed = try #require(harness?.monitor.settingsChangesThatMissedRuta())
+        harness?.monitor.start()
+
+        // The settings change waits on an app's answer...
+        harness?.postAccessibilityListChanged()
+        // ...while the user switches to Ruta, whose check sees every app.
+        harness?.system.access = .allApps
+        harness?.postRutaBecameActive()
+        // The app then says no (it can lag too). The level must stay.
+        await harness?.monitor.pendingSettingsCheck()
+        harness = nil
+
+        #expect(await allElements(of: changes) == [.someApps, .allApps])
+        #expect(await allElements(of: missed) == [])
+    }
+
+    @Test("A newer settings change replaces one still waiting on an app")
+    func newerChangeReplacesPending() async throws {
+        var harness: Harness? = Harness(.none)
+        let missed = try #require(harness?.monitor.settingsChangesThatMissedRuta())
+        harness?.monitor.start()
+
+        harness?.postAccessibilityListChanged()
+        harness?.postAccessibilityListChanged()
+        await harness?.monitor.pendingSettingsCheck()
+        harness = nil
+
+        // Two notifications, one decision: only the newer check reports.
+        #expect(await allElements(of: missed) == [.none])
     }
 
     @Test("After stop(), settings changes aren't reported")

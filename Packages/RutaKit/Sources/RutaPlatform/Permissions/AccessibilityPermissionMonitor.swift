@@ -12,19 +12,23 @@ private let logger = Logger.ruta(.events)
 /// macOS has no callback that says "your Accessibility permission changed".
 /// Three events hint that it may have:
 /// - `com.apple.accessibility.api`, a distributed notification posted whenever
-///   the Accessibility list in System Settings changes, for any app. It can
-///   arrive a moment *before* the system reports the new value, so the check
-///   it triggers may still see the old one.
+///   the Accessibility list in System Settings changes, for any app.
 /// - Ruta becoming the active app (`NSApplication.didBecomeActiveNotification`).
 /// - Any app becoming active (`NSWorkspace.didActivateApplicationNotification`).
-///   After flipping the switch, the user leaves System Settings for some app,
-///   Ruta or another, and by then the new value is visible. This is what
-///   catches a change the notification arrived too early for.
 ///
 /// On each hint the monitor checks the access level again, right away, and
 /// tells listeners only if it changed (``AccessChangeFilter``). Nothing is
 /// scheduled for later: a check that finds no change simply waits for the
 /// next hint.
+///
+/// ## When the system's answer lags
+/// While Ruta is in the background, the system's check doesn't see an
+/// "Override System Protections" grant until Ruta becomes active again (see
+/// `AccessibilityTrustAPI.requestConfirmsAccessToAllApps()`). That's exactly
+/// when the user grants it: in System Settings, with Ruta behind. So after a
+/// settings change that the check says left Ruta short of every app, the
+/// monitor asks an app directly, which can't lag, before deciding anything.
+/// It's one request, made right away, and only then.
 ///
 /// ## A change that missed Ruta
 /// When the Accessibility list changed but Ruta's level didn't, the user
@@ -63,6 +67,9 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
     private var filter = AccessChangeFilter()
     /// The notification registrations while started; empty while stopped.
     private var observations: [NotificationObservation] = []
+    /// The check after a settings change that's waiting on an app's answer,
+    /// if any. A newer settings change replaces it.
+    private var settingsCheck: Task<Void, Never>?
 
     /// A monitor of Ruta's real Accessibility permission.
     public convenience init() {
@@ -95,6 +102,7 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
 
     isolated deinit {
         stop()
+        settingsCheck?.cancel()
         changes.finish()
         missedChanges.finish()
     }
@@ -180,21 +188,61 @@ public final class AccessibilityPermissionMonitor: AccessibilityAuthorizing {
         guard !observations.isEmpty else { return }
         logger.info("Stopped watching Accessibility permission")
         observations = []
+        settingsCheck?.cancel()
+        settingsCheck = nil
     }
 
     // MARK: Re-checking
 
+    /// Waits until a check after a settings change, if one is waiting on an
+    /// app's answer, has reported. For tests, which otherwise couldn't tell
+    /// when it's done.
+    func pendingSettingsCheck() async {
+        let check = settingsCheck
+        await check?.value
+    }
+
     /// Reads the access level and broadcasts it if it changed.
     ///
     /// - Parameter afterSettingsChange: Whether the hint was the Accessibility
-    ///   list changing. If so and Ruta's level didn't, the change missed Ruta,
-    ///   and ``settingsChangesThatMissedRuta()`` hears about it instead.
+    ///   list changing. If so, and the system's check says Ruta can't control
+    ///   every app, an app is asked to confirm before anything is reported
+    ///   (see "When the system's answer lags" above).
     private func recheck(afterSettingsChange: Bool = false) {
         let access = trustAPI.access()
+        // What listeners had when the settings changed: if that's still what
+        // they have once the change is checked, the change missed Ruta.
+        let before = afterSettingsChange ? filter.lastReported : nil
+        guard afterSettingsChange, access != .allApps else {
+            report(access, settingsChangedFrom: before)
+            return
+        }
+        settingsCheck?.cancel()
+        settingsCheck = Task { [weak self, trustAPI] in
+            let confirmed = await trustAPI.confirmsAccessToAllApps()
+            guard !Task.isCancelled, let self else { return }
+            logger.info(
+                "Settings changed with access \(access, privacy: .public); an app \(confirmed ? "confirmed" : "didn't confirm", privacy: .public) access to every app"
+            )
+            // Read the level again rather than reuse `access`: a check made
+            // while this one waited (Ruta becoming active, say) may already
+            // have seen something newer, and must not be undone.
+            report(confirmed ? .allApps : trustAPI.access(), settingsChangedFrom: before)
+            settingsCheck = nil
+        }
+    }
+
+    /// Broadcasts `access` if it differs from what listeners were last told.
+    ///
+    /// - Parameter before: For a check after a settings change, the level
+    ///   listeners had when the settings changed. If they still have it, the
+    ///   change missed Ruta. If another check has reported a newer level in
+    ///   the meantime, the change did reach Ruta, and nothing more is said.
+    private func report(_ access: AccessibilityAccess, settingsChangedFrom before: AccessibilityAccess?) {
         if filter.shouldReport(access) {
             logger.notice("Accessibility access is now \(access, privacy: .public)")
             changes.yield(access)
-        } else if afterSettingsChange {
+        } else if let before, access == before {
             logger.notice(
                 "Accessibility settings changed, but Ruta's access is still \(access, privacy: .public)")
             missedChanges.yield(access)
