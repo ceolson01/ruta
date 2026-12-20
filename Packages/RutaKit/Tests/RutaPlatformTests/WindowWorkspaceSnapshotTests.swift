@@ -78,6 +78,17 @@ struct WindowWorkspaceSnapshotTests {
         #expect(candidates == [WindowFixtures.terminal, WindowFixtures.safari])
     }
 
+    @Test("Hidden apps are the eligible ones the user hid, which are never candidates")
+    func hiddenApplications() {
+        let snapshot = Self.snapshot()
+        #expect(snapshot.hiddenApplications == [WindowFixtures.notes])
+        #expect(!snapshot.layoutCandidates(limitedTo: nil).contains(WindowFixtures.notes))
+        // A hidden app that isn't regular was never eligible in the first place.
+        let hiddenExtra = WorkspaceApplication.fixture(
+            pid: 500, name: "Hidden Extra", isRegular: false, isHidden: true)
+        #expect(Self.snapshot([Self.safari, hiddenExtra]).hiddenApplications.isEmpty)
+    }
+
     @Test("Candidates can be limited to some processes")
     func limitedCandidates() {
         let snapshot = Self.snapshot()

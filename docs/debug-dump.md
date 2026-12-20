@@ -74,6 +74,23 @@ display, y growing downward, in points.
   },
   "markedWindowIDs": [],
   "schemaVersion": 1,
+  "skippedApps": [
+    { "app": { "bundleID": "com.apple.Notes", "name": "Notes", "pid": 905 }, "reason": "hidden" }
+  ],
+  "skippedWindows": [
+    {
+      "app": { "bundleID": "com.apple.Terminal", "name": "Terminal", "pid": 812 },
+      "id": 4388,
+      "reason": "minimized",
+      "title": "~/Projects — zsh"
+    },
+    {
+      "app": { "bundleID": "com.apple.Safari", "name": "Safari", "pid": 640 },
+      "id": 4102,
+      "reason": "notOnScreen",
+      "title": "Start Page"
+    }
+  ],
   "windows": [
     {
       "app": { "bundleID": "com.apple.Terminal", "name": "Terminal", "pid": 812 },
@@ -98,6 +115,8 @@ display, y growing downward, in points.
 | `frontmostApp` | object | The frontmost regular app. Absent when there is none. |
 | `focusedWindowID` | integer | The focused window's ID, when it's eligible for Ruta to move. Absent otherwise, including when its app refuses Accessibility. |
 | `windows` | array | Eligible windows on the current Space, front to back. Empty without access. |
+| `skippedWindows` | array | Windows Ruta read and left out, with why. Empty without access. |
+| `skippedApps` | array | Apps whose windows Ruta didn't read at all, with why. Empty without access. |
 | `markedWindowIDs` | array of integers | Marked windows, in the order they were marked. |
 | `lastCommand` | object | The most recent command and what came of it. Absent before the first command. |
 | `lastLayout` | object | The most recent layout Ruta applied, even if later commands did nothing. Absent until one is applied. |
@@ -105,6 +124,16 @@ display, y growing downward, in points.
 A window is *eligible* when it's a standard window (not a panel, sheet or popover), on screen in
 the current Space, not minimized or full screen, its app isn't hidden, and it isn't Ruta's own.
 Ignored apps are still listed: ignoring is a tiling policy, applied when a command runs.
+
+Every window Ruta read is in `windows` or `skippedWindows`, never both: both come from one read,
+made the same way a command reads windows. So when a window doesn't tile, look for it in
+`skippedWindows`, or for its app in `skippedApps`. Ruta itself and apps that aren't regular
+(menu bar extras, background agents) are in neither list: they're dropped before anything is
+read.
+
+`skippedWindows` and `skippedApps` were added after version `1` came out. A reader that ignores
+keys it doesn't know, as the end-to-end checks do, reads the dump as before, so the version
+stayed `1`.
 
 ### Rect
 
@@ -137,6 +166,41 @@ Ignored apps are still listed: ignoring is a tiling policy, applied when a comma
 | `title` | string | The window's title, possibly empty. |
 | `frame` | Rect | Where it is now. |
 | `isFocused` | boolean | Whether it's the focused window of the frontmost app. |
+
+### Skipped window
+
+App by app, each app's windows in the order Accessibility lists them.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `app` | App | The app that owns it. |
+| `id` | integer | The `CGWindowID`. Absent when the window has no number, or couldn't be read. |
+| `title` | string | The window's title, possibly empty. Absent when it couldn't be read. |
+| `reason` | string | Why Ruta left it out: one of the reasons below. |
+| `failure` | string | For `unreadable`, what Accessibility said, as the `ax` log puts it: `element gone`, `unsupported`, `illegal argument` or `AXError <code>`. Absent otherwise. |
+
+| `reason` | Meaning |
+|---|---|
+| `notStandardWindow` | A dialog, panel, sheet, popover or floating window: its Accessibility subrole isn't `AXStandardWindow`. |
+| `minimized` | In the Dock. |
+| `fullScreen` | Full screen, on a Space of its own. |
+| `noWindowID` | It has no window number, so Ruta couldn't find it again to move it. |
+| `notOnScreen` | Not drawn on the current Space: most often it's on another Space. |
+| `noFrame` | It reports no position or size. |
+| `unreadable` | Reading it failed, most often because it closed while Ruta was reading it. |
+
+A window that fails several checks shows only the first in this order, the most telling one: a
+minimized window is also off screen, but `minimized` is the useful answer.
+
+### Skipped app
+
+Hidden apps first, then apps that couldn't be read, each in the order macOS lists running apps.
+
+| Key | Type | Meaning |
+|---|---|---|
+| `app` | App | The app. |
+| `reason` | string | `hidden`: you hid it (⌘H), so none of its windows are on screen. `unreadable`: Accessibility failed for the whole app. |
+| `failure` | string | For `unreadable`, what Accessibility said, as the `ax` log puts it, such as `access denied` (access is allowed for some apps only, and this isn't one of them), `app unresponsive` (it didn't answer in time) or `element gone` (it quit). Absent otherwise. |
 
 ### Command (`lastCommand`)
 

@@ -30,11 +30,12 @@ extension LaunchAtLoginChoice {
 /// A checkbox rather than the switch Settings uses: in a window like this
 /// one, a checkbox is the Mac's control for an option. It has the same
 /// states as the switch: a line under it says when macOS wants the user's
-/// OK or the change didn't happen.
+/// OK, how a visit to Login Items went, or that the change didn't happen.
 struct LaunchAtLoginCheckbox: View {
     let choice: LaunchAtLoginChoice
     /// The name Login Items shows ("Ruta Dev" in Debug builds).
     let appName: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Spacing.xxs) {
@@ -48,7 +49,8 @@ struct LaunchAtLoginCheckbox: View {
             .buttonStyle(.link)
         }
         .announcesLaunchAtLoginNotice(for: choice.state, appName: appName)
-        .animation(.smooth, value: choice.state)
+        // The line moves what's below it; with Reduce Motion it just appears.
+        .animation(reduceMotion ? nil : .smooth, value: choice.state)
     }
 }
 
@@ -65,6 +67,21 @@ struct LaunchAtLoginCheckbox: View {
         choice: LaunchAtLoginChoice(isOn: .constant(true), state: .needsApproval, openLoginItems: {}),
         appName: "Ruta"
     )
+    .padding()
+    .frame(width: 456)
+}
+
+#Preview("Back from Login Items") {
+    VStack(alignment: .leading, spacing: Theme.Spacing.md) {
+        LaunchAtLoginCheckbox(
+            choice: LaunchAtLoginChoice(isOn: .constant(true), state: .stillNeedsApproval, openLoginItems: {}),
+            appName: "Ruta Dev"
+        )
+        LaunchAtLoginCheckbox(
+            choice: LaunchAtLoginChoice(isOn: .constant(true), state: .allowed, openLoginItems: {}),
+            appName: "Ruta Dev"
+        )
+    }
     .padding()
     .frame(width: 456)
 }

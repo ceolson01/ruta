@@ -300,4 +300,144 @@ struct LaunchAtLoginTests {
         #expect(setting.state == .off)
         #expect(setting.failure == nil)
     }
+
+    // MARK: A visit to Login Items
+
+    /// A setting that needs approval, with the user sent to Login Items and
+    /// not back yet.
+    func visiting(from status: LoginItemStatus = .requiresApproval) -> (FakeLoginItem, LaunchAtLogin) {
+        let loginItem = FakeLoginItem(status: status)
+        let setting = LaunchAtLogin(loginItem: loginItem)
+        setting.openLoginItemsSettings()
+        return (loginItem, setting)
+    }
+
+    @Test("Until the user is back from Login Items, the line stays as it was")
+    func visitUnderWay() {
+        let (loginItem, setting) = visiting()
+        #expect(loginItem.settingsOpenCount == 1)
+        #expect(setting.state == .needsApproval)
+    }
+
+    @Test("Back from Login Items having allowed Ruta: allowed, and on")
+    func backAllowed() {
+        let (loginItem, setting) = visiting()
+        loginItem.change(to: .enabled)
+        setting.refresh()
+        #expect(setting.state == .allowed)
+        #expect(setting.isOn)
+    }
+
+    @Test("Back from Login Items without allowing Ruta: still needs approval, not the same line as before")
+    func backStillNeedsApproval() {
+        let (_, setting) = visiting()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+        #expect(setting.isOn)
+    }
+
+    @Test("Back after a refused registration, not allowed yet: still needs approval")
+    func backAfterRefusal() async {
+        let loginItem = FakeLoginItem(status: .notRegistered)
+        loginItem.failNextChange(with: .requiresApproval)
+        let setting = LaunchAtLogin(loginItem: loginItem)
+        setting.setOn(true)
+        await waitUntil { !setting.isChanging }
+        #expect(setting.state == .needsApproval)
+
+        setting.openLoginItemsSettings()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+
+        // Allowed this time: the refusal is out of date.
+        setting.openLoginItemsSettings()
+        loginItem.change(to: .enabled)
+        setting.refresh()
+        #expect(setting.state == .allowed)
+        #expect(setting.failure == nil)
+    }
+
+    @Test("The outcome survives several views refreshing at once, and later refreshes that find nothing new")
+    func outcomeSurvivesRefreshes() {
+        let (_, setting) = visiting()
+        setting.refresh()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+
+        let (loginItem, allowed) = visiting()
+        loginItem.change(to: .enabled)
+        allowed.refresh()
+        allowed.refresh()
+        #expect(allowed.state == .allowed)
+    }
+
+    @Test("Going again shows the instruction until the user is back, so a second return changes the screen too")
+    func secondVisit() {
+        let (_, setting) = visiting()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+
+        setting.openLoginItemsSettings()
+        #expect(setting.state == .needsApproval)
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+    }
+
+    @Test("Allowing Ruta after a \"still\" line, without the button, is still the end of that visit")
+    func allowedLater() {
+        let (loginItem, setting) = visiting()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+
+        loginItem.change(to: .enabled)
+        setting.refresh()
+        #expect(setting.state == .allowed)
+    }
+
+    @Test("A later change in Login Items other than allowing Ruta ends the outcome")
+    func laterChangeEndsOutcome() {
+        let (loginItem, setting) = visiting()
+        loginItem.change(to: .enabled)
+        setting.refresh()
+        #expect(setting.state == .allowed)
+
+        // Turned off again in Login Items: plain "needs approval", not "still".
+        loginItem.change(to: .requiresApproval)
+        setting.refresh()
+        #expect(setting.state == .needsApproval)
+    }
+
+    @Test("A change the user asks for ends the outcome")
+    func changeEndsOutcome() async {
+        let (_, setting) = visiting()
+        setting.refresh()
+        #expect(setting.state == .stillNeedsApproval)
+
+        setting.setOn(false)
+        await waitUntil { !setting.isChanging }
+        #expect(setting.state == .off)
+
+        setting.setOn(true)
+        await waitUntil { !setting.isChanging }
+        #expect(setting.state == .on)
+    }
+
+    @Test("A change asked for while the user is away cancels the visit")
+    func changeCancelsVisit() async {
+        let (_, setting) = visiting()
+        setting.setOn(false)
+        await waitUntil { !setting.isChanging }
+        setting.refresh()
+        #expect(setting.state == .off)
+    }
+
+    @Test(
+        "Opening Login Items when nothing waits for approval isn't a visit to report on",
+        arguments: [LoginItemStatus.enabled, .notRegistered])
+    func notAVisit(status: LoginItemStatus) {
+        let (loginItem, setting) = visiting(from: status)
+        setting.refresh()
+        #expect(loginItem.settingsOpenCount == 1)
+        #expect(setting.state == (status == .enabled ? .on : .off))
+    }
 }

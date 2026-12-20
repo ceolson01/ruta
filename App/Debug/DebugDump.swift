@@ -3,6 +3,7 @@
     import Foundation
     import RutaCore
     import RutaFeatures
+    import RutaPlatform
 
     /// Everything Ruta sees at one moment, as written to
     /// `~/Library/Logs/Ruta/windows.json` by `<scheme>://debug/dump`.
@@ -27,6 +28,10 @@
         let focusedWindowID: UInt32?
         /// Eligible windows on the current Space, front to back.
         let windows: [WindowInfo]
+        /// Windows Ruta read and left out, with why.
+        let skippedWindows: [SkippedWindowInfo]
+        /// Apps whose windows Ruta didn't read, with why.
+        let skippedApps: [SkippedAppInfo]
         /// Marked windows, in mark order.
         let markedWindowIDs: [UInt32]
         /// The most recent command and what came of it.
@@ -96,6 +101,57 @@
                 title = window.title
                 frame = Rect(window.frame)
                 isFocused = window.isFocused
+            }
+        }
+
+        /// A window Ruta left out. `id` is absent for a window without a
+        /// number, and `id` and `title` both for one that couldn't be read.
+        struct SkippedWindowInfo: Encodable {
+            let app: AppInfo
+            let id: UInt32?
+            let title: String?
+            /// See `docs/debug-dump.md` for the reasons.
+            let reason: String
+            /// What Accessibility said, for `unreadable`.
+            let failure: String?
+
+            init(_ window: SkippedWindow) {
+                app = AppInfo(window.app)
+                id = window.id?.rawValue
+                title = window.title
+                reason =
+                    switch window.reason {
+                    case .notStandardWindow: "notStandardWindow"
+                    case .minimized: "minimized"
+                    case .fullScreen: "fullScreen"
+                    case .noWindowID: "noWindowID"
+                    case .notOnScreen: "notOnScreen"
+                    case .noFrame: "noFrame"
+                    case .unreadable: "unreadable"
+                    }
+                failure =
+                    if case .unreadable(let axFailure) = window.reason { String(describing: axFailure) } else { nil }
+            }
+        }
+
+        /// An app whose windows Ruta didn't read.
+        struct SkippedAppInfo: Encodable {
+            let app: AppInfo
+            /// `hidden` or `unreadable`.
+            let reason: String
+            /// What Accessibility said, for `unreadable`.
+            let failure: String?
+
+            init(_ skipped: SkippedApplication) {
+                app = AppInfo(skipped.app)
+                switch skipped.reason {
+                case .hidden:
+                    reason = "hidden"
+                    failure = nil
+                case .unreadable(let axFailure):
+                    reason = "unreadable"
+                    failure = String(describing: axFailure)
+                }
             }
         }
 
@@ -206,24 +262,28 @@
     }
 
     extension DebugDump {
-        /// Reads everything fresh through the ports.
+        /// Reads everything fresh: through the ports, and the windows through
+        /// the Accessibility service's survey, which also says what it skipped.
         ///
         /// Read errors don't stop the dump: ``accessibility`` already says when
         /// Ruta can't read windows, and the dump is most useful exactly then.
         static func capture(
-            windows: any WindowProviding, screens: any ScreenProviding, permissions: any AccessibilityAuthorizing,
+            windows: AXWindowService, screens: any ScreenProviding, permissions: any AccessibilityAuthorizing,
             marks: MarkedWindows, lastResult: CommandResult?, lastAppliedResult: CommandResult?
         ) async -> DebugDump {
             let access = permissions.access
             let layout = await screens.currentLayout()
             let frontmost = await windows.frontmostApplication()
             let focused = try? await windows.focusedWindow()
-            let eligible = (try? await windows.eligibleWindows(ownedBy: nil)) ?? []
+            let survey = try? await windows.surveyWindows()
             return DebugDump(
                 writtenAt: Date(), accessibility: access.dumpName, displays: layout.displays.map(DisplayInfo.init),
                 frontmostApp: frontmost.map(AppInfo.init), focusedWindowID: focused?.id.rawValue,
-                windows: eligible.map(WindowInfo.init), markedWindowIDs: marks.ids.map(\.rawValue),
-                lastCommand: lastResult.map(CommandInfo.init), lastLayout: lastAppliedResult.flatMap(LayoutInfo.init))
+                windows: (survey?.windows ?? []).map(WindowInfo.init),
+                skippedWindows: (survey?.skippedWindows ?? []).map(SkippedWindowInfo.init),
+                skippedApps: (survey?.skippedApps ?? []).map(SkippedAppInfo.init),
+                markedWindowIDs: marks.ids.map(\.rawValue), lastCommand: lastResult.map(CommandInfo.init),
+                lastLayout: lastAppliedResult.flatMap(LayoutInfo.init))
         }
     }
 #endif

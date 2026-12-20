@@ -3,8 +3,8 @@ import RutaFeatures
 import SwiftUI
 
 /// The General tab's "Open at login" switch, with a line under it when
-/// macOS wants the user's OK or a change didn't happen (see
-/// ``LaunchAtLoginNotice``).
+/// macOS wants the user's OK, when the user is back from Login Items, or
+/// when a change didn't happen (see ``LaunchAtLoginNotice``).
 ///
 /// The system's login items are the source of truth, so the section reads
 /// them again when it appears and when the user comes back to Ruta, in case
@@ -12,6 +12,7 @@ import SwiftUI
 struct LaunchAtLoginSection: View {
     @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.appName) private var appName
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Section {
@@ -28,7 +29,8 @@ struct LaunchAtLoginSection: View {
             }
         }
         .announcesLaunchAtLoginNotice(for: launchAtLogin.state, appName: appName)
-        .animation(.smooth, value: launchAtLogin.state)
+        // The line slides the rows below it; with Reduce Motion it just appears.
+        .animation(reduceMotion ? nil : .smooth, value: launchAtLogin.state)
     }
 }
 
