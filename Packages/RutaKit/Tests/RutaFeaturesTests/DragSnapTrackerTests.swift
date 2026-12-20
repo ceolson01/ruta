@@ -273,7 +273,8 @@ struct DragSnapTrackerTests {
     /// The request for the window's own size back: about the press, not the
     /// moment the read came back.
     var restoreRequest: RestoreSizeRequest {
-        RestoreSizeRequest(window: pressed.id, owner: F.terminal.pid, frameAtPress: pressed.frame, pressPoint: titleBar)
+        RestoreSizeRequest(
+            press: 1, window: pressed.id, owner: F.terminal.pid, frameAtPress: pressed.frame, pressPoint: titleBar)
     }
 
     /// A tracker whose drag was confirmed with a size to get back.
@@ -305,6 +306,105 @@ struct DragSnapTrackerTests {
         var tracker = trackerRestoring()
         _ = tracker.handle(.dragged(to: leftEdge))
         #expect(tracker.hovered?.window == moved)
+    }
+
+    /// The snap a release on the left edge asks for.
+    var leftHalfDrop: WindowSnapRequest {
+        WindowSnapRequest(
+            window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+            frameBeforeDrag: pressed.frame)
+    }
+
+    @Test("Once Ruta has resized the window, its resizes are ignored for the rest of the drag")
+    func resizesAfterGiven() {
+        var tracker = trackerRestoring()
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
+        #expect(tracker.phase == .dragging)
+        // Accessibility can report Ruta's resize after the answer, or twice.
+        _ = tracker.handle(.windowResized(pressed.id))
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .over)
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
+    }
+
+    @Test("A resize while the answer is on its way, then a decline: the resize was the user's, and the drag ends")
+    func resizeThenDecline() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.windowResized(pressed.id))
+        // It could have been Ruta's: the drag waits for the answer.
+        #expect(tracker.phase == .over)
+        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
+        #expect(tracker.phase == .pressed)
+        #expect(tracker.hovered == nil)
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    }
+
+    @Test("A resize while the answer is on its way, then Ruta's resize: the drag carries on")
+    func resizeThenGiven() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.windowResized(pressed.id))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: true))
+        _ = tracker.handle(.dragged(to: leftEdge))
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
+    }
+
+    @Test("Declined with no resize meanwhile: the drag carries on, and the next resize ends it")
+    func declineThenResize() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
+        #expect(tracker.phase == .dragging)
+        _ = tracker.handle(.dragged(to: leftEdge))
+        #expect(tracker.phase == .over)
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .pressed)
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    }
+
+    @Test("Declined, and never resized: the window drops on a zone as usual")
+    func declineThenDrop() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
+        _ = tracker.handle(.dragged(to: leftEdge))
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
+    }
+
+    @Test("An answer for an earlier press is ignored")
+    func staleAnswer() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.released(at: middle))
+        // Pressed again on the same window, dragged away, and resized while
+        // this press's own answer is on its way.
+        _ = tracker.handle(.pressed(at: titleBar, on: pressed))
+        _ = tracker.handle(.dragged(to: middle))
+        _ = tracker.handle(.windowMoved(pressed.id))
+        _ = tracker.handle(.windowRead(.init(press: 2, window: moved, zones: zones, restoresSize: true)))
+        _ = tracker.handle(.windowResized(pressed.id))
+        // The first press's decline says nothing about this one.
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
+        #expect(tracker.phase == .dragging)
+        // Its own answer does.
+        _ = tracker.handle(.restoreSizeFinished(press: 2, didResize: false))
+        #expect(tracker.phase == .pressed)
+    }
+
+    @Test("An answer after the drag has ended changes nothing")
+    func answerAfterDrop() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        _ = tracker.handle(.released(at: leftEdge))
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
+        #expect(tracker.phase == .dropped)
+    }
+
+    @Test("Without a size asked for, an answer changes nothing")
+    func answerWithoutRequest() {
+        var tracker = trackerPending()
+        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: true))
+        // Still the user's resize: nothing of Ruta's was asked for.
+        _ = tracker.handle(.windowResized(pressed.id))
+        #expect(tracker.phase == .pressed)
     }
 
     @Test("Ruta's own resize doesn't end the drag, and the drop still remembers the frame at the press")

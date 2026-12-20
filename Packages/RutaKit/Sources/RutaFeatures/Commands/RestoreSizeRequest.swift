@@ -9,12 +9,18 @@ import RutaCore
 /// own tiling does, and what someone dragging a snapped or tiled window off
 /// its spot expects: the window they had, not a half-screen slab.
 ///
-/// Drag-to-snap makes one (``DragToSnap``) as the drag begins, when the
-/// dispatcher says the window has a size to get back
+/// Drag-to-snap makes one (``DragToSnap``) once the drag has taken the
+/// window far enough from where Ruta placed it, when the dispatcher said, as
+/// the drag began, that the window has a size to get back
 /// (``CommandDispatcher/shouldRestoreSize(for:at:)``).
-/// ``CommandDispatcher/submit(_:)-(RestoreSizeRequest)`` carries it out in
-/// the same queue as every other move, so it never races a hotkey.
+/// ``CommandDispatcher/restoreSize(_:)`` carries it out in the same queue as
+/// every other move, so it never races a hotkey, and answers whether it
+/// resized the window: drag-to-snap needs that to tell Ruta's resize from
+/// the user's.
 public struct RestoreSizeRequest: Hashable, Sendable {
+    /// The press of the mouse button that started the drag, as drag-to-snap
+    /// numbers them, so the answer reaches that drag and no later one.
+    public let press: Int
     /// The window being dragged.
     public let window: WindowID
     /// Its app's process: the dispatcher reads only that app's windows.
@@ -28,8 +34,9 @@ public struct RestoreSizeRequest: Hashable, Sendable {
     public let pressPoint: CGPoint
 
     /// A request to give `window` of `owner`, pressed at `pressPoint` while
-    /// at `frameAtPress`, its own size back.
-    public init(window: WindowID, owner: ProcessID, frameAtPress: CGRect, pressPoint: CGPoint) {
+    /// at `frameAtPress` (press number `press`), its own size back.
+    public init(press: Int, window: WindowID, owner: ProcessID, frameAtPress: CGRect, pressPoint: CGPoint) {
+        self.press = press
         self.window = window
         self.owner = owner
         self.frameAtPress = frameAtPress

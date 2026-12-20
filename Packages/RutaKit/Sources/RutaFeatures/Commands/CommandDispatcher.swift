@@ -7,9 +7,10 @@ import os
 /// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
 /// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
 /// A window Ruta placed that the user starts dragging away arrives as a
-/// ``RestoreSizeRequest`` through ``submit(_:)-(RestoreSizeRequest)``: it
-/// gets its own size back, as part of the user's drag rather than as a
-/// command, so it has no outcome and isn't remembered.
+/// ``RestoreSizeRequest`` through ``restoreSize(_:)``: it gets its own size
+/// back, as part of the user's drag rather than as a command, so it
+/// publishes no result and isn't remembered. The caller hears back whether
+/// the window was resized.
 ///
 /// ## One at a time
 /// Commands run strictly one after another, in the order they arrive. Each
@@ -69,7 +70,8 @@ public final class CommandDispatcher {
     private enum Job: Sendable {
         case command(RutaCommand)
         case windowSnap(WindowSnapRequest)
-        case restoreSize(RestoreSizeRequest)
+        /// Resumed with whether the window was resized, once the job has run.
+        case restoreSize(RestoreSizeRequest, reply: CheckedContinuation<Bool, Never>)
         case work(@MainActor @Sendable () async -> Void)
     }
 
@@ -139,17 +141,30 @@ public final class CommandDispatcher {
         }
     }
 
-    /// Queues `request`, which gives a window dragged away from where Ruta
-    /// placed it its own size back: see ``RestoreSizeRequest``.
+    /// Gives a window dragged away from where Ruta placed it its own size
+    /// back (see ``RestoreSizeRequest``), and returns once that's done or
+    /// declined.
     ///
-    /// It goes in the same queue as commands, so it never interleaves with
-    /// a hotkey's reads and moves. Returns at once. Unlike a command, it
-    /// publishes no result: the resize is part of the user's drag, so there
-    /// is nothing to give feedback about.
-    public func submit(_ request: RestoreSizeRequest) {
-        guard queue.submit(.restoreSize(request)) else {
-            logger.notice("Ignoring a window dragged away: commands have stopped")
-            return
+    /// The request goes in the same queue as commands, so it never
+    /// interleaves with a hotkey's reads and moves, and this waits for its
+    /// turn: no polling, just a continuation the job resumes when it has
+    /// run. Unlike a command, it publishes no result: the resize is part of
+    /// the user's drag, so there is nothing to give feedback about.
+    ///
+    /// - Returns: Whether Ruta resized the window. Drag-to-snap needs the
+    ///   answer to know whose the window's resizes are: after a resize of
+    ///   Ruta's, the drag expects them, but after a decline (the window is
+    ///   being resized by an edge, say) a resize is the user's and ends it.
+    ///   False when the request was declined, or commands have stopped.
+    ///   A request still waiting when the dispatcher stops (Ruta is
+    ///   quitting) is dropped unrun, and its caller is never answered.
+    public func restoreSize(_ request: RestoreSizeRequest) async -> Bool {
+        await withCheckedContinuation { reply in
+            guard queue.submit(.restoreSize(request, reply: reply)) else {
+                logger.notice("Ignoring a window dragged away: commands have stopped")
+                reply.resume(returning: false)
+                return
+            }
         }
     }
 
@@ -205,7 +220,7 @@ public final class CommandDispatcher {
         switch job {
         case .command(let command): await run(command)
         case .windowSnap(let request): await run(request)
-        case .restoreSize(let request): await run(request)
+        case .restoreSize(let request, let reply): reply.resume(returning: await run(request))
         case .work(let work): await work()
         }
     }
@@ -236,7 +251,8 @@ public final class CommandDispatcher {
 
     /// Gives the window `request` names its own size back, partway through
     /// the user's drag, keeping the point they grabbed under the pointer
-    /// (``DragAwayResize``).
+    /// (``DragAwayResize``). Returns whether it resized the window: false
+    /// when it declined, for any of the reasons below, or the move failed.
     ///
     /// ## Part of the drag, not a command
     /// The user didn't ask Ruta for this; it's how their drag behaves. So it
@@ -272,11 +288,11 @@ public final class CommandDispatcher {
     /// resized, by an edge, and an app that reported the resize late let
     /// drag-to-snap take it for a drag. Resizing it to its own size would
     /// fight the user's hand.
-    private func run(_ request: RestoreSizeRequest) async {
+    private func run(_ request: RestoreSizeRequest) async -> Bool {
         let id = request.window.description
         guard let size = restoreFrames.sizeToRestore(for: request.window, at: request.frameAtPress) else {
             logger.info("Leaving \(id, privacy: .public) at its size: no longer where Ruta left it, or its own size")
-            return
+            return false
         }
         let window: WindowSnapshot
         do {
@@ -284,15 +300,15 @@ public final class CommandDispatcher {
                 .window(request.window, ownedBy: request.owner, from: windows)
         } catch {
             logger.info("Leaving \(id, privacy: .public) at its size: \(String(describing: error), privacy: .public)")
-            return
+            return false
         }
         guard FrameMatch.reportsSameSize(request.frameAtPress.size, window.frame.size) else {
             logger.info("Leaving \(id, privacy: .public) at its size: it's being resized, not dragged")
-            return
+            return false
         }
         guard !FrameMatch.matches(window.frame.size, size) else {
             logger.debug("Leaving \(id, privacy: .public) at its size: it already has its own")
-            return
+            return false
         }
 
         let frame = DragAwayResize.frame(resizing: window.frame, to: size, grabbedAt: request.grabOffset)
@@ -307,12 +323,15 @@ public final class CommandDispatcher {
                 Gave \(id, privacy: .public) its own size back as it was dragged away: \
                 \(actualFrame.width, privacy: .public)×\(actualFrame.height, privacy: .public)
                 """)
+            return true
         case .failed(let failure):
             logger.notice(
                 "Couldn't give \(id, privacy: .public) its own size back: \(String(describing: failure), privacy: .public)"
             )
+            return false
         case nil:
             logger.notice("Couldn't give \(id, privacy: .public) its own size back: the move reported nothing")
+            return false
         }
     }
 

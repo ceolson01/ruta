@@ -14,11 +14,13 @@ import os
 ///   for, and publishes ``preview`` for the app to draw.
 /// - The drop goes to ``CommandDispatcher`` as a ``WindowSnapRequest``
 ///   (through `perform`), so it runs like a snap command.
-/// - A window Ruta placed gets its own size back as soon as it's dragged
-///   away. The dispatcher, which remembers where Ruta left each window and
-///   what size it had before, says whether it has one to get back
-///   (`shouldRestoreSize`) and carries out the ``RestoreSizeRequest``
-///   (`restoreSize`), in the same queue as commands.
+/// - A window Ruta placed gets its own size back once it's dragged a few
+///   points away. The dispatcher, which remembers where Ruta left each
+///   window and what size it had before, says whether it has one to get
+///   back (`shouldRestoreSize`), and carries out the ``RestoreSizeRequest``
+///   (`restoreSize`) in the same queue as commands. Its answer, whether it
+///   resized the window, goes back to the tracker, which needs it to tell
+///   Ruta's resize from the user's.
 /// - ``SnapDropRules`` say which windows a drop may snap and the frame one
 ///   gets. This class follows them for the drag and the preview, and the
 ///   dispatcher for the drop, so the preview always shows what the drop
@@ -71,7 +73,7 @@ public final class DragToSnap {
     @ObservationIgnored private let accessibility: AccessibilityStatus
     @ObservationIgnored private let configuration: ConfigController
     @ObservationIgnored private let perform: @MainActor (WindowSnapRequest) -> Void
-    @ObservationIgnored private let restoreSize: @MainActor (RestoreSizeRequest) -> Void
+    @ObservationIgnored private let restoreSize: @MainActor (RestoreSizeRequest) async -> Bool
     @ObservationIgnored private let shouldRestoreSize: @MainActor (WindowID, CGRect) -> Bool
 
     @ObservationIgnored private var tracker = DragSnapTracker()
@@ -100,8 +102,9 @@ public final class DragToSnap {
     ///     the ignored apps.
     ///   - perform: Snaps a dropped window: the dispatcher's
     ///     ``CommandDispatcher/submit(_:)-(WindowSnapRequest)``.
-    ///   - restoreSize: Gives a window dragged away its own size back: the
-    ///     dispatcher's ``CommandDispatcher/submit(_:)-(RestoreSizeRequest)``.
+    ///   - restoreSize: Gives a window dragged away its own size back, and
+    ///     says whether it resized the window: the dispatcher's
+    ///     ``CommandDispatcher/restoreSize(_:)``.
     ///   - shouldRestoreSize: Whether a window, at a frame, gets its own
     ///     size back if it's dragged away now: the dispatcher's
     ///     ``CommandDispatcher/shouldRestoreSize(for:at:)``. Asked once per
@@ -110,7 +113,7 @@ public final class DragToSnap {
         mouse: any MouseEventSource, windowsUnderPointer: any WindowHitTesting, windows: any WindowProviding,
         screens: any ScreenProviding, events: any SystemEventSource, accessibility: AccessibilityStatus,
         configuration: ConfigController, perform: @escaping @MainActor (WindowSnapRequest) -> Void,
-        restoreSize: @escaping @MainActor (RestoreSizeRequest) -> Void,
+        restoreSize: @escaping @MainActor (RestoreSizeRequest) async -> Bool,
         shouldRestoreSize: @escaping @MainActor (WindowID, CGRect) -> Bool
     ) {
         self.mouse = mouse
@@ -231,7 +234,7 @@ public final class DragToSnap {
             read(window, forPress: press)
         case .restoreSize(let request):
             logger.info("Giving \(request.window.description, privacy: .public) its own size back as it's dragged away")
-            restoreSize(request)
+            giveSizeBack(request)
         case .snap(let request):
             logger.info(
                 """
@@ -266,6 +269,23 @@ public final class DragToSnap {
             return nil
         }
         return SnapPreview(frame: frame, display: hit.display, zone: hit.zone, window: window.id)
+    }
+
+    // MARK: Giving the size back
+
+    /// Asks the dispatcher to give the dragged window its own size back,
+    /// then tells the tracker whether it did.
+    ///
+    /// The tracker can't tell Ruta's resize from the user's by looking at
+    /// it, so it waits for this answer: see "Dragged away" in
+    /// ``DragSnapTracker``. The dispatcher answers once the request has had
+    /// its turn in the queue; the drag carries on meanwhile.
+    private func giveSizeBack(_ request: RestoreSizeRequest) {
+        let restoreSize = restoreSize
+        Task { [weak self] in
+            let didResize = await restoreSize(request)
+            self?.handle(.restoreSizeFinished(press: request.press, didResize: didResize))
+        }
     }
 
     // MARK: Reading
