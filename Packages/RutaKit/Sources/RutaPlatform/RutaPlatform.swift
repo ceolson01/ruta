@@ -10,6 +10,7 @@
 //                 through notifications.
 //   Workspace/    Running apps from NSWorkspace, copied into one shared value.
 //   Storage/      The config file: loading, saving, and watching for hand edits.
+//   LoginItem/    Launch at login, through SMAppService.mainApp.
 //
 // Rules for this module:
 // - Convert coordinates at the boundary. Everything returned uses global
