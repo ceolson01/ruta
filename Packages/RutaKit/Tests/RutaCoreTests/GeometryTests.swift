@@ -56,6 +56,14 @@ struct CoordinateConversionTests {
             fromAppKit: CGPoint(x: 40, y: 82), primaryDisplayHeight: primaryHeight)
         #expect(point == CGPoint(x: 40, y: 900))
     }
+
+    @Test("A point converted to AppKit and back is unchanged")
+    func pointRoundTrip() {
+        let global = CGPoint(x: -1200, y: 340)
+        let appKit = CoordinateConversion.appKitPoint(fromGlobal: global, primaryDisplayHeight: primaryHeight)
+        #expect(appKit == CGPoint(x: -1200, y: primaryHeight - 340))
+        #expect(CoordinateConversion.globalPoint(fromAppKit: appKit, primaryDisplayHeight: primaryHeight) == global)
+    }
 }
 
 @Suite("Edge insets")

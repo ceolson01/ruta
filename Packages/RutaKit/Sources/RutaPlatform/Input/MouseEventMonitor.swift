@@ -2,7 +2,7 @@ import AppKit
 import RutaCore
 import os
 
-private let logger = Logger.ruta(.events)
+private let logger = Logger.ruta(.input)
 
 /// Ruta's ``MouseEventSource``: the left mouse button in other apps, from an
 /// AppKit global event monitor.

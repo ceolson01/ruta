@@ -29,11 +29,13 @@ over hand-written equivalents. Every change to `App/` must pass `make build`.
   Value types, algorithms, and the port protocols. Everything is `Sendable`.
 - **Ports and adapters.** RutaFeatures talks to the system only through RutaCore's ports
   (`WindowProviding`, `WindowMoving`, `ScreenProviding`, `SystemEventSource`,
-  `AccessibilityAuthorizing`, `ConfigStoring`). RutaPlatform implements them.
+  `AccessibilityAuthorizing`, `ConfigStoring`, `LoginItemManaging`, `MouseEventSource`,
+  `WindowHitTesting`). RutaPlatform implements them.
 - **No singletons** outside the composition root. Pass dependencies in through initializers.
 - **One coordinate system.** RutaCore and RutaFeatures only see *global display coordinates*:
   origin at the top-left of the primary display, y grows downward (what Accessibility and
-  Quartz use). RutaPlatform converts AppKit rects with `CoordinateConversion` at the boundary.
+  Quartz use). RutaPlatform converts AppKit rects and points with `CoordinateConversion` at the
+  boundary.
 - **Planners are pure functions** that return a `LayoutPlan`. Applying it is a separate step.
 
 ## Event-driven: no polling, ever
@@ -43,7 +45,8 @@ Ruta reacts to events. Never use `Timer`, `DispatchSourceTimer`, `Task.sleep` lo
 hotkeys (KeyboardShortcuts), `AXObserver` notifications, `NSWorkspace` notifications,
 `NSApplication.didChangeScreenParametersNotification`, the `com.apple.accessibility.api`
 distributed notification plus a re-check when any app activates, `DispatchSource` file-system
-watches, `CGEventTap`, and user actions. Window state is read fresh from Accessibility when a
+watches, a mouse-only `NSEvent` global monitor (left button down, dragged and up, for
+drag-to-snap; never keyboard events), and user actions. Window state is read fresh from Accessibility when a
 command runs. AX is the source of truth, so don't cache window state between commands.
 If something truly seems to need polling, stop and explain why in your report instead of
 adding it.
@@ -55,7 +58,8 @@ Onboarding tells users, in plain words, what Ruta does with Accessibility access
 
 - Ruta reads only window attributes (position, size, title, role, minimized and focused
   state), never what's inside windows.
-- It never monitors typing: hotkeys are system hotkeys.
+- It never monitors typing: hotkeys are system hotkeys. The only input it watches is the left
+  mouse button, while Snap Areas is on, to see a window being dragged.
 - It has no networking code; nothing leaves the Mac.
 
 A change that breaks one of these (reading another AX attribute, a keyboard event tap, any

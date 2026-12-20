@@ -66,7 +66,7 @@ public final class DragToSnap {
     @ObservationIgnored private var settingUpdates: Task<Void, Never>?
     /// Consume the mouse and window events while watching.
     @ObservationIgnored private var listeners: [Task<Void, Never>] = []
-    @ObservationIgnored private let logger = Logger.ruta(.events)
+    @ObservationIgnored private let logger = Logger.ruta(.input)
 
     /// Drag-to-snap, watching through these ports once started.
     ///

@@ -65,7 +65,7 @@ public final class LaunchAtLogin {
     public private(set) var requested: Bool?
 
     @ObservationIgnored private let loginItem: any LoginItemManaging
-    @ObservationIgnored private let logger = Logger.ruta(.app)
+    @ObservationIgnored private let logger = Logger.ruta(.loginItem)
 
     /// A setting backed by `loginItem`, starting from its status now.
     public init(loginItem: any LoginItemManaging) {

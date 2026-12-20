@@ -11,6 +11,10 @@ public enum LogCategory: String, Sendable, CaseIterable {
     case layout
     case hotkeys
     case config
+    /// The mouse watching behind drag-to-snap.
+    case input
+    /// Opening at login.
+    case loginItem
 }
 
 extension Logger {

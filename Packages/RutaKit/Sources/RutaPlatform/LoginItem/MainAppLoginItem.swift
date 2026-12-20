@@ -3,7 +3,7 @@ import RutaCore
 import ServiceManagement
 import os
 
-private let logger = Logger.ruta(.app)
+private let logger = Logger.ruta(.loginItem)
 
 /// Ruta's ``LoginItemManaging``: the app itself as a login item, through
 /// `SMAppService.mainApp`.
