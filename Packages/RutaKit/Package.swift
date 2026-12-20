@@ -5,7 +5,8 @@
 //   RutaCore      Pure value types, algorithms, and the protocols ("ports") the
 //                 other layers implement. No AppKit, no Accessibility, no I/O.
 //   RutaPlatform  Adapters that talk to macOS: Accessibility (AX), NSWorkspace,
-//                 NSScreen, event taps, file storage, login items.
+//                 NSScreen, a mouse event monitor and window-server hit test, file
+//                 storage, login items.
 //   RutaFeatures  Use cases: turning a command into window moves, undo, cycling,
 //                 marked windows. Depends only on RutaCore's ports, so it is tested
 //                 against fakes.
@@ -22,6 +23,8 @@ let sharedSwiftSettings: [SwiftSetting] = [
     // `nonisolated async` functions run on the caller's actor instead of hopping
     // to the global pool, which removes a whole class of surprising Sendable errors.
     .enableUpcomingFeature("NonisolatedNonsendingByDefault"),
+    // A type isolated to an actor (such as `@MainActor`) can conform to a protocol
+    // without marking each requirement `nonisolated`; the conformance is isolated too.
     .enableUpcomingFeature("InferIsolatedConformances"),
     // Require the `any` keyword for existential protocol types (`any WindowProviding`).
     .enableUpcomingFeature("ExistentialAny"),

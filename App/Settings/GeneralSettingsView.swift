@@ -2,15 +2,15 @@ import RutaCore
 import RutaFeatures
 import SwiftUI
 
-/// The General tab: menu bar icon, gaps and ignored apps.
-///
-/// Launch at login is not here yet; it arrives with the system login-item
-/// support.
+/// The General tab: opening at login, the menu bar icon, gaps and ignored
+/// apps.
 struct GeneralSettingsView: View {
     @Environment(ConfigController.self) private var configController
 
     var body: some View {
         Form {
+            LaunchAtLoginSection()
+
             Section {
                 Toggle("Show menu bar icon", isOn: configController.binding(\.general.showMenuBarIcon))
             } header: {

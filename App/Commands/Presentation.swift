@@ -1,6 +1,6 @@
 import RutaCore
 
-/// How a `SnapAction` appears in menus.
+/// How a `SnapAction` appears in the menu and Settings.
 extension SnapAction {
     /// The menu title.
     var title: String {
@@ -27,7 +27,13 @@ extension SnapAction {
         }
     }
 
-    /// The SF Symbol shown beside the title.
+    /// The diagram beside the title in the menu and in Settings: the region
+    /// the window goes to.
+    var icon: ActionIcon { .snap(self) }
+
+    /// An SF Symbol for the action, for the one place that shows symbols
+    /// rather than diagrams: the zone tiles in the Snap Areas settings
+    /// (`SnapZoneDiagram`).
     var symbolName: String {
         switch self {
         case .leftHalf: "rectangle.lefthalf.filled"
@@ -53,10 +59,8 @@ extension SnapAction {
     }
 }
 
-/// How a `RutaCommand` appears in menus.
-///
-/// The Settings tabs are described by `SettingsTab`, which has the same
-/// `title` and `symbolName` shape.
+/// How a `RutaCommand` appears in the menu and the Shortcuts tab: a title
+/// and an ``ActionIcon``, the diagram beside it.
 extension RutaCommand {
     /// The menu title.
     var title: String {
@@ -70,30 +74,21 @@ extension RutaCommand {
         }
     }
 
-    /// The SF Symbol shown beside the title.
-    var symbolName: String {
+    /// The diagram beside the title in the menu and in Settings.
+    var icon: ActionIcon {
         switch self {
-        case .snap(let action): action.symbolName
-        case .restore: "arrow.uturn.backward"
-        case .tile(let scope): scope.symbolName
-        case .toggleMark: "pin"
-        case .clearMarks: "pin.slash"
-        case .undoLayout: "arrow.uturn.backward.circle"
+        case .snap(let action): action.icon
+        case .restore: .restore
+        case .tile(let scope): scope.icon
+        case .toggleMark: .markWindow
+        case .clearMarks: .clearMarks
+        case .undoLayout: .undoLayout
         }
     }
 }
 
+/// How a `TileScope` appears in the menu and the Shortcuts tab.
 extension TileScope {
-    /// The symbol of every ``group(_:)`` scope, whichever group it names.
-    ///
-    /// A static property so a place that stands for groups in general (the
-    /// Groups submenu, each group's hotkey) needn't make up a group to ask.
-    static let groupSymbolName = "square.stack"
-
-    /// The symbol of every ``apps(bundleIDs:)`` scope, whichever apps it
-    /// names, for the "Pick Apps…" item and hotkey, which have no apps yet.
-    static let pickedAppsSymbolName = "checklist"
-
     /// The menu title.
     var title: String {
         switch self {
@@ -105,14 +100,34 @@ extension TileScope {
         }
     }
 
-    /// The SF Symbol shown beside the title.
-    var symbolName: String {
+    /// The diagram beside the title in the menu and in Settings.
+    var icon: ActionIcon {
         switch self {
-        case .frontmostApp: "square.grid.2x2"
-        case .allVisible: "square.grid.3x3"
-        case .group: Self.groupSymbolName
-        case .apps: Self.pickedAppsSymbolName
-        case .marked: "pin.square"
+        case .frontmostApp: .tileFrontmostApp
+        case .allVisible: .tileAllVisible
+        case .group: .tileGroup
+        case .apps: .pickApps
+        case .marked: .tileMarked
+        }
+    }
+}
+
+/// How a `UserAction` appears in the menu and the Shortcuts tab, which
+/// list the same actions (see ``ActionSection``).
+extension UserAction {
+    /// The title: the command's, or the app picker's.
+    var title: String {
+        switch self {
+        case .command(let command): command.title
+        case .toggleAppPicker: "Pick Apps to Tile\u{2026}"
+        }
+    }
+
+    /// The diagram beside the title.
+    var icon: ActionIcon {
+        switch self {
+        case .command(let command): command.icon
+        case .toggleAppPicker: .pickApps
         }
     }
 }

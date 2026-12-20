@@ -108,6 +108,25 @@ public struct AXWindowService: WindowProviding, WindowMoving {
         await WorkspaceSnapshot.current(excluding: ownPID).applicationsByName
     }
 
+    // MARK: Diagnostics
+
+    /// What ``eligibleWindows(ownedBy:)`` with no limit returns, from the
+    /// same read, plus every window and app it left out, with why. For the
+    /// debug dump only.
+    ///
+    /// Not part of ``WindowProviding``: it describes this adapter's
+    /// Accessibility reading, which no use case needs, so only the debug
+    /// dump, which holds the concrete service, can ask.
+    ///
+    /// - Throws: ``WindowQueryError/accessibilityNotTrusted`` without any access.
+    public func surveyWindows() async throws(WindowQueryError) -> WindowSurvey {
+        try requireAccess()
+        let workspace = await WorkspaceSnapshot.current(excluding: ownPID)
+        return await reader.survey(
+            of: workspace.layoutCandidates(limitedTo: nil), hidden: workspace.hiddenApplications,
+            frontmostPID: workspace.frontmostPID)
+    }
+
     // MARK: WindowMoving
 
     /// Moves every window in `plan` and reports where each one ended up.

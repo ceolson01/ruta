@@ -45,6 +45,13 @@ extension WorkspaceSnapshot {
         applications.map(\.runningApplication).sorted(by: Self.nameOrder)
     }
 
+    /// The eligible apps the user hid (⌘H), in AppKit's order. Their windows
+    /// are never read; the debug dump lists the apps instead (see
+    /// ``WindowSurvey``).
+    var hiddenApplications: [RunningApplication] {
+        applications.filter(\.isHidden).map(\.runningApplication)
+    }
+
     /// The apps whose windows may be laid out: eligible and not hidden,
     /// optionally limited to `pids`, in AppKit's order.
     func layoutCandidates(limitedTo pids: Set<ProcessID>?) -> [RunningApplication] {

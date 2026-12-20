@@ -14,13 +14,15 @@ import SwiftUI
 /// floats above other apps' windows (see `RutaApp`) and stands beside System
 /// Settings: when it opens, if System Settings is already on screen, and
 /// after "Open System Settings". So the steps stay in view while the user
-/// follows them.
+/// follows them. Once Ruta is ready, it offers "Open at login", connected
+/// to the live ``LaunchAtLogin`` setting.
 struct OnboardingWindow: View {
     /// The ID of the `Window` scene that shows this view.
     static let sceneID = "onboarding"
 
     @Environment(AccessibilityStatus.self) private var status
     @Environment(HotkeyCatalog.self) private var hotkeys
+    @Environment(LaunchAtLogin.self) private var launchAtLogin
     @Environment(\.appName) private var appName
     @Environment(\.openAccessibilitySettings) private var openAccessibilitySettings
     @Environment(\.moveBesideSystemSettings) private var moveBesideSystemSettings
@@ -34,6 +36,7 @@ struct OnboardingWindow: View {
             missedChange: status.settingsChangeMissedRuta,
             appName: appName,
             arrangeKeys: arrangeEveryWindowKeys,
+            launchAtLogin: LaunchAtLoginChoice(launchAtLogin),
             copyAppPath: Self.appPathToPaste.map { path in { Self.copy(path) } },
             onOpenSettings: { openAccessibilitySettings(movingBeside: hostWindow.window) },
             onDone: { dismissWindow(id: Self.sceneID) }
@@ -52,6 +55,9 @@ struct OnboardingWindow: View {
         // Shown at launch, Ruta isn't active yet, so the window would open
         // behind the frontmost app's windows.
         .onAppear { NSApp.activate() }
+        // The checkbox follows Login Items, which the user can change in
+        // System Settings while this window is open.
+        .refreshesLaunchAtLogin(launchAtLogin)
         // Access arrives while the user is in System Settings. Coming
         // forward shows them it worked, and puts Done under Return. macOS
         // may refuse to activate an app in the background, so the window

@@ -46,10 +46,10 @@ quit_app = if lsappinfo find bundleid="$(1)" | grep -q ASN; then \
 	fi
 
 .DEFAULT_GOAL := help
-.PHONY: help gen build test run install e2e format lint clean
+.PHONY: help gen build test run install e2e e2e-test format lint clean
 
 help: ## List the tasks
-	@grep -E '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
 gen: ## Generate Ruta.xcodeproj from project.yml
 	$(XCODEGEN) generate --quiet --use-cache
@@ -70,8 +70,11 @@ run: build ## Build, install as /Applications/Ruta Dev.app, quit any running Rut
 install: ## Build Release and install it as /Applications/Ruta.app
 	$(MAKE) run CONFIG=Release
 
-e2e: ## Run the end-to-end tests against Ruta Dev
+e2e: ## Tile a real desktop with Ruta Dev and check the result (takes focus briefly)
 	Scripts/e2e/run.sh
+
+e2e-test: ## Unit-test the end-to-end checks on sample dumps (touches no desktop)
+	cd Scripts/e2e && swift test --quiet
 
 format: ## Format every Swift file in place
 	swift format --in-place --recursive --parallel App $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests $(PACKAGE_DIR)/Package.swift

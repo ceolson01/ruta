@@ -4,6 +4,8 @@ import os
 
 /// The single entry point for every ``RutaCommand``: hotkeys, menu items and
 /// `ruta://` URLs all hand their commands to ``submit(_:)-(RutaCommand)``.
+/// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
+/// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
 ///
 /// ## One at a time
 /// Commands run strictly one after another, in the order they arrive. Each
@@ -57,9 +59,11 @@ public final class CommandDispatcher {
     private var restoreFrames = RestoreFrames()
     private let logger = Logger.ruta(.layout)
 
-    /// What the queue holds: a command, or other work that must not overlap one.
+    /// What the queue holds: a command, a window dropped on a snap zone, or
+    /// other work that must not overlap one.
     private enum Job: Sendable {
         case command(RutaCommand)
+        case windowSnap(WindowSnapRequest)
         case work(@MainActor @Sendable () async -> Void)
     }
 
@@ -115,6 +119,20 @@ public final class CommandDispatcher {
         }
     }
 
+    /// Queues `request` to run like ``RutaCommand/snap(_:)`` for its action,
+    /// but on the window and display it names: see ``WindowSnapRequest``.
+    ///
+    /// Returns at once. The outcome arrives through ``results()`` as the
+    /// result of that snap command, so feedback, Undo Last Layout, Restore
+    /// and cycling treat it like a key press: pressing the action's hotkey
+    /// next cycles on from the size the drop gave the window.
+    public func submit(_ request: WindowSnapRequest) {
+        guard queue.submit(.windowSnap(request)) else {
+            logger.notice("Ignoring a drop on a snap zone: commands have stopped")
+            return
+        }
+    }
+
     /// Queues `work` to run like a command: after every command submitted
     /// before it, before any submitted after it, and never alongside one.
     ///
@@ -138,6 +156,7 @@ public final class CommandDispatcher {
     private func run(_ job: Job) async {
         switch job {
         case .command(let command): await run(command)
+        case .windowSnap(let request): await run(request)
         case .work(let work): await work()
         }
     }
@@ -150,6 +169,24 @@ public final class CommandDispatcher {
         } catch {
             outcome = error.outcome
         }
+        finish(command, with: outcome)
+    }
+
+    /// Runs `request` as the snap command for its action.
+    private func run(_ request: WindowSnapRequest) async {
+        let command = RutaCommand.snap(request.action)
+        cycle.commandStarted(command)
+        let outcome: CommandOutcome
+        do {
+            outcome = try await snap(request, as: command)
+        } catch {
+            outcome = error.outcome
+        }
+        finish(command, with: outcome)
+    }
+
+    /// Logs and publishes how `command` went.
+    private func finish(_ command: RutaCommand, with outcome: CommandOutcome) {
         log(outcome, of: command)
         let result = CommandResult(command: command, outcome: outcome)
         lastResult = result
@@ -191,6 +228,50 @@ public final class CommandDispatcher {
         cycle.record(
             command, variant: variant, of: variantCount, leavingWindowsAt: Self.frames(of: [window], after: report))
         return .applied(AppliedLayout(plan: plan, report: report, variant: variant))
+    }
+
+    /// Snaps the window `request` names on the display it names: a window
+    /// dropped on a snap zone.
+    ///
+    /// Which windows a drop may snap, and the frame one gets, are
+    /// ``SnapDropRules``, the same rules drag-to-snap's preview follows, so
+    /// the window lands where the preview showed. That's always the first
+    /// size (½ for a half): dropping a window again is a new placement, not
+    /// a repeat press. The press is recorded for cycling all the same, so the
+    /// action's hotkey pressed next goes on to ⅔.
+    private func snap(
+        _ request: WindowSnapRequest, as command: RutaCommand
+    ) async throws(CommandStop)
+        -> CommandOutcome
+    {
+        // One config for the whole drop: the window it may snap, and the
+        // frame it plans.
+        let rules = SnapDropRules(config: configuration.config)
+        let window: WindowSnapshot
+        do {
+            window = try await rules.window(request.window, ownedBy: request.owner, from: windows)
+        } catch {
+            throw CommandStop(error)
+        }
+        let layout = await screens.currentLayout()
+        // The display was there a moment ago, when the window was dropped on
+        // it. If it has just been unplugged, there's nowhere to snap to.
+        guard let display = layout.displays.first(where: { $0.id == request.display }) else {
+            throw .nothingToDo(.actionNotApplicable(request.action))
+        }
+        guard let target = rules.frame(for: request.action, window: window.frame, on: display) else {
+            throw .nothingToDo(.actionNotApplicable(request.action))
+        }
+
+        let plan = LayoutPlan([Placement(windowID: window.id, frame: target)])
+        // Undo and Restore remember the window where it was before the drag,
+        // not where it was dropped: see WindowSnapRequest.frameBeforeDrag.
+        let before = request.frameBeforeDrag.map { window.withFrame($0) } ?? window
+        let report = await apply(plan, to: [before])
+        cycle.record(
+            command, variant: SnapDropRules.variant, of: rules.planner.variantCount(for: request.action),
+            leavingWindowsAt: Self.frames(of: [window], after: report))
+        return .applied(AppliedLayout(plan: plan, report: report, variant: SnapDropRules.variant))
     }
 
     /// Puts the focused window back where it was before Ruta's latest
@@ -307,11 +388,17 @@ public final class CommandDispatcher {
             throw CommandStop(error)
         }
         guard let focused else { throw .nothingToDo(.noFocusedWindow) }
-        if let bundleID = focused.app.bundleID, configuration.config.ignoredBundleIDs.contains(bundleID) {
-            throw .nothingToDo(.ignoredApp(bundleID))
-        }
+        try rejectIfIgnored(focused)
         logger.debug("Focused window \(focused.id.description, privacy: .public): \(focused.title, privacy: .private)")
         return focused
+    }
+
+    /// Stops the command if `window`'s app is one the user told Ruta to
+    /// leave alone.
+    private func rejectIfIgnored(_ window: WindowSnapshot) throws(CommandStop) {
+        if let bundleID = window.app.bundleID, configuration.config.ignoredBundleIDs.contains(bundleID) {
+            throw .nothingToDo(.ignoredApp(bundleID))
+        }
     }
 
     /// Everything ``ScopeResolver`` needs for `scope`, read fresh.
@@ -431,6 +518,15 @@ private enum CommandStop: Error {
         switch error {
         case .accessibilityNotTrusted: self = .needsAccessibility
         case .accessDenied(let app): self = .accessDenied(app)
+        }
+    }
+
+    /// The stop a drop the rules refuse means.
+    init(_ refusal: SnapDropRefusal) {
+        switch refusal {
+        case .unreadable(let error): self.init(error)
+        case .windowGone: self = .nothingToDo(.windowGone)
+        case .ignoredApp(let bundleID): self = .nothingToDo(.ignoredApp(bundleID))
         }
     }
 

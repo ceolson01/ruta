@@ -159,6 +159,10 @@ public enum NothingToDoReason: Error, Hashable, Sendable {
     /// The frontmost app has no focused window that Ruta may move: none at
     /// all, or a panel, sheet, minimized or full-screen window.
     case noFocusedWindow
+    /// A snap aimed at one window (a ``WindowSnapRequest``) found it closed,
+    /// or no longer a window Ruta may move: minimized, full screen, or in an
+    /// app that stopped answering or refuses Ruta's requests.
+    case windowGone
     /// The window belongs to an app the user told Ruta to leave alone
     /// (``RutaConfig/ignoredBundleIDs``). Holds its bundle identifier.
     case ignoredApp(String)
@@ -197,6 +201,7 @@ extension NothingToDoReason: CustomStringConvertible {
         switch self {
         case .noFrontmostApp: "no app is in front"
         case .noFocusedWindow: "no focused window Ruta may move"
+        case .windowGone: "the window closed or can't be moved"
         case .ignoredApp(let bundleID): "\(bundleID) is ignored"
         case .actionNotApplicable(let action): "\(action.rawValue) doesn't apply here"
         case .unknownGroup(let id): "no group \(id.uuidString)"

@@ -2,6 +2,7 @@
     import Foundation
     import RutaCore
     import RutaFeatures
+    import RutaPlatform
     import os
 
     /// Writes the debug dump (``DebugDump``) to `~/Library/Logs/Ruta/windows.json`.
@@ -20,16 +21,21 @@
             ?? FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library"))
             .appending(path: "Logs/Ruta/windows.json", directoryHint: .notDirectory)
 
-        private let windows: any WindowProviding
+        /// The concrete service rather than the ``WindowProviding`` port: the
+        /// dump also lists the windows Ruta skipped, and why, which only the
+        /// Accessibility adapter knows and no use case needs
+        /// (``AXWindowService/surveyWindows()``).
+        private let windows: AXWindowService
         private let screens: any ScreenProviding
         private let permissions: any AccessibilityAuthorizing
         private let marks: MarkedWindows
         private let dispatcher: CommandDispatcher
         private let logger = Logger.ruta(.app)
 
-        /// A writer that reads through these ports and queues its work on `dispatcher`.
+        /// A writer that reads through `windows` and these ports, and queues
+        /// its work on `dispatcher`.
         init(
-            windows: any WindowProviding, screens: any ScreenProviding, permissions: any AccessibilityAuthorizing,
+            windows: AXWindowService, screens: any ScreenProviding, permissions: any AccessibilityAuthorizing,
             marks: MarkedWindows, dispatcher: CommandDispatcher
         ) {
             self.windows = windows

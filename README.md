@@ -7,6 +7,46 @@ A small macOS menu bar app that arranges windows:
 - **A smart grid** that tiles many windows at once. Six windows become 2×3, never 1×6. It can tile
   the frontmost app's windows, every visible window, a saved group of apps, apps you pick on
   the fly, or windows you've marked.
+- **Drag-to-snap**: drag a window to a screen edge or corner, see where it will go, and let go.
+
+## Using it
+
+**The menu** lists every action in sections: tiling, marked windows, halves, quarters, thirds,
+size and position, displays, and undo. Each item has a small diagram of where the window goes,
+and its shortcut. Saved groups are in a Groups submenu under tiling. The Shortcuts tab in
+Settings lists the same sections, and is where you change a shortcut.
+
+**Repeat-press cycling.** Press a snap shortcut again and the window cycles through sizes
+(½, ⅔, ⅓). Press a tile shortcut again and it tries the next grid shape. Both only work while
+the windows are still where Ruta put them.
+
+**Groups.** Settings ▸ Groups saves a set of apps. Each group gets a shortcut, which you can
+change in Shortcuts, and is in the menu's Groups submenu.
+
+**The picker** (Ctrl+⌥+P) lists apps with windows. Check the ones to tile and press Return.
+
+**Marking.** Ctrl+⌥+M marks or unmarks the focused window. Ctrl+⌥+⇧+M tiles the marked ones.
+
+**Tiling** (Settings ▸ Tiling) sets leftover cells, window order, grid size and whether a repeat
+press cycles. **General** sets the gaps, the menu bar icon, ignored apps and Open at login.
+
+**Snap Areas** (Settings ▸ Snap Areas) is on by default: drag a window to the left or right
+edge for a half, the top edge to maximize, or a corner for a quarter. A preview shows where the
+window will land, and releasing snaps it. The tab turns it off or switches individual zones.
+macOS has its own drag-to-tile, which acts on the same drags, so turn off its tiling switches;
+the tab says which. Drag-to-snap watches the left mouse button, and never the keyboard.
+
+**Restore and Undo.** Dragging a snapped window away doesn't give it back its old size.
+Restore (Ctrl+⌥+⌫) does, and Undo (Ctrl+⌥+Z) puts back the last layout.
+
+**Open at login** is in Settings ▸ General. If macOS wants your approval, the setting says so
+and has a button to open Login Items & Extensions in System Settings.
+
+**Config.** Settings are saved in `~/Library/Application Support/Ruta/config.json`
+(`Ruta Dev` for the development build). Edit it by hand and Ruta reloads it live.
+
+**URLs.** `ruta://run?command=snap-left-half` runs a command. The identifiers are listed in
+[RutaCommand+Identifier.swift](Packages/RutaKit/Sources/RutaCore/Commands/RutaCommand+Identifier.swift).
 
 ## Building
 
@@ -18,7 +58,16 @@ cp Config/Signing.xcconfig.example Config/Signing.xcconfig   # then add your tea
 make test      # unit tests
 make run       # build Debug, install it as /Applications/Ruta Dev.app, and launch it
 make install   # build Release and install /Applications/Ruta.app
+make e2e       # tile a real desktop with Ruta Dev and check the result
+make e2e-test  # unit-test the e2e checks on sample dumps (no desktop)
+make lint      # check formatting and style
+make format    # format the Swift files in place
 ```
+
+`make e2e` briefly takes focus and moves six windows of its own, never yours. It needs Ruta Dev
+running (`make run`) and allowed under Accessibility. See [Scripts/e2e](Scripts/e2e/README.md).
+New to Swift? [docs/LEARNING.md](docs/LEARNING.md) is a tour of the ideas used here and where
+to read them.
 
 ## Allowing Accessibility
 
@@ -49,13 +98,15 @@ narrower permission to give.
    **Allow** stays off until you click OK on each item. It's broad because macOS can't limit
    Accessibility to window positions: the same API can read and operate any app's interface.
    Ruta uses it to read window positions, sizes and titles, and to move and resize windows,
-   nothing else, and it has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
+   nothing else. It watches the left mouse button while Snap Areas is on, to see a window
+   dragged to an edge, and never the keyboard. It has no networking code. **Choose Apps** also works, but then Ruta skips the windows of every app you
    didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it. **Open System Settings** stays in
    that window, for when you want to change the permission later.
+   **Open at login** is there too, and in Settings ▸ General.
 
-<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window, with Open System Settings and Done buttons">
+<img src="docs/images/onboarding-ready.png" width="420" alt="Ruta is ready: press Control-Option-W to arrange every window, an Open at login checkbox, and Open System Settings and Done buttons">
 
 If your change in System Settings doesn't reach Ruta, the welcome window says so straight away,
 instead of showing the same steps. That happens when you allow a different app, such as Ruta
@@ -74,10 +125,14 @@ and the welcome window shows one step: turn on the switch next to Ruta.
 **If it doesn't work**, follow what macOS decided:
 
 ```sh
-log show --last 10m --info --predicate 'process == "universalAccessAuthWarn" AND eventMessage CONTAINS "event="'
-log stream --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'   # Ruta logs "Accessibility access is now …",
-                                                                       # or "… settings changed, but Ruta's access is still …"
+/usr/bin/log show --last 10m --info --predicate 'process == "universalAccessAuthWarn" AND eventMessage CONTAINS "event="'
+/usr/bin/log stream --level info --predicate 'subsystem BEGINSWITH "com.curtisolson.Ruta"'
+# Ruta logs "Accessibility access is now …", or "… settings changed, but Ruta's access is still …"
 ```
+
+Ruta logs what happened (command outcomes, drag-to-snap drops, monitors starting) at info, and
+why a window was skipped at debug. Add `--level debug` to the stream for those, or `--info
+--debug` to `log show`.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for how it's put together.
 

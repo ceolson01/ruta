@@ -15,6 +15,9 @@ import SwiftUI
 ///   inside windows.
 /// - Its hotkeys are system hotkeys (KeyboardShortcuts), so it never sees
 ///   other typing.
+/// - The only input it watches is the left mouse button
+///   (`MouseEventMonitor` in RutaPlatform), and only while Snap Areas is on,
+///   to see a window being dragged. Never the keyboard.
 /// - It has no networking code.
 /// Change the copy if any of that changes (see CLAUDE.md).
 struct OnboardingPrivacyNote: View {
@@ -49,7 +52,7 @@ struct OnboardingPrivacyNote: View {
 
     private var message: String {
         let promise =
-            "Ruta only looks at where your windows are and what they're called. "
+            "Ruta only looks at where your windows are, what they're called, and your clicks, to spot a window being dragged. "
             + "It never reads your messages, photos, files or typing, and nothing leaves your Mac."
         guard expectsWarnings else { return promise }
         return "It warns about every app that arranges windows, because it has no narrower permission to give. "

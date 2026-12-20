@@ -1,0 +1,389 @@
+import CoreGraphics
+import Observation
+import RutaCore
+import Synchronization
+import Testing
+
+@testable import RutaFeatures
+
+/// The snaps drag-to-snap asked for, observable so a test can wait for one.
+@Observable
+final class DropRecorder {
+    private(set) var requests: [WindowSnapRequest] = []
+
+    func record(_ request: WindowSnapRequest) {
+        requests.append(request)
+    }
+}
+
+/// A started ``DragToSnap`` wired to fakes.
+final class DragToSnapHarness {
+    let desktop: FakeDesktop
+    let mouse = FakeMouse()
+    let hits: FakeWindowHits
+    let events = FakeEventSource()
+    let permissions: FakePermissions
+    let accessibility: AccessibilityStatus
+    let configuration: ConfigController
+    let drops = DropRecorder()
+    /// Carries out each drop on ``desktop``, as in the app; nil unless asked
+    /// for, so most tests only see the requests.
+    let dispatcher: CommandDispatcher?
+    let dragToSnap: DragToSnap
+
+    /// Drag-to-snap on `desktop`, where every press lands on `pressed`.
+    ///
+    /// - Parameters:
+    ///   - windows: Reads the dragged window; `desktop` itself unless a test
+    ///     needs to hold the read.
+    ///   - snapsDrops: Whether a dispatcher on the same desktop and config
+    ///     snaps each dropped window, as the app's does.
+    init(
+        _ desktop: FakeDesktop, pressing pressed: WindowHit?, access: AccessibilityAccess = .allApps,
+        config: RutaConfig = .default, windows: (any WindowProviding)? = nil, snapsDrops: Bool = false
+    ) async {
+        self.desktop = desktop
+        hits = FakeWindowHits(window: pressed)
+        permissions = FakePermissions(access: access)
+        accessibility = AccessibilityStatus(permissions: permissions)
+        configuration = ConfigController(store: FakeConfigStore(stored: config))
+        let dispatcher =
+            snapsDrops
+            ? CommandDispatcher(
+                windows: desktop, mover: desktop, screens: desktop, configuration: configuration,
+                marks: MarkedWindows(events: events))
+            : nil
+        self.dispatcher = dispatcher
+        let drops = drops
+        dragToSnap = DragToSnap(
+            mouse: mouse, windowsUnderPointer: hits, windows: windows ?? desktop, screens: desktop, events: events,
+            accessibility: accessibility, configuration: configuration,
+            perform: { request in
+                drops.record(request)
+                dispatcher?.submit(request)
+            })
+        await configuration.start()
+        accessibility.start()
+        dispatcher?.start()
+        dragToSnap.start()
+    }
+
+    /// Presses on the window and starts dragging it, and waits until
+    /// drag-to-snap has read it and follows the drag.
+    func startDragging(at point: CGPoint) async {
+        mouse.send(.pressed(point))
+        await waitUntil { [dragToSnap] in dragToSnap.phase == .pressed }
+        mouse.send(.dragged(point.applying(.init(translationX: 10, y: 0))))
+        if let window = hits.window {
+            events.send(.windowMoved(window.id))
+        }
+        await waitUntil { [dragToSnap] in dragToSnap.phase == .dragging }
+    }
+}
+
+/// A ``WindowProviding`` whose window reads wait until the test lets them
+/// go: a slow Accessibility read, so a release can come before it's back.
+nonisolated final class HeldWindowReads: WindowProviding {
+    private let desktop: FakeDesktop
+    private let held = Mutex(Held())
+    private let readStarts = AsyncBroadcaster<Void>()
+
+    private struct Held {
+        var isHolding = true
+        var reads: [CheckedContinuation<Void, Never>] = []
+    }
+
+    /// Reads from `desktop`, each one held until ``letReadsGo()``.
+    init(_ desktop: FakeDesktop) {
+        self.desktop = desktop
+    }
+
+    /// A stream that yields each time a read of eligible windows starts.
+    func readStartEvents() -> AsyncStream<Void> {
+        readStarts.stream()
+    }
+
+    /// Lets every held read finish, and stops holding new ones.
+    func letReadsGo() {
+        let reads = held.withLock { held in
+            held.isHolding = false
+            defer { held.reads = [] }
+            return held.reads
+        }
+        for read in reads {
+            read.resume()
+        }
+    }
+
+    func eligibleWindows(ownedBy pids: Set<ProcessID>?) async throws(WindowQueryError) -> [WindowSnapshot] {
+        readStarts.yield(())
+        await withCheckedContinuation { continuation in
+            let isHolding = held.withLock { held in
+                if held.isHolding { held.reads.append(continuation) }
+                return held.isHolding
+            }
+            if !isHolding { continuation.resume() }
+        }
+        return try await desktop.eligibleWindows(ownedBy: pids)
+    }
+
+    func frontmostApplication() async -> RunningApplication? {
+        await desktop.frontmostApplication()
+    }
+
+    func focusedWindow() async throws(WindowQueryError) -> WindowSnapshot? {
+        try await desktop.focusedWindow()
+    }
+
+    func runningApplications() async -> [RunningApplication] {
+        await desktop.runningApplications()
+    }
+}
+
+@Suite("Drag to snap", .timeLimit(.minutes(1)))
+struct DragToSnapTests {
+    typealias F = Fixtures
+
+    static let windowFrame = F.cascadeFrame(1, on: F.mainDisplay)
+    static let pressed = WindowHit(id: WindowID(rawValue: 1), owner: F.terminal.pid, frame: windowFrame)
+    static let titleBar = CGPoint(x: windowFrame.midX, y: windowFrame.minY + 10)
+    static let leftEdge = CGPoint(x: 0, y: 540)
+    static let middle = CGPoint(x: 960, y: 540)
+
+    func harness(
+        access: AccessibilityAccess = .allApps, config: RutaConfig = .default
+    ) async -> DragToSnapHarness {
+        let harness = await DragToSnapHarness(
+            FakeDesktop(windows: F.cascade(1)), pressing: Self.pressed, access: access, config: config)
+        if access.isGranted && config.snap.snapAreas.isEnabled {
+            await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
+        }
+        return harness
+    }
+
+    // MARK: Watching
+
+    @Test("It watches the mouse while Snap Areas is on and Ruta has access")
+    func watches() async {
+        let harness = await harness()
+        #expect(harness.mouse.listenerCount == 1)
+    }
+
+    @Test("Without access it doesn't watch, and starts once access is granted")
+    func waitsForAccess() async {
+        let harness = await harness(access: .none)
+        #expect(!harness.dragToSnap.isWatching)
+        harness.permissions.change(to: .someApps)
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
+        #expect(harness.mouse.listenerCount == 1)
+    }
+
+    @Test("Turning Snap Areas off stops the watching at once")
+    func turnedOff() async {
+        let harness = await harness()
+        harness.configuration.update { $0.snap.snapAreas.isEnabled = false }
+        await waitUntil { [dragToSnap = harness.dragToSnap] in !dragToSnap.isWatching }
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 0 }
+    }
+
+    @Test("Losing access stops the watching")
+    func accessRevoked() async {
+        let harness = await harness()
+        harness.permissions.change(to: .none)
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 0 }
+        #expect(!harness.dragToSnap.isWatching)
+    }
+
+    @Test("Stopping stops the watching")
+    func stops() async {
+        let harness = await harness()
+        harness.dragToSnap.stop()
+        #expect(!harness.dragToSnap.isWatching)
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 0 }
+    }
+
+    // MARK: Dragging and dropping
+
+    @Test("Dragging to an edge previews the frame, and dropping there snaps the window")
+    func dragAndDrop() async throws {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        #expect(harness.hits.points == [Self.titleBar])
+
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        let planner = SnapPlanner(gaps: GapOptions(), options: SnapOptions())
+        let expected = try #require(
+            planner.frame(for: .leftHalf, variant: 0, window: Self.windowFrame, on: F.mainDisplay))
+        #expect(
+            harness.dragToSnap.preview
+                == SnapPreview(frame: expected, display: F.mainDisplay, zone: .leftEdge, window: Self.pressed.id))
+
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in !drops.requests.isEmpty }
+        #expect(
+            harness.drops.requests == [
+                WindowSnapRequest(
+                    window: Self.pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+                    frameBeforeDrag: Self.windowFrame)
+            ])
+        #expect(harness.dragToSnap.preview == nil)
+        #expect(harness.dragToSnap.phase == .dropped)
+    }
+
+    @Test("The preview uses the configured gaps")
+    func previewUsesGaps() async throws {
+        let gaps = GapOptions(inner: 20, screenEdge: EdgeInsets(all: 30))
+        let harness = await harness(config: RutaConfig(gaps: gaps))
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(CGPoint(x: 960, y: 0)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        #expect(harness.dragToSnap.preview?.frame == F.mainDisplay.usableFrame(gaps: gaps))
+        #expect(harness.dragToSnap.preview?.zone == .topEdge)
+    }
+
+    @Test("Gaps changed mid-drag show from the next zone the pointer enters")
+    func gapsChangeMidDrag() async {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(CGPoint(x: 960, y: 0)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        #expect(harness.dragToSnap.preview?.frame == F.mainDisplay.usableFrame(gaps: GapOptions()))
+
+        let gaps = GapOptions(inner: 20, screenEdge: EdgeInsets(all: 30))
+        harness.configuration.update { $0.gaps = gaps }
+        harness.mouse.send(.dragged(Self.middle))
+        harness.mouse.send(.dragged(CGPoint(x: 960, y: 0)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in
+            dragToSnap.preview?.frame == F.mainDisplay.usableFrame(gaps: gaps)
+        }
+    }
+
+    @Test("Leaving the zone hides the preview, and releasing there snaps nothing")
+    func dropOutside() async {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        harness.mouse.send(.dragged(Self.middle))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview == nil }
+        harness.mouse.send(.released(Self.middle))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+        #expect(harness.drops.requests.isEmpty)
+    }
+
+    @Test("A window flicked into a zone and let go before it's been read still snaps there")
+    func flick() async {
+        let desktop = FakeDesktop(windows: F.cascade(1))
+        let slowReads = HeldWindowReads(desktop)
+        let harness = await DragToSnapHarness(desktop, pressing: Self.pressed, windows: slowReads)
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
+        let readStarts = slowReads.readStartEvents()
+
+        harness.mouse.send(.pressed(Self.titleBar))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        harness.events.send(.windowMoved(Self.pressed.id))
+        for await _ in readStarts { break }
+
+        // Let go in a zone while the read is still under way.
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .releasedDuringRead }
+        #expect(harness.drops.requests.isEmpty)
+
+        slowReads.letReadsGo()
+        await waitUntil { [drops = harness.drops] in !drops.requests.isEmpty }
+        #expect(
+            harness.drops.requests == [
+                WindowSnapRequest(
+                    window: Self.pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+                    frameBeforeDrag: Self.windowFrame)
+            ])
+        #expect(harness.dragToSnap.phase == .dropped)
+    }
+
+    @Test("A plain click snaps nothing, even at an edge")
+    func plainClick() async {
+        let harness = await harness()
+        harness.mouse.send(.pressed(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+        #expect(harness.drops.requests.isEmpty)
+    }
+
+    @Test("Turning Snap Areas off mid-drag hides the preview and forgets the drag")
+    func turnedOffMidDrag() async {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+
+        harness.configuration.update { $0.snap.snapAreas.isEnabled = false }
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview == nil }
+        #expect(harness.dragToSnap.phase == .idle)
+        // Nothing hears the mouse while Snap Areas is off.
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 0 }
+
+        // Back on before the button comes up: the release finds no drag to
+        // drop, because the drag was forgotten, not paused.
+        harness.configuration.update { $0.snap.snapAreas.isEnabled = true }
+        await waitUntil { [mouse = harness.mouse] in mouse.listenerCount == 1 }
+        harness.mouse.send(.released(Self.leftEdge))
+        // Mouse events are handled in order, so once this press is, the
+        // release before it has been too.
+        harness.mouse.send(.pressed(Self.middle))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        #expect(harness.drops.requests.isEmpty)
+    }
+
+    @Test("A zone turned off mid-drag still snaps until the drag ends; the next drag goes by the new zones")
+    func zoneChangesApplyFromNextDrag() async {
+        let harness = await harness()
+        await harness.startDragging(at: Self.titleBar)
+        harness.configuration.update { $0.snap.snapAreas.enabledZones.remove(.leftEdge) }
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview?.zone == .leftEdge }
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in drops.requests.count == 1 }
+
+        await harness.startDragging(at: Self.titleBar)
+        harness.mouse.send(.dragged(Self.leftEdge))
+        harness.mouse.send(.released(Self.leftEdge))
+        // Released outside every zone that's on: the press ends with no drop.
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+        #expect(harness.drops.requests.count == 1)
+    }
+
+    // MARK: The preview and the drop agree
+
+    @Test(
+        "The window lands exactly where the preview showed",
+        arguments: [
+            (CGPoint(x: 0, y: 540), GapOptions()),
+            (CGPoint(x: 960, y: 0), GapOptions()),
+            (CGPoint(x: 1919, y: 1079), GapOptions()),
+            (CGPoint(x: 0, y: 540), GapOptions(inner: 20, screenEdge: EdgeInsets(all: 30))),
+            (CGPoint(x: 1919, y: 0), GapOptions(inner: 0, screenEdge: EdgeInsets(all: 0))),
+        ])
+    func landsWherePreviewed(at point: CGPoint, gaps: GapOptions) async throws {
+        let harness = await DragToSnapHarness(
+            FakeDesktop(windows: F.cascade(1)), pressing: Self.pressed, config: RutaConfig(gaps: gaps),
+            snapsDrops: true)
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
+        let results = try #require(harness.dispatcher).results()
+
+        await harness.startDragging(at: Self.titleBar)
+        // Dragged on, so the window is no longer where it was read.
+        harness.desktop.move(1, to: Self.windowFrame.offsetBy(dx: point.x - Self.titleBar.x, dy: 200))
+        harness.mouse.send(.dragged(point))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        let preview = try #require(harness.dragToSnap.preview)
+
+        harness.mouse.send(.released(point))
+        for await result in results {
+            #expect(result.command == .snap(preview.zone.action))
+            break
+        }
+        #expect(harness.desktop.frame(of: 1) == preview.frame)
+    }
+}

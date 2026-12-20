@@ -32,8 +32,8 @@ struct EligibleWindow: Hashable, Sendable {
 
 /// Whether Ruta may lay out a window, and if not, why.
 ///
-/// The reason is logged, so "why didn't this window tile?" has an answer in
-/// Console.
+/// The reason is logged, and the debug dump lists it (``SkippedWindow``), so
+/// "why didn't this window tile?" has an answer.
 enum WindowEligibility: Hashable, Sendable {
     case eligible(EligibleWindow)
     case ineligible(Reason)

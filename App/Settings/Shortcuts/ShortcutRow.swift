@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One row of the Shortcuts tab: the command's symbol and title, and a
-/// recorder for its key combination that refuses one already in use.
+/// One row of the Shortcuts tab: the action's diagram and title, as in the
+/// menu, and a recorder for its key combination that refuses one already in
+/// use.
 struct ShortcutRow: View {
     /// The hotkey to record.
     let entry: HotkeyEntry
@@ -10,7 +11,11 @@ struct ShortcutRow: View {
         LabeledContent {
             HotkeyRecorder(entry: entry)
         } label: {
-            Label(entry.title, systemImage: entry.symbolName)
+            Label {
+                Text(entry.title)
+            } icon: {
+                Image(entry.action.icon)
+            }
         }
     }
 }

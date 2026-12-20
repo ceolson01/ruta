@@ -30,6 +30,7 @@ extension View {
             .environment(HotkeyCatalog(configuration: configuration))
             .environment(MarkedWindows.preview(marked))
             .environment(AccessibilityStatus.preview(access))
+            .environment(LaunchAtLogin.preview())
     }
 }
 

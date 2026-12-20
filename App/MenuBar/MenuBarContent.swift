@@ -4,10 +4,16 @@ import SwiftUI
 
 /// The menu shown when the menu bar icon is clicked.
 ///
-/// A list of small sections, each reading what it needs from the
+/// The access warning when there is one, then Ruta's actions in their
+/// sections (``ActionSection``), each item with a diagram of what it does,
+/// then the app's own items. Each part reads what it needs from the
 /// environment. The menu knows nothing about use cases: items perform
 /// commands through `performCommand`, and read live state (access, marks,
 /// groups, hotkeys) that is observable, so the menu is always current.
+///
+/// Sections, not dividers, separate the parts: SwiftUI puts a separator
+/// between neighbouring sections, and macOS hides any that would end up
+/// doubled or at the top.
 struct MenuBarContent: View {
     @Environment(\.openSettings) private var openSettings
 
@@ -15,30 +21,20 @@ struct MenuBarContent: View {
         // Shows its own trailing divider, only when access is missing.
         AccessMenuSection()
 
-        SnapMenu()
+        ForEach(ActionSection.allCases) { section in
+            ActionMenuSection(section: section)
+        }
 
-        Divider()
-
-        TilingMenuSection()
-
-        Divider()
-
-        GroupsMenu()
-
-        Divider()
-
-        CommandMenuItem(command: .undoLayout)
-
-        Divider()
-
-        Button("Settings…") { SettingsOpener(openSettings)() }
-            .keyboardShortcut(",")
-        Button("About Ruta") { SettingsOpener(openSettings)(tab: .about) }
-        #if DEBUG
-            DebugMenu()
-        #endif
-        Button("Quit Ruta") { NSApplication.shared.terminate(nil) }
-            .keyboardShortcut("q")
+        Section {
+            Button("Settings…") { SettingsOpener(openSettings)() }
+                .keyboardShortcut(",")
+            Button("About Ruta") { SettingsOpener(openSettings)(tab: .about) }
+            #if DEBUG
+                DebugMenu()
+            #endif
+            Button("Quit Ruta") { NSApplication.shared.terminate(nil) }
+                .keyboardShortcut("q")
+        }
     }
 }
 

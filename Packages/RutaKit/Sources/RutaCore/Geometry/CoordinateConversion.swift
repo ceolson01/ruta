@@ -42,4 +42,15 @@ public enum CoordinateConversion {
     public static func globalPoint(fromAppKit point: CGPoint, primaryDisplayHeight: CGFloat) -> CGPoint {
         CGPoint(x: point.x, y: primaryDisplayHeight - point.y)
     }
+
+    /// Converts a point in global display coordinates to AppKit coordinates,
+    /// for AppKit calls that take a screen point.
+    ///
+    /// The flip is its own inverse, so this is the same formula as
+    /// ``globalPoint(fromAppKit:primaryDisplayHeight:)``. It's a separate
+    /// function so each call site says which way it converts, as the
+    /// rectangle functions do.
+    public static func appKitPoint(fromGlobal point: CGPoint, primaryDisplayHeight: CGFloat) -> CGPoint {
+        CGPoint(x: point.x, y: primaryDisplayHeight - point.y)
+    }
 }
