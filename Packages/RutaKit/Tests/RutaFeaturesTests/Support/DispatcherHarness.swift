@@ -45,6 +45,17 @@ final class DispatcherHarness {
         return try #require(result)
     }
 
+    /// Returns once every job submitted before this call has run, including
+    /// jobs that publish no result, such as a ``RestoreSizeRequest``.
+    ///
+    /// Queued work runs in order, after everything before it, so the work
+    /// queued here running means the rest has finished.
+    func waitForQueuedJobs() async {
+        await withCheckedContinuation { continuation in
+            dispatcher.submit { continuation.resume() }
+        }
+    }
+
     /// The layout `command` applied, failing the test if it applied none.
     func applied(
         _ command: RutaCommand, sourceLocation: SourceLocation = #_sourceLocation

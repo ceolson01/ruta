@@ -1,0 +1,224 @@
+import CoreGraphics
+import RutaCore
+import Testing
+
+@testable import RutaFeatures
+
+@Suite("Dispatcher: giving a dragged window its size back", .timeLimit(.minutes(1)))
+struct DispatcherRestoreSizeTests {
+    typealias F = Fixtures
+
+    let first = WindowID(rawValue: 1)
+    let second = WindowID(rawValue: 2)
+
+    /// Two Terminal windows; window 1 is focused.
+    func harness() async -> DispatcherHarness {
+        await DispatcherHarness(FakeDesktop(windows: F.cascade(2)))
+    }
+
+    /// A point on `frame`'s title bar, a quarter of the way along.
+    func titleBar(of frame: CGRect) -> CGPoint {
+        CGPoint(x: frame.minX + frame.width / 4, y: frame.minY + 10)
+    }
+
+    /// The request drag-to-snap makes when window `id`, at `frame`, is
+    /// pressed on its title bar.
+    func request(_ id: UInt32, at frame: CGRect) -> RestoreSizeRequest {
+        RestoreSizeRequest(
+            window: WindowID(rawValue: id), owner: F.terminal.pid, frameAtPress: frame, pressPoint: titleBar(of: frame))
+    }
+
+    /// Snaps window 1 to the left half, and returns where it was before and
+    /// where the snap left it.
+    func snapLeft(_ harness: DispatcherHarness) async throws -> (original: CGRect, snapped: CGRect) {
+        let original = try #require(harness.desktop.frame(of: 1))
+        _ = try await harness.applied(.snap(.leftHalf))
+        return (original, try #require(harness.desktop.frame(of: 1)))
+    }
+
+    /// How many times a plan has been applied so far.
+    func applyCount(_ harness: DispatcherHarness) -> Int {
+        harness.desktop.calls.count(where: { if case .applyStarted = $0 { true } else { false } })
+    }
+
+    // MARK: Asking
+
+    @Test("A window Ruta snapped has the size it had before the snap to get back")
+    func sizeAfterSnap() async throws {
+        let harness = await harness()
+        let (original, snapped) = try await snapLeft(harness)
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == original.size)
+    }
+
+    @Test("A window Ruta never moved, or that was moved since, has no size to get back")
+    func noStreak() async throws {
+        let harness = await harness()
+        let untouched = try #require(harness.desktop.frame(of: 2))
+        #expect(harness.dispatcher.sizeToRestore(for: second, at: untouched) == nil)
+
+        let (_, snapped) = try await snapLeft(harness)
+        // Pressed somewhere else than where Ruta left it: moved by hand since.
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped.offsetBy(dx: 40, dy: 0)) == nil)
+    }
+
+    @Test("A window Ruta moved without resizing it has no size to get back")
+    func onlyMoved() async throws {
+        let harness = await harness()
+        _ = try await harness.applied(.snap(.center))
+        let centered = try #require(harness.desktop.frame(of: 1))
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: centered) == nil)
+    }
+
+    @Test("Turned off in Settings, no window has a size to get back")
+    func turnedOff() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        harness.configuration.update { $0.snap.snapAreas.restoresSizeWhenDraggedAway = false }
+        #expect(harness.dispatcher.sizeToRestore(for: first, at: snapped) == nil)
+    }
+
+    // MARK: Restoring
+
+    @Test("The window gets its own size back, with the grabbed point still under the pointer")
+    func restoresAroundGrabPoint() async throws {
+        let harness = await harness()
+        let (original, snapped) = try await snapLeft(harness)
+        let press = titleBar(of: snapped)
+
+        // By the time the request runs, the drag has carried the window and
+        // the pointer on.
+        let dragged = snapped.offsetBy(dx: 150, dy: 60)
+        harness.desktop.move(1, to: dragged)
+        let pointer = CGPoint(x: press.x + 150, y: press.y + 60)
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+
+        let frame = try #require(harness.desktop.frame(of: 1))
+        #expect(frame.size == original.size)
+        // Still a quarter of the way along the title bar, and as far below
+        // the top as at the press.
+        #expect(abs(frame.minX + frame.width / 4 - pointer.x) <= 0.5)
+        #expect(frame.minY == pointer.y - 10)
+        #expect(
+            frame
+                == DragAwayResize.frame(
+                    resizing: dragged, to: original.size, grabbedAt: CGPoint(x: snapped.width / 4, y: 10)))
+    }
+
+    @Test("Tiled windows get their own size back too")
+    func tiled() async throws {
+        let harness = await harness()
+        let original = try #require(harness.desktop.frame(of: 2))
+        _ = try await harness.applied(.tile(.frontmostApp))
+        let tiled = try #require(harness.desktop.frame(of: 2))
+        #expect(harness.dispatcher.sizeToRestore(for: second, at: tiled) == original.size)
+
+        harness.dispatcher.submit(request(2, at: tiled))
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 2)?.size == original.size)
+    }
+
+    @Test("A window dropped on a zone gets its own size back when it's dragged off again")
+    func dropped() async throws {
+        let harness = await harness()
+        let original = try #require(harness.desktop.frame(of: 2))
+        harness.desktop.move(2, to: CGRect(x: -300, y: 400, width: original.width, height: original.height))
+        _ = try await harness.drop(
+            WindowSnapRequest(
+                window: second, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+                frameBeforeDrag: original))
+        let dropped = try #require(harness.desktop.frame(of: 2))
+
+        harness.dispatcher.submit(request(2, at: dropped))
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 2)?.size == original.size)
+    }
+
+    // MARK: Not remembered
+
+    @Test("It isn't remembered: let go away from every zone, Undo and Restore find nothing of it")
+    func notRemembered() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        harness.desktop.move(1, to: snapped.offsetBy(dx: 150, dy: 60))
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+
+        // Had the resize been remembered, Restore would undo it, and Undo
+        // would find the window right where the resize left it.
+        #expect(try await harness.run(.restore) == .nothingToDo(.noRestoreFrame))
+        #expect(try await harness.run(.undoLayout) == .nothingToDo(.windowsMovedOrClosed))
+    }
+
+    @Test("Dropped on a zone afterwards, Restore still returns the window to the user's own frame")
+    func dropThenRestore() async throws {
+        let harness = await harness()
+        let (original, snapped) = try await snapLeft(harness)
+        harness.desktop.move(1, to: snapped.offsetBy(dx: 150, dy: 60))
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+
+        // Dragged on to the right edge and dropped there. Drag-to-snap
+        // remembers the frame at the press, where the snap left it.
+        let restored = try #require(harness.desktop.frame(of: 1))
+        harness.desktop.move(1, to: restored.offsetBy(dx: 1000, dy: 0))
+        _ = try await harness.drop(
+            WindowSnapRequest(
+                window: first, owner: F.terminal.pid, action: .rightHalf, display: F.mainDisplay.id,
+                frameBeforeDrag: snapped))
+
+        _ = try await harness.applied(.restore)
+        #expect(harness.desktop.frame(of: 1) == original)
+    }
+
+    @Test("The next press of the snap's hotkey starts the cycle over")
+    func freshCycle() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        harness.dispatcher.submit(request(1, at: snapped))
+        // The resize publishes no result, so the next one is this press's.
+        // The window is no longer where the half left it, so it's ½ again,
+        // not ⅔.
+        #expect(try await harness.applied(.snap(.leftHalf)).variant == 0)
+    }
+
+    // MARK: Checked again when it runs
+
+    @Test("A hotkey that moved the window before the request ran wins")
+    func hotkeyFirst() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        // The user pressed a hotkey just as the drag began, so it's queued
+        // first and runs first.
+        harness.dispatcher.submit(.snap(.rightHalf))
+        harness.dispatcher.submit(request(1, at: snapped))
+        _ = try await harness.nextResult()
+        let right = try #require(harness.desktop.frame(of: 1))
+        let applies = applyCount(harness)
+
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 1) == right)
+        #expect(applyCount(harness) == applies)
+    }
+
+    @Test("A window that closed before the request ran is left alone")
+    func windowGone() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        harness.desktop.close(1)
+        let applies = applyCount(harness)
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+        #expect(applyCount(harness) == applies)
+    }
+
+    @Test("An ignored app's window is left alone")
+    func ignoredApp() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        harness.configuration.update { $0.ignoredBundleIDs = [F.terminal.bundleID ?? ""] }
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 1) == snapped)
+    }
+}

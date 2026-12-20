@@ -20,4 +20,14 @@ enum FrameMatch {
             && abs(frame.maxX - expected.maxX) <= tolerance
             && abs(frame.maxY - expected.maxY) <= tolerance
     }
+
+    /// Whether `size` is within ``tolerance`` of `expected` in both width
+    /// and height: the same size, wherever the two windows are.
+    ///
+    /// Giving a window its own size back as it's dragged away asks this:
+    /// a window whose Restore frame is the same size as where Ruta left it
+    /// (Ruta only moved it) has no size to get back.
+    static func matches(_ size: CGSize, _ expected: CGSize) -> Bool {
+        abs(size.width - expected.width) <= tolerance && abs(size.height - expected.height) <= tolerance
+    }
 }

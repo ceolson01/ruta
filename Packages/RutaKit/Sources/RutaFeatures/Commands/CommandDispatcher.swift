@@ -6,6 +6,10 @@ import os
 /// `ruta://` URLs all hand their commands to ``submit(_:)-(RutaCommand)``.
 /// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
 /// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
+/// A window Ruta placed that the user starts dragging away arrives as a
+/// ``RestoreSizeRequest`` through ``submit(_:)-(RestoreSizeRequest)``: it
+/// gets its own size back, as part of the user's drag rather than as a
+/// command, so it has no outcome and isn't remembered.
 ///
 /// ## One at a time
 /// Commands run strictly one after another, in the order they arrive. Each
@@ -59,11 +63,13 @@ public final class CommandDispatcher {
     private var restoreFrames = RestoreFrames()
     private let logger = Logger.ruta(.layout)
 
-    /// What the queue holds: a command, a window dropped on a snap zone, or
-    /// other work that must not overlap one.
+    /// What the queue holds: a command, a window dropped on a snap zone, a
+    /// window dragged away getting its size back, or other work that must
+    /// not overlap one.
     private enum Job: Sendable {
         case command(RutaCommand)
         case windowSnap(WindowSnapRequest)
+        case restoreSize(RestoreSizeRequest)
         case work(@MainActor @Sendable () async -> Void)
     }
 
@@ -133,6 +139,20 @@ public final class CommandDispatcher {
         }
     }
 
+    /// Queues `request`, which gives a window dragged away from where Ruta
+    /// placed it its own size back: see ``RestoreSizeRequest``.
+    ///
+    /// It goes in the same queue as commands, so it never interleaves with
+    /// a hotkey's reads and moves. Returns at once. Unlike a command, it
+    /// publishes no result: the resize is part of the user's drag, so there
+    /// is nothing to give feedback about.
+    public func submit(_ request: RestoreSizeRequest) {
+        guard queue.submit(.restoreSize(request)) else {
+            logger.notice("Ignoring a window dragged away: commands have stopped")
+            return
+        }
+    }
+
     /// Queues `work` to run like a command: after every command submitted
     /// before it, before any submitted after it, and never alongside one.
     ///
@@ -151,12 +171,40 @@ public final class CommandDispatcher {
         broadcaster.stream()
     }
 
+    // MARK: Asking
+
+    /// The size `window`, at `frame`, gets back if the user drags it away
+    /// now: the size of its Restore frame. Nil when it has none to get back.
+    ///
+    /// Drag-to-snap asks as a drag begins, with the window's frame at the
+    /// press, to decide whether to submit a ``RestoreSizeRequest``. Nil when:
+    /// - Restoring the size is turned off
+    ///   (``SnapAreaOptions/restoresSizeWhenDraggedAway``).
+    /// - The window isn't where Ruta's latest streak of moves left it
+    ///   (``RestoreFrames/restoreFrame(for:at:)``): Ruta never moved it, or
+    ///   someone else has since, so its current size is the user's own.
+    /// - The streak didn't change its size (it was only moved, centered,
+    ///   say), so there is nothing to give back.
+    ///
+    /// Answers at once from what the dispatcher remembers, without reading
+    /// any window: `frame` is the fresh reading. The request checks the
+    /// streak again when it runs, in case a command queued before it moved
+    /// the window meanwhile.
+    public func sizeToRestore(for window: WindowID, at frame: CGRect) -> CGSize? {
+        guard configuration.config.snap.snapAreas.restoresSizeWhenDraggedAway,
+            let restoreFrame = restoreFrames.restoreFrame(for: window, at: frame),
+            !FrameMatch.matches(restoreFrame.size, frame.size)
+        else { return nil }
+        return restoreFrame.size
+    }
+
     // MARK: Running
 
     private func run(_ job: Job) async {
         switch job {
         case .command(let command): await run(command)
         case .windowSnap(let request): await run(request)
+        case .restoreSize(let request): await run(request)
         case .work(let work): await work()
         }
     }
@@ -183,6 +231,74 @@ public final class CommandDispatcher {
             outcome = error.outcome
         }
         finish(command, with: outcome)
+    }
+
+    /// Gives the window `request` names its own size back, partway through
+    /// the user's drag, keeping the point they grabbed under the pointer
+    /// (``DragAwayResize``).
+    ///
+    /// ## Part of the drag, not a command
+    /// The user didn't ask Ruta for this; it's how their drag behaves. So it
+    /// publishes no result (no feedback, no sound), and it's remembered
+    /// nowhere: not in ``UndoHistory``, and not in ``RestoreFrames``, whose
+    /// streak stays as it was. That's what keeps Restore right afterwards,
+    /// because the drag that follows is the user's own move:
+    /// - Dropped on a zone, the snap's ``WindowSnapRequest/frameBeforeDrag``
+    ///   is the frame at the press, still where the streak left the window.
+    ///   So the streak goes on, and Restore still returns the window to the
+    ///   user's own frame.
+    /// - Let go anywhere else, the window is no longer where the streak left
+    ///   it, so Restore rightly finds nothing to put back.
+    ///
+    /// ``CycleTracker`` is left alone too. The window is no longer where the
+    /// last snap or tile left it, so the next press of that hotkey starts
+    /// the cycle over, as after any move by hand.
+    ///
+    /// ## Checked again
+    /// The size was looked up as the drag began (``sizeToRestore(for:at:)``),
+    /// but a command queued before this request may have moved the window
+    /// since. So the streak is checked again against the frame at the press,
+    /// and the window is read fresh, the way a drop is
+    /// (``SnapDropRules/window(_:ownedBy:from:)``: only its app's windows,
+    /// and never an ignored app's).
+    private func run(_ request: RestoreSizeRequest) async {
+        let id = request.window.description
+        guard let restoreFrame = restoreFrames.restoreFrame(for: request.window, at: request.frameAtPress) else {
+            logger.info("Leaving \(id, privacy: .public) at its size: it's no longer where Ruta left it")
+            return
+        }
+        let window: WindowSnapshot
+        do {
+            window = try await SnapDropRules(config: configuration.config)
+                .window(request.window, ownedBy: request.owner, from: windows)
+        } catch {
+            logger.info("Leaving \(id, privacy: .public) at its size: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard !FrameMatch.matches(window.frame.size, restoreFrame.size) else {
+            logger.debug("Leaving \(id, privacy: .public) at its size: it already has its own")
+            return
+        }
+
+        let frame = DragAwayResize.frame(
+            resizing: window.frame, to: restoreFrame.size, grabbedAt: request.grabOffset)
+        // Straight to the mover: apply(_:to:) would record the move for
+        // Undo and Restore, which this must not be (see above).
+        let report = await mover.apply(LayoutPlan([Placement(windowID: window.id, frame: frame)]))
+        switch report.outcomes[window.id] {
+        case .placed(let actualFrame):
+            logger.info(
+                """
+                Gave \(id, privacy: .public) its own size back as it was dragged away: \
+                \(actualFrame.width, privacy: .public)×\(actualFrame.height, privacy: .public)
+                """)
+        case .failed(let failure):
+            logger.notice(
+                "Couldn't give \(id, privacy: .public) its own size back: \(String(describing: failure), privacy: .public)"
+            )
+        case nil:
+            logger.notice("Couldn't give \(id, privacy: .public) its own size back: the move reported nothing")
+        }
     }
 
     /// Logs and publishes how `command` went.
