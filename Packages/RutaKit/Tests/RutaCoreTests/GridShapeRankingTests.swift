@@ -237,7 +237,7 @@ struct GridShapeRankingTests {
 
     @Test(
         "The planner validates its inner gap the way a config's gaps are validated",
-        arguments: [(-8, 0), (.nan, 8), (.infinity, 8), (999, 200), (12, 12)] as [(CGFloat, CGFloat)])
+        arguments: [(-8, 0), (.nan, 0), (.infinity, 0), (999, 200), (12, 12)] as [(CGFloat, CGFloat)])
     func validatesInnerGap(requested: CGFloat, used: CGFloat) {
         #expect(GridPlanner(options: GridOptions(), innerGap: requested).innerGap == used)
         #expect(GapOptions(inner: requested).validated().inner == used)

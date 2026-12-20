@@ -55,7 +55,7 @@ struct GridGoldenTableTests {
         .deletingLastPathComponent()  // the repository
         .appending(path: "docs/grid-golden-table.md")
 
-    /// The default options and the default 8 pt gaps, as a fresh install has.
+    /// The default options and the default gaps (none), as a fresh install has.
     let planner = GridFixtures.defaultPlanner()
 
     func plan(_ count: Int, in area: CGRect, variant: Int = 0) -> TilePlan {

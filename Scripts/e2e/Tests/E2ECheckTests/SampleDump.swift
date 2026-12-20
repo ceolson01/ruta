@@ -55,7 +55,12 @@ enum SampleDump {
         return try Dump.decode(Data(json.utf8))
     }
 
-    /// Six windows in a 2×3 grid on the display above, with 8 pt gaps:
+    /// The gaps the sample frames below were laid out with: 8 points
+    /// everywhere, not the app's defaults (none), so the checks' gap math is
+    /// tested too.
+    static let gaps = Gaps(all: 8)
+
+    /// Six windows in a 2×3 grid on the display above, with ``gaps``:
     /// the area is 1712×1064 at (8, 45), so cells are 565⅓×528.
     static let sixInTwoByThree: [Frame] = [
         Frame(x: 8, y: 45, width: 565, height: 528),

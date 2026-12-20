@@ -5,7 +5,7 @@ import Testing
 
 @Suite("Checks on hand-written dumps")
 struct ChecksTests {
-    private func context(gaps: Gaps = .default) throws -> Checks.Context {
+    private func context(gaps: Gaps = SampleDump.gaps) throws -> Checks.Context {
         let dump = try SampleDump.make(frames: SampleDump.sixInTwoByThree, command: "tile-app", shape: (2, 3))
         return Checks.Context(hostBundleID: SampleDump.host, display: try #require(dump.displays.first), gaps: gaps)
     }
@@ -127,9 +127,14 @@ struct ChecksTests {
     @Test("Gaps come from the config, with defaults for the rest")
     func gapsFromConfig() {
         let config = #"{"gaps":{"inner":12,"screenEdge":{"top":4,"left":6}}}"#
-        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 12, top: 4, left: 6, bottom: 8, right: 8))
+        #expect(Gaps(configData: Data(config.utf8)) == Gaps(inner: 12, top: 4, left: 6, bottom: 0, right: 0))
         #expect(Gaps(configData: Data("{}".utf8)) == .default)
         #expect(Gaps(configData: Data("nonsense".utf8)) == .default)
+    }
+
+    @Test("The default gaps are the app's: none")
+    func defaultGaps() {
+        #expect(Gaps.default == Gaps(all: 0))
     }
 
     @Test("Tiling settings that aren't the defaults stop the run")

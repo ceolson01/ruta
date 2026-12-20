@@ -18,12 +18,11 @@ this page and the code disagree.
   (3 columns and 4 rows on the two portrait displays, see below),
   preferred cell aspect 1.4 (a little wider than square), empty-cell penalty
   0.35, `focusedLarger` for leftover cells, focused window first, cycling on.
-- **Gaps:** the defaults in `GapOptions`, 8 pt between windows and 8 pt at
-  each screen edge. The usable area is the display minus the edge gaps:
-  3344×1874 on the 3360×1890 display, 1496×966 on the 1512×982 one,
-  1424×2544 on the 1440×2560 one and 2544×2864 on the 2560×2880 one. (A
-  real visible frame also loses the menu bar, 25 to 40 pt. That changes no
-  shape and no cycle order here.)
+- **Gaps:** the defaults in `GapOptions`: none, between windows or at the
+  screen edges, so the usable area is the whole display. (A real visible
+  frame also loses the menu bar, 25 to 40 pt. That changes no shape and no
+  cycle order here. Neither do 8 pt gaps everywhere, the old defaults: they
+  move no score by more than 0.03.)
 
 ## How a shape is chosen
 
@@ -74,18 +73,18 @@ The score of each candidate, best first, to show how close the calls are.
 
 | Windows | 3360×1890 | 1512×982 | 1440×2560 | 2560×2880 |
 |---|---|---|---|---|
-| 1 | 1×1 0.24 | 1×1 0.10 | 1×1 0.92 | 1×1 0.45 |
-| 2 | 1×2 0.45, 2×1 0.94 | 1×2 0.60, 2×1 0.80 | 2×1 0.22, 1×2 1.62 | 2×1 0.24, 1×2 1.15 |
-| 3 | 2×2 0.59, 1×3 0.86, 3×1 1.35 | 2×2 0.45, 1×3 1.01, 3×1 1.22 | 3×1 0.19, 2×2 1.27, 1×3 2.03 | 3×1 0.65, 2×2 0.81, 1×3 1.56 |
-| 4 | 2×2 0.24, 2×3 0.86, 1×4 1.15 | 2×2 0.10, 2×3 1.01, 1×4 1.30 | 4×1 0.48, 2×2 0.92, 2×3 2.03 | 2×2 0.46, 4×1 0.94, 2×3 1.56 |
-| 5 | 2×3 0.51, 3×2 1.00, 2×4 1.50 | 2×3 0.66, 3×2 0.87, 2×4 1.65 | 3×2 0.86, 2×3 1.68 | 3×2 0.40, 2×3 1.21 |
-| 6 | 2×3 0.16, 3×2 0.65, 2×4 1.15 | 2×3 0.31, 3×2 0.52, 2×4 1.30 | 3×2 0.51, 2×3 1.33 | 3×2 0.05, 2×3 0.86 |
-| 7 | 2×4 0.80, 3×3 0.95 | 3×3 0.81, 2×4 0.95 | 4×2 0.57, 3×3 1.62 | 4×2 0.59, 3×3 1.16 |
-| 8 | 2×4 0.45, 3×3 0.60 | 3×3 0.46, 2×4 0.60 | 4×2 0.22, 3×3 1.27 | 4×2 0.24, 3×3 0.81 |
-| 9 | 3×3 0.25, 3×4 1.09 | 3×3 0.11, 3×4 1.24 | 3×3 0.92 | 3×3 0.46 |
-| 10 | 3×4 0.74 | 3×4 0.89 | 4×3 1.33 | 4×3 0.87 |
-| 11 | 3×4 0.39 | 3×4 0.54 | 4×3 0.98 | 4×3 0.52 |
-| 12 | 3×4 0.04 | 3×4 0.19 | 4×3 0.63 | 4×3 0.17 |
+| 1 | 1×1 0.24 | 1×1 0.10 | 1×1 0.91 | 1×1 0.45 |
+| 2 | 1×2 0.45, 2×1 0.93 | 1×2 0.60, 2×1 0.79 | 2×1 0.22, 1×2 1.60 | 2×1 0.24, 1×2 1.15 |
+| 3 | 2×2 0.59, 1×3 0.86, 3×1 1.34 | 2×2 0.45, 1×3 1.00, 3×1 1.19 | 3×1 0.19, 2×2 1.26, 1×3 2.01 | 3×1 0.64, 2×2 0.80, 1×3 1.55 |
+| 4 | 2×2 0.24, 2×3 0.87, 1×4 1.15 | 2×2 0.10, 2×3 1.01, 1×4 1.29 | 4×1 0.47, 2×2 0.91, 2×3 2.02 | 2×2 0.45, 4×1 0.93, 2×3 1.56 |
+| 5 | 2×3 0.52, 3×2 0.99, 2×4 1.50 | 2×3 0.66, 3×2 0.85, 2×4 1.65 | 3×2 0.86, 2×3 1.67 | 3×2 0.40, 2×3 1.21 |
+| 6 | 2×3 0.17, 3×2 0.64, 2×4 1.15 | 2×3 0.31, 3×2 0.50, 2×4 1.30 | 3×2 0.51, 2×3 1.32 | 3×2 0.05, 2×3 0.86 |
+| 7 | 2×4 0.80, 3×3 0.94 | 3×3 0.80, 2×4 0.95 | 4×2 0.57, 3×3 1.61 | 4×2 0.59, 3×3 1.15 |
+| 8 | 2×4 0.45, 3×3 0.59 | 3×3 0.45, 2×4 0.60 | 4×2 0.22, 3×3 1.26 | 4×2 0.24, 3×3 0.80 |
+| 9 | 3×3 0.24, 3×4 1.10 | 3×3 0.10, 3×4 1.24 | 3×3 0.91 | 3×3 0.45 |
+| 10 | 3×4 0.75 | 3×4 0.89 | 4×3 1.32 | 4×3 0.87 |
+| 11 | 3×4 0.40 | 3×4 0.54 | 4×3 0.97 | 4×3 0.52 |
+| 12 | 3×4 0.05 | 3×4 0.19 | 4×3 0.62 | 4×3 0.17 |
 
 ## Verdict on the defaults
 
@@ -97,9 +96,9 @@ instead: two windows one above the other, three in full-width rows, six in
 
 - **3 windows on a landscape display become 2×2 with the focused window
   down the left half**, a "main and stack" layout, rather than three
-  columns. Three columns on 3360×1890 would be 1109 pt wide and 1874 pt tall: taller than wide, which
-  suits few apps. 1×3 is one press away. On a 3440×1440 ultrawide, 1×3 wins
-  outright.
+  columns. Three columns on 3360×1890 would be 1120 pt wide and 1890 pt
+  tall: taller than wide, which suits few apps. 1×3 is one press away. On a
+  3440×1440 ultrawide, 1×3 wins outright.
 - **7 and 8 windows go 2×4 on 3360×1890 but 3×3 on the laptop.** The
   laptop is less wide, so four columns would be cramped there. The scores
   are close on both, and the other shape is one press away.
@@ -110,18 +109,18 @@ instead: two windows one above the other, three in full-width rows, six in
   and 9 in 3×4, all shapes a repeat press cycles to. So whichever shape you
   cycle to, the focused window keeps the largest slot.
 - **10 to 12 windows on a portrait display get 4 rows of 3**, cells about
-  470×630 on 1440×2560. Before the limits swapped they got 3 rows of 4:
-  slivers about 350 pt wide and 840 tall.
+  480×640 on 1440×2560. Before the limits swapped they got 3 rows of 4:
+  slivers 360 pt wide and about 850 tall.
 - **4 windows on 1440×2560 become four full-width rows** (4×1), each about
-  1424×630, rather than 2×2, whose cells would be 708×1268: almost twice as
+  1440×640, rather than 2×2, whose cells would be 720×1280: almost twice as
   tall as wide. 2×2 is one press away. Before the swap 4×1 wasn't allowed
   (at most 3 rows) and 2×2 won.
 - **On 2560×2880, 2 windows stack as two 16:9 halves**, the way this shape
   of display is usually split, and 7 or 8 windows make 4×2 with 16:9 cells.
   Before the swap 7 and 8 got 3×3, because 4 rows weren't allowed.
 - **3 windows on 2560×2880 become three full-width rows** (3×1, about
-  2544×950 each). 2×2, with the focused window down the left half, is close
-  behind (0.65 against 0.81) and one press away. This call doesn't depend on
+  2560×960 each). 2×2, with the focused window down the left half, is close
+  behind (0.64 against 0.80) and one press away. This call doesn't depend on
   the swap: 3×1 was within the limits before.
 - **9 windows on a portrait display have no second shape.** 4×3 would leave
   its last row empty, so it isn't a candidate, and 3×4 is past the swapped
@@ -136,7 +135,8 @@ focused window gets the largest slot. The other windows fill the remaining
 cells left to right, then top to bottom.
 
 Every shape a repeat press cycles to is shown, in cycle order. Sketches are
-to scale, and each border line stands for an 8 pt gap.
+to scale. Each border line is where neighbors meet: with the default gaps
+they touch, and a gap set in Settings would sit on that line.
 
 ### 1 window
 

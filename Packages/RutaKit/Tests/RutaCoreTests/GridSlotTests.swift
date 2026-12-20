@@ -134,11 +134,12 @@ struct GridSlotFrameTests {
             ])
     }
 
-    @Test("Five windows on a large display: the focused slot is two rows tall")
+    @Test("Five windows on a large display with 8 pt gaps: the focused slot is two rows tall")
     func focusedLargerOnLargeDisplay() {
-        let planner = GridFixtures.defaultPlanner()
-        let frames = planner.slotFrames(
-            shape: GridShape(rows: 2, columns: 3), count: 5, in: GridFixtures.largeDisplayArea)
+        let gaps = GridFixtures.eightPointGaps
+        let planner = GridPlanner(options: GridOptions(), innerGap: gaps.inner)
+        let area = GridFixtures.usableArea(width: 3360, height: 1890, gaps: gaps)
+        let frames = planner.slotFrames(shape: GridShape(rows: 2, columns: 3), count: 5, in: area)
         // Columns of 3344 points minus two gaps don't divide evenly, so the
         // middle column is a point wider. Every gap is still exactly 8.
         #expect(

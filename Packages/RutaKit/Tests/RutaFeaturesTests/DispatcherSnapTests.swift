@@ -86,8 +86,10 @@ struct DispatcherSnapTests {
     @Test("Snap settings come from the current config")
     func usesCurrentConfig() async throws {
         let harness = await harness()
-        harness.configuration.update { $0.gaps = .none }
+        // Not the defaults, so the frame shows these gaps were read.
+        let gaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 20))
+        harness.configuration.update { $0.gaps = gaps }
         _ = try await harness.applied(.snap(.maximize))
-        #expect(harness.desktop.frame(of: 1) == F.mainDisplay.visibleFrame)
+        #expect(harness.desktop.frame(of: 1) == F.mainDisplay.usableFrame(gaps: gaps))
     }
 }

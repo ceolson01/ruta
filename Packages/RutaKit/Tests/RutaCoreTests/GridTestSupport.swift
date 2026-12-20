@@ -12,9 +12,14 @@ enum GridFixtures {
     static let chrome = RunningApplication(pid: 202, bundleID: "com.google.Chrome", name: "Chrome")
     static let notes = RunningApplication(pid: 303, bundleID: "com.apple.Notes", name: "Notes")
 
-    /// A large display, 3360×1890, as the usable area Ruta tiles into:
-    /// the default 8 pt screen-edge gaps removed. (A real visible frame also
-    /// loses the menu bar; the golden tables leave it out to stay simple.)
+    /// 8 points between windows and at every screen edge. Ruta's defaults are
+    /// no gaps, so tests of the gap math ask for these instead.
+    static let eightPointGaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
+
+    /// A large display, 3360×1890, as the usable area a fresh install
+    /// tiles into: the display minus the default screen-edge gaps. (A real
+    /// visible frame also loses the menu bar; the golden tables leave it out
+    /// to stay simple.)
     static let largeDisplayArea = usableArea(width: 3360, height: 1890)
     /// A 14" MacBook Pro's 1512×982, minus the default screen-edge gaps.
     static let laptopArea = usableArea(width: 1512, height: 982)
@@ -26,12 +31,14 @@ enum GridFixtures {
     /// wide, so it counts as portrait and the limits swap.
     static let nearSquareArea = usableArea(width: 2560, height: 2880)
 
-    /// A `width`×`height` display at the origin minus the default screen-edge gaps.
-    static func usableArea(width: CGFloat, height: CGFloat) -> CGRect {
-        CGRect(x: 0, y: 0, width: width, height: height).inset(by: GapOptions().screenEdge)
+    /// A `width`×`height` display at the origin minus the screen-edge part
+    /// of `gaps`, the defaults unless given.
+    static func usableArea(width: CGFloat, height: CGFloat, gaps: GapOptions = GapOptions()) -> CGRect {
+        CGRect(x: 0, y: 0, width: width, height: height).inset(by: gaps.screenEdge)
     }
 
-    /// A planner with the default options and the default 8 pt inner gap.
+    /// A planner with the default options and the default inner gap, as a
+    /// fresh install has, after `configure` changes any options.
     static func defaultPlanner(_ configure: (inout GridOptions) -> Void = { _ in }) -> GridPlanner {
         var options = GridOptions()
         configure(&options)

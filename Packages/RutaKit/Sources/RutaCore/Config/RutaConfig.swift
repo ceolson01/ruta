@@ -71,14 +71,23 @@ public struct GapOptions: Hashable, Sendable, Codable {
     /// Space between windows and each edge of the visible screen area.
     public var screenEdge: EdgeInsets
 
-    /// Gaps of 8 points by default, between windows and at every screen edge.
+    /// No gaps by default: windows sit flush against each other and the
+    /// screen edges, so tiling wastes none of the screen. Settings > General
+    /// adds space between windows and at the edges for anyone who wants it.
+    ///
+    /// A config file that leaves out `gaps`, or either key in it, gets these
+    /// defaults, so a hand-written file without gaps tiles flush too. Files
+    /// Ruta saved keep their gaps: it always writes both keys.
+    ///
     /// Any values are accepted here; ``validated()`` forces them into range.
-    public init(inner: CGFloat = 8, screenEdge: EdgeInsets = EdgeInsets(all: 8)) {
+    public init(inner: CGFloat = 0, screenEdge: EdgeInsets = .zero) {
         self.inner = inner
         self.screenEdge = screenEdge
     }
 
-    /// No gaps at all: windows touch each other and the screen edges.
+    /// No gaps at all: windows touch each other and the screen edges. The
+    /// same as the defaults today, but it says "no gaps" on purpose, so code
+    /// and tests that need none keep meaning it if the defaults change.
     public static let none = GapOptions(inner: 0, screenEdge: .zero)
 }
 

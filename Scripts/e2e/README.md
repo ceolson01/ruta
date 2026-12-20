@@ -53,7 +53,8 @@ host notices and quits too.
   Settings > Tiling and run again.
 
 The host needs no permissions. Expected frames use the gaps in
-`~/Library/Application Support/Ruta Dev/config.json`, or 8 pt where it sets none.
+`~/Library/Application Support/Ruta Dev/config.json`, or none where it sets none,
+as the app does.
 
 ## Tiling across apps
 

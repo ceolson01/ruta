@@ -13,8 +13,9 @@ public struct Gaps: Equatable, Sendable {
     public var bottom: Double
     public var right: Double
 
-    /// The app's defaults: 8 points everywhere (`GapOptions` in RutaCore).
-    public static let `default` = Gaps(all: 8)
+    /// The app's defaults: no gaps anywhere (`GapOptions` in RutaCore).
+    /// Keep the two in step: a config that leaves out a gap gets this one.
+    public static let `default` = Gaps(all: 0)
 
     public init(inner: Double, top: Double, left: Double, bottom: Double, right: Double) {
         self.inner = inner

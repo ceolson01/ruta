@@ -10,7 +10,7 @@ import Testing
 struct ConfigOptionsValidationTests {
     @Test(
         "A gap is clamped into 0...200, and one that isn't finite gets its default",
-        arguments: [(-5, 0), (0, 0), (12.5, 12.5), (999, 200), (.nan, 8), (.infinity, 8), (-.infinity, 8)]
+        arguments: [(-5, 0), (0, 0), (12.5, 12.5), (999, 200), (.nan, 0), (.infinity, 0), (-.infinity, 0)]
             as [(CGFloat, CGFloat)])
     func gaps(value: CGFloat, expected: CGFloat) {
         let validated = GapOptions(inner: value, screenEdge: EdgeInsets(all: value)).validated()

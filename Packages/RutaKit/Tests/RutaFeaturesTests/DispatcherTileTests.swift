@@ -106,6 +106,19 @@ struct DispatcherTileTests {
         #expect(try await harness.applied(.tile(.frontmostApp)).variant == 1)
     }
 
+    @Test("Tiling leaves the configured gaps between windows and at the screen edges")
+    func configuredGaps() async throws {
+        let gaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
+        let harness = await DispatcherHarness(FakeDesktop(windows: F.cascade(6)), config: RutaConfig(gaps: gaps))
+        let layout = try await harness.applied(.tile(.frontmostApp))
+
+        let shape = try #require(layout.shape)
+        let area = F.mainDisplay.usableFrame(gaps: gaps)
+        let expected = GridPlanner(options: GridOptions(), innerGap: gaps.inner)
+            .slotFrames(shape: shape, count: 6, in: area)
+        #expect(Set(layout.plan.placements.map(\.frame)) == Set(expected))
+    }
+
     @Test("Cycling off: every press gives the best shape")
     func cyclingOff() async throws {
         var config = RutaConfig()
