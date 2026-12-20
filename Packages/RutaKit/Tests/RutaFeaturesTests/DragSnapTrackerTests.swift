@@ -244,22 +244,109 @@ struct DragSnapTrackerTests {
 
     // MARK: Late answers
 
-    @Test("A read for an earlier press is ignored")
+    @Test("A read for an earlier press is ignored, though that press was let go in a zone")
     func staleRead() {
         var tracker = trackerReadingWindow()
-        _ = tracker.handle(.released(at: titleBar))
+        _ = tracker.handle(.released(at: leftEdge))
         _ = tracker.handle(.pressed(at: titleBar, on: pressed))
-        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
         #expect(tracker.phase == .pressed)
         // The new press reads for itself.
         #expect(tracker.handle(.windowMoved(pressed.id)) == .readWindow(pressed, press: 2))
     }
 
-    @Test("A read that arrives after the release is ignored")
-    func readAfterRelease() {
+    // MARK: A quick flick
+
+    @Test("A release before the read is back waits for it, then snaps where it was let go")
+    func flickSnaps() {
+        var tracker = trackerReadingWindow()
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+        #expect(tracker.phase == .releasedDuringRead)
+        #expect(tracker.hovered == nil)
+
+        let expected = WindowSnapRequest(
+            window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
+            frameBeforeDrag: pressed.frame)
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == .snap(expected))
+        #expect(tracker.state == .dropped(expected))
+    }
+
+    @Test("The release point decides a flick, not where the pointer was when the window moved")
+    func flickReleasePointDecides() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: CGPoint(x: 1919, y: 1079)))
+        guard case .snap(let request) = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
+        else {
+            Issue.record("No snap")
+            return
+        }
+        #expect(request.action == .bottomRight)
+    }
+
+    @Test("A flick let go outside every zone ends once the read is back, with no snap")
+    func flickOutside() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: middle))
+        #expect(tracker.phase == .releasedDuringRead)
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
+        #expect(tracker.phase == .idle)
+    }
+
+    @Test("A flick goes by the zones the read found")
+    func flickUsesReadZones() {
         var tracker = trackerReadingWindow()
         _ = tracker.handle(.released(at: leftEdge))
-        _ = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
+        let onlyTop = DropZones(layout: zones.layout, enabled: [.topEdge])
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: onlyTop))) == nil)
+        #expect(tracker.phase == .idle)
+    }
+
+    @Test("A flicked window Ruta may not snap, or one that changed size, isn't snapped")
+    func flickNotADrag() {
+        let resized = F.snapshot(7, at: CGRect(x: 380, y: 300, width: 720, height: 500))
+        for window in [nil, resized] {
+            var tracker = trackerReadingWindow()
+            _ = tracker.handle(.released(at: leftEdge))
+            #expect(tracker.handle(.windowRead(.init(press: 1, window: window, zones: zones))) == nil)
+            #expect(tracker.phase == .idle)
+        }
+    }
+
+    @Test("A flicked window resized before the read is back isn't snapped")
+    func flickResizedBeforeRead() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: leftEdge))
+        // Another window changing doesn't matter.
+        _ = tracker.handle(.windowChanged(WindowID(rawValue: 99)))
+        #expect(tracker.phase == .releasedDuringRead)
+        _ = tracker.handle(.windowChanged(pressed.id))
+        #expect(tracker.phase == .idle)
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
+    }
+
+    @Test("While a flick waits for its read, moves and drags change nothing")
+    func flickIgnoresMoves() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: leftEdge))
+        #expect(tracker.handle(.windowMoved(pressed.id)) == nil)
+        #expect(tracker.handle(.dragged(to: middle)) == nil)
+        #expect(tracker.handle(.released(at: middle)) == nil)
+        #expect(tracker.phase == .releasedDuringRead)
+        // Still the first release point.
+        guard case .snap(let request) = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones)))
+        else {
+            Issue.record("No snap")
+            return
+        }
+        #expect(request.action == .leftHalf)
+    }
+
+    @Test("Cancelling forgets a flick waiting for its read")
+    func cancelFlick() {
+        var tracker = trackerReadingWindow()
+        _ = tracker.handle(.released(at: leftEdge))
+        tracker.cancel()
+        #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == nil)
         #expect(tracker.phase == .idle)
     }
 

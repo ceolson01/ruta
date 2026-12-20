@@ -5,9 +5,20 @@ import RutaCore
 ///
 /// Quartz knows facts Accessibility doesn't: which windows are drawn on the
 /// current Space, their stacking order, and which process owns a window
-/// number. Ruta only needs those three, so it reads nothing else. In
-/// particular it never reads window names, which Quartz redacts without
-/// Screen Recording permission.
+/// number.
+///
+/// ## What Ruta reads from it
+/// From the window list (`CGWindowListCopyWindowInfo`), Ruta reads these
+/// keys of a window and no others:
+/// - its number, owner and layer, here, for every window it lists;
+/// - its bounds, only for drag-to-snap's hit test on the window a press
+///   lands on (`WindowHit(windowInfo:excludingOwner:)`, in
+///   WindowServerHitTest.swift), and in onboarding, to stand beside System
+///   Settings' window.
+///
+/// Never a name: not the window's, which Quartz redacts without Screen
+/// Recording permission, nor its app's. Keep this list true when reading
+/// another key: it's part of the privacy promise in CLAUDE.md.
 struct WindowServerEntry: Hashable, Sendable {
     let id: WindowID
     let ownerPID: ProcessID

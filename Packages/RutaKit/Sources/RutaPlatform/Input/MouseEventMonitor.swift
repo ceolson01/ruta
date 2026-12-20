@@ -107,34 +107,48 @@ public final class MouseEventMonitor: MouseEventSource {
         logger.info("Stopped watching the left mouse button")
     }
 
-    /// Passes `event` to every stream, in global display coordinates.
-    ///
-    /// The position is `NSEvent.mouseLocation`, the pointer as the handler
-    /// runs. The handler runs as the event arrives, so that's where the
-    /// event happened, and it's in screen coordinates whichever app's window
-    /// the event went to.
+    /// Passes `event` to every stream, at the point where it happened.
     private func forward(_ event: NSEvent) {
-        guard let primary = NSScreen.screens.first,
-            let mouseEvent = MouseEvent(
-                event.type, at: NSEvent.mouseLocation, primaryDisplayHeight: primary.frame.height)
-        else { return }
+        guard let location = Self.location(of: event), let mouseEvent = MouseEvent(event.type, at: location) else {
+            return
+        }
         for listener in listeners.values {
             listener.yield(mouseEvent)
         }
     }
+
+    /// Where `event` happened, in global display coordinates.
+    ///
+    /// ## The event's own position, not the pointer's
+    /// AppKit hands a global monitor its copy of each event asynchronously:
+    /// the handler runs when Ruta's main run loop gets to it, a moment later
+    /// if the main thread is busy (drawing the preview, say). By then the
+    /// pointer may have moved on, so `NSEvent.mouseLocation`, the pointer as
+    /// the handler runs, could put a release outside the zone it happened
+    /// in. The event's Quartz form (`cgEvent`) carries where it happened,
+    /// and its `location` is already in global display coordinates (see
+    /// `CGEventGetLocation` in CGEvent.h), so it needs no conversion.
+    ///
+    /// AppKit has a Quartz form for every event the window server sends, so
+    /// the fallback, the pointer where it is now, is only there so that an
+    /// event is never lost: a lost release would leave the preview on screen
+    /// until the next press.
+    private static func location(of event: NSEvent) -> CGPoint? {
+        if let location = event.cgEvent?.location {
+            return location
+        }
+        guard let primary = NSScreen.screens.first else { return nil }
+        return CoordinateConversion.globalPoint(
+            fromAppKit: NSEvent.mouseLocation, primaryDisplayHeight: primary.frame.height)
+    }
 }
 
 extension MouseEvent {
-    /// The mouse event an AppKit event of `type` stands for, at
-    /// `appKitLocation`; nil for any type but the left button's three.
+    /// The mouse event an AppKit event of `type` stands for, at `point`;
+    /// nil for any type but the left button's three.
     ///
-    /// - Parameters:
-    ///   - appKitLocation: In AppKit screen coordinates (origin bottom-left).
-    ///   - primaryDisplayHeight: The primary display's height, to convert
-    ///     the location to global display coordinates.
-    init?(_ type: NSEvent.EventType, at appKitLocation: CGPoint, primaryDisplayHeight: CGFloat) {
-        let point = CoordinateConversion.globalPoint(
-            fromAppKit: appKitLocation, primaryDisplayHeight: primaryDisplayHeight)
+    /// - Parameter point: Where it happened, in global display coordinates.
+    init?(_ type: NSEvent.EventType, at point: CGPoint) {
         switch type {
         case .leftMouseDown: self = .pressed(point)
         case .leftMouseDragged: self = .dragged(point)

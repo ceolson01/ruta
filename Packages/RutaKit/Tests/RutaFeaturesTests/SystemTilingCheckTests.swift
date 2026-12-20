@@ -19,6 +19,15 @@ struct SystemTilingCheckTests {
     @Test("Before the switches are read, there's no notice")
     func notRead() {
         #expect(SystemTilingCheck().stage(for: snapAreas) == nil)
+        #expect(!SystemTilingCheck().hasRead)
+    }
+
+    @Test("Any read counts as read, though nothing clashes")
+    func read() {
+        var check = SystemTilingCheck()
+        check.update(enabled: [])
+        #expect(check.hasRead)
+        #expect(check.stage(for: snapAreas) == nil)
     }
 
     @Test("Switches that clash are listed")

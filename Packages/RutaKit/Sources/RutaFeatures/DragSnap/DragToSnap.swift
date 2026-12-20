@@ -13,6 +13,10 @@ import os
 ///   for, and publishes ``preview`` for the app to draw.
 /// - The drop goes to ``CommandDispatcher`` as a ``WindowSnapRequest``
 ///   (through `perform`), so it runs like a snap command.
+/// - ``SnapDropRules`` say which windows a drop may snap and the frame one
+///   gets. This class follows them for the drag and the preview, and the
+///   dispatcher for the drop, so the preview always shows what the drop
+///   does.
 ///
 /// ## What it watches, and when
 /// Only while Snap Areas is on and Ruta has Accessibility access (some apps
@@ -31,8 +35,10 @@ import os
 /// while the window is dragged.
 ///
 /// ## Settings
-/// The zones and gaps are read when a drag begins, so a change in Settings
-/// applies from the next drag; the dispatcher reads them again for the snap.
+/// The zones and ignored apps are read once, when the window starts moving,
+/// so a change to them in Settings applies from the next drag. The gaps are
+/// read each time the preview is worked out, as the pointer enters a zone,
+/// and the dispatcher reads everything again for the snap.
 ///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when quitting; both are
@@ -226,11 +232,11 @@ public final class DragToSnap {
     }
 
     /// The frame `window` would get dropped on `hit`: the zone's action on
-    /// that display, planned exactly as the dispatcher will plan it.
+    /// that display, from the rules the dispatcher snaps it with. Made from
+    /// the config as it is now, as the dispatcher's will be at the drop.
     private func makePreview(of window: WindowSnapshot, in hit: SnapZoneHit) -> SnapPreview? {
-        let config = configuration.config
-        let planner = SnapPlanner(gaps: config.gaps, options: config.snap)
-        guard let frame = planner.frame(for: hit.zone.action, variant: 0, window: window.frame, on: hit.display) else {
+        let rules = SnapDropRules(config: configuration.config)
+        guard let frame = rules.frame(for: hit.zone.action, window: window.frame, on: hit.display) else {
             return nil
         }
         return SnapPreview(frame: frame, display: hit.display, zone: hit.zone, window: window.id)
@@ -240,33 +246,23 @@ public final class DragToSnap {
 
     /// Reads the window that started moving, and the displays and zones,
     /// then reports back to the tracker.
+    ///
+    /// The window counts only if a drop may snap it (``SnapDropRules``).
+    /// Whatever the reason it may not (no access, a panel, an ignored app's
+    /// window), the press then stays a plain one: the dispatcher would refuse
+    /// the drop for that same reason, so there's nothing to preview.
     private func read(_ hit: WindowHit, forPress press: Int) {
+        // The zones and ignored apps as they are now: this drag goes by them
+        // to the end.
+        let config = configuration.config
+        let rules = SnapDropRules(config: config)
         let windows = windows
         let screens = screens
-        let configuration = configuration
         Task { [weak self] in
-            let window = await Self.snappableWindow(
-                hit, from: windows, ignoring: Set(configuration.config.ignoredBundleIDs))
-            let zones = DropZones(
-                layout: await screens.currentLayout(), enabled: configuration.config.snap.snapAreas.enabledZones)
+            let window = try? await rules.window(hit.id, ownedBy: hit.owner, from: windows)
+            let zones = DropZones(layout: await screens.currentLayout(), enabled: config.snap.snapAreas.enabledZones)
             self?.handle(.windowRead(DragSnapTracker.WindowRead(press: press, window: window, zones: zones)))
         }
-    }
-
-    /// The window `hit` names, read fresh, if Ruta may snap it: eligible for
-    /// layout (a standard window, not minimized or full screen) and not an
-    /// ignored app's. Reads only that window's app.
-    static func snappableWindow(
-        _ hit: WindowHit, from windows: any WindowProviding, ignoring ignored: Set<String>
-    ) async -> WindowSnapshot? {
-        // Without access there's nothing to snap; an app that refuses Ruta
-        // is simply left out of the list.
-        let appWindows = (try? await windows.eligibleWindows(ownedBy: [hit.owner])) ?? []
-        guard let window = appWindows.first(where: { $0.id == hit.id }) else { return nil }
-        if let bundleID = window.app.bundleID, ignored.contains(bundleID) {
-            return nil
-        }
-        return window
     }
 
     /// Reads the displays again during a drag, so the zones follow a display

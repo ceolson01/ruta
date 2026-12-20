@@ -6,6 +6,8 @@
 //   Windows/      AXWindowService: reads eligible windows and applies layout plans.
 //   Screens/      NSScreen → ScreenLayout, converted to global display coordinates.
 //   Events/       AXObserver, NSWorkspace and display notifications as SystemEvents.
+//   Input/        The left mouse button (an NSEvent global monitor, never the
+//                 keyboard) and the window server's hit test, for drag-to-snap.
 //   Permissions/  Accessibility access (none, some apps, all apps), observed
 //                 through notifications.
 //   Workspace/    Running apps from NSWorkspace, copied into one shared value.

@@ -233,25 +233,33 @@ public final class CommandDispatcher {
     /// Snaps the window `request` names on the display it names: a window
     /// dropped on a snap zone.
     ///
-    /// Always the first size (½ for a half): dropping a window again is a new
-    /// placement, not a repeat press. The press is recorded for cycling all
-    /// the same, so the action's hotkey pressed next goes on to ⅔.
+    /// Which windows a drop may snap, and the frame one gets, are
+    /// ``SnapDropRules``, the same rules drag-to-snap's preview follows, so
+    /// the window lands where the preview showed. That's always the first
+    /// size (½ for a half): dropping a window again is a new placement, not
+    /// a repeat press. The press is recorded for cycling all the same, so the
+    /// action's hotkey pressed next goes on to ⅔.
     private func snap(
         _ request: WindowSnapRequest, as command: RutaCommand
     ) async throws(CommandStop)
         -> CommandOutcome
     {
-        let window = try await window(request.window, ownedBy: request.owner)
+        // One config for the whole drop: the window it may snap, and the
+        // frame it plans.
+        let rules = SnapDropRules(config: configuration.config)
+        let window: WindowSnapshot
+        do {
+            window = try await rules.window(request.window, ownedBy: request.owner, from: windows)
+        } catch {
+            throw CommandStop(error)
+        }
         let layout = await screens.currentLayout()
         // The display was there a moment ago, when the window was dropped on
         // it. If it has just been unplugged, there's nowhere to snap to.
         guard let display = layout.displays.first(where: { $0.id == request.display }) else {
             throw .nothingToDo(.actionNotApplicable(request.action))
         }
-
-        let config = configuration.config
-        let planner = SnapPlanner(gaps: config.gaps, options: config.snap)
-        guard let target = planner.frame(for: request.action, variant: 0, window: window.frame, on: display) else {
+        guard let target = rules.frame(for: request.action, window: window.frame, on: display) else {
             throw .nothingToDo(.actionNotApplicable(request.action))
         }
 
@@ -261,9 +269,9 @@ public final class CommandDispatcher {
         let before = request.frameBeforeDrag.map { window.withFrame($0) } ?? window
         let report = await apply(plan, to: [before])
         cycle.record(
-            command, variant: 0, of: planner.variantCount(for: request.action),
+            command, variant: SnapDropRules.variant, of: rules.planner.variantCount(for: request.action),
             leavingWindowsAt: Self.frames(of: [window], after: report))
-        return .applied(AppliedLayout(plan: plan, report: report))
+        return .applied(AppliedLayout(plan: plan, report: report, variant: SnapDropRules.variant))
     }
 
     /// Puts the focused window back where it was before Ruta's latest
@@ -383,23 +391,6 @@ public final class CommandDispatcher {
         try rejectIfIgnored(focused)
         logger.debug("Focused window \(focused.id.description, privacy: .public): \(focused.title, privacy: .private)")
         return focused
-    }
-
-    /// The window `id` of `owner`, read fresh, if Ruta may move it.
-    ///
-    /// Reads only `owner`'s windows. An app that refuses Ruta's requests is
-    /// left out of that read like one that doesn't answer, so its window
-    /// counts as gone.
-    private func window(_ id: WindowID, ownedBy owner: ProcessID) async throws(CommandStop) -> WindowSnapshot {
-        let windows: [WindowSnapshot]
-        do {
-            windows = try await self.windows.eligibleWindows(ownedBy: [owner])
-        } catch {
-            throw CommandStop(error)
-        }
-        guard let window = windows.first(where: { $0.id == id }) else { throw .nothingToDo(.windowGone) }
-        try rejectIfIgnored(window)
-        return window
     }
 
     /// Stops the command if `window`'s app is one the user told Ruta to
@@ -527,6 +518,15 @@ private enum CommandStop: Error {
         switch error {
         case .accessibilityNotTrusted: self = .needsAccessibility
         case .accessDenied(let app): self = .accessDenied(app)
+        }
+    }
+
+    /// The stop a drop the rules refuse means.
+    init(_ refusal: SnapDropRefusal) {
+        switch refusal {
+        case .unreadable(let error): self.init(error)
+        case .windowGone: self = .nothingToDo(.windowGone)
+        case .ignoredApp(let bundleID): self = .nothingToDo(.ignoredApp(bundleID))
         }
     }
 

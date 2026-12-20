@@ -50,6 +50,13 @@ final class SnapPreviewPanel: NSPanel {
         let hostingView = NSHostingView(rootView: content)
         // The panel takes the display's size, whatever the view would like.
         hostingView.sizingOptions = []
+        // No safe area: the view must start at the very top of the display.
+        // The tile's frame is measured from the display's top-left corner,
+        // but on a built-in display with a notch, a window that covers the
+        // menu bar can be given a top safe-area inset as tall as the notch,
+        // and SwiftUI lays its content out below one. The tile would then
+        // sit that much lower than where the window will land.
+        hostingView.safeAreaRegions = []
         contentView = hostingView
     }
 

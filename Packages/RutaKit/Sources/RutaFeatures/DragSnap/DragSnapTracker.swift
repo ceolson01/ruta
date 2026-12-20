@@ -28,6 +28,14 @@ import RutaCore
 ///    the window to be snapped there (``Effect/snap(_:)``). Released
 ///    anywhere else, the press simply ends.
 ///
+/// ## A quick flick
+/// The read in step 2 takes a moment, and a user who flicks a window into a
+/// corner can let go before it's back. The release doesn't end the press
+/// then: it waits for the read (``State/releasedDuringRead(_:at:)``). If the
+/// read confirms a window Ruta may snap, still the same size, the release
+/// point is hit-tested just as it would have been at the end of a drag, and
+/// a release in a zone snaps the window there. Otherwise the press ends.
+///
 /// ## Not a drag
 /// Resizing a window by its left or top edge moves it too, so a move alone
 /// isn't enough. A press stops being a candidate (it stays pressed, with no
@@ -41,7 +49,8 @@ import RutaCore
 /// ## Late answers
 /// Reading the window takes a moment, and the user may have let go and
 /// pressed again meanwhile. Each press has a number, and a read for any
-/// press but the current one is ignored.
+/// press but the current one is ignored, even one whose release was waiting
+/// for it: a new press means the user has moved on.
 struct DragSnapTracker {
     /// Where the current press is.
     enum State: Hashable {
@@ -50,6 +59,10 @@ struct DragSnapTracker {
         /// The button is down, and no window Ruta may snap is being dragged
         /// (yet).
         case pressed(Press)
+        /// The button came up at a point while the pressed window was still
+        /// being read. The read decides whether that release snaps it: see
+        /// "A quick flick" above.
+        case releasedDuringRead(Press, at: CGPoint)
         /// A window Ruta may snap is being dragged, with the pointer outside
         /// every zone.
         case dragging(Drag)
@@ -61,7 +74,7 @@ struct DragSnapTracker {
 
     /// The state's name alone, for tests and diagnostics.
     enum Phase: Hashable, Sendable {
-        case idle, pressed, dragging, over, dropped
+        case idle, pressed, releasedDuringRead, dragging, over, dropped
     }
 
     /// A press that hasn't become a drag Ruta acts on.
@@ -114,8 +127,9 @@ struct DragSnapTracker {
     struct WindowRead: Hashable {
         /// The press the read was for.
         let press: Int
-        /// The window, if Ruta may snap it: eligible for layout, and not an
-        /// ignored app's. Nil otherwise, or if it couldn't be read.
+        /// The window, if a drop may snap it (``SnapDropRules``): eligible
+        /// for layout, and not an ignored app's. Nil otherwise, or if it
+        /// couldn't be read.
         let window: WindowSnapshot?
         /// The displays and zones as they are now.
         let zones: DropZones
@@ -151,6 +165,7 @@ struct DragSnapTracker {
         switch state {
         case .idle: .idle
         case .pressed: .pressed
+        case .releasedDuringRead: .releasedDuringRead
         case .dragging: .dragging
         case .over: .over
         case .dropped: .dropped
@@ -167,7 +182,7 @@ struct DragSnapTracker {
     var isDragging: Bool {
         switch state {
         case .dragging, .over: true
-        case .idle, .pressed, .dropped: false
+        case .idle, .pressed, .releasedDuringRead, .dropped: false
         }
     }
 
@@ -191,6 +206,8 @@ struct DragSnapTracker {
             return nil
         case .pressed(let press):
             return handle(input, during: press)
+        case .releasedDuringRead(let press, let point):
+            return handle(input, releasedDuring: press, at: point)
         case .dragging(let drag), .over(_, let drag):
             return handle(input, during: drag)
         }
@@ -206,8 +223,11 @@ struct DragSnapTracker {
         case .dragged(let point):
             press.pointer = point
             state = .pressed(press)
-        case .released:
-            state = .idle
+        case .released(let point):
+            // Let go before the read is back: a quick flick. The read still
+            // decides, so the release waits for it. With no read under way
+            // (a plain click, or a press that isn't a drag), the press ends.
+            state = press.isReadingWindow ? .releasedDuringRead(press, at: point) : .idle
         case .windowMoved(let id):
             guard let window = press.window, window.id == id, !press.isReadingWindow else { return nil }
             press.isReadingWindow = true
@@ -217,17 +237,41 @@ struct DragSnapTracker {
             guard press.window?.id == id else { return nil }
             state = .pressed(press.abandoned)
         case .windowRead(let read):
-            guard read.press == press.number, press.isReadingWindow, let pressed = press.window else { return nil }
-            guard let window = read.window, window.id == pressed.id,
-                Self.isSameSize(window.frame.size, pressed.frame.size)
-            else {
+            guard read.press == press.number, press.isReadingWindow else { return nil }
+            guard let drag = drag(confirmedBy: read, for: press) else {
                 state = .pressed(press.abandoned)
                 return nil
             }
-            let drag = Drag(window: window, frameBeforeDrag: pressed.frame, zones: read.zones, pointer: press.pointer)
             state = place(drag)
         case .displaysRead:
             break  // The displays are read along with the window.
+        }
+        return nil
+    }
+
+    // MARK: Released during the read
+
+    /// The button is up, so only the read matters now: it either confirms
+    /// the drag, and the release at `point` drops the window, or ends the
+    /// press.
+    private mutating func handle(_ input: Input, releasedDuring press: Press, at point: CGPoint) -> Effect? {
+        switch input {
+        case .pressed:
+            return nil  // Handled in handle(_:).
+        case .windowRead(let read):
+            guard read.press == press.number else { return nil }
+            guard let drag = drag(confirmedBy: read, for: press) else {
+                state = .idle
+                return nil
+            }
+            return drop(drag, at: point)
+        case .windowChanged(let id):
+            // Resized, minimized or closed before the read was back: it
+            // wasn't a drag by the title bar after all.
+            guard press.window?.id == id else { return nil }
+            state = .idle
+        case .dragged, .released, .windowMoved, .displaysRead:
+            break  // The button is up; nothing but the read is awaited.
         }
         return nil
     }
@@ -243,16 +287,7 @@ struct DragSnapTracker {
             drag.pointer = point
             state = place(drag)
         case .released(let point):
-            drag.pointer = point
-            guard let hit = drag.zones.hit(at: point, using: hitTest) else {
-                state = .idle
-                return nil
-            }
-            let request = WindowSnapRequest(
-                window: drag.window.id, owner: drag.window.app.pid, action: hit.zone.action, display: hit.display.id,
-                frameBeforeDrag: drag.frameBeforeDrag)
-            state = .dropped(request)
-            return .snap(request)
+            return drop(drag, at: point)
         case .windowChanged(let id):
             guard id == drag.window.id else { return nil }
             state = .pressed(Press(number: pressCount, window: nil, pointer: drag.pointer))
@@ -263,6 +298,30 @@ struct DragSnapTracker {
             break  // The window is expected to move; it was read already.
         }
         return nil
+    }
+
+    /// The drag `read` confirms for `press`: the read found the pressed
+    /// window, Ruta may snap it, and its size hasn't changed since the
+    /// press. Nil when the read says otherwise.
+    private func drag(confirmedBy read: WindowRead, for press: Press) -> Drag? {
+        guard let pressed = press.window, let window = read.window, window.id == pressed.id,
+            Self.isSameSize(window.frame.size, pressed.frame.size)
+        else { return nil }
+        return Drag(window: window, frameBeforeDrag: pressed.frame, zones: read.zones, pointer: press.pointer)
+    }
+
+    /// Drops `drag` with the button released at `point`: asks for a snap
+    /// when `point` is in a zone, and otherwise ends the press.
+    private mutating func drop(_ drag: Drag, at point: CGPoint) -> Effect? {
+        guard let hit = drag.zones.hit(at: point, using: hitTest) else {
+            state = .idle
+            return nil
+        }
+        let request = WindowSnapRequest(
+            window: drag.window.id, owner: drag.window.app.pid, action: hit.zone.action, display: hit.display.id,
+            frameBeforeDrag: drag.frameBeforeDrag)
+        state = .dropped(request)
+        return .snap(request)
     }
 
     /// Dragging, or over the zone under the pointer.
@@ -291,9 +350,9 @@ extension DragSnapTracker.Press {
 /// Where a dragged window can be dropped: the displays as they are, and the
 /// zones that are turned on.
 ///
-/// Read once, when a drag begins, so a change to the zones in Settings
-/// applies from the next drag. The displays are read again if they change
-/// mid-drag.
+/// Read once, when the pressed window starts moving, so a change to the
+/// zones in Settings applies from the next drag. The displays are read
+/// again if they change mid-drag.
 struct DropZones: Hashable {
     /// Every connected display.
     var layout: ScreenLayout
