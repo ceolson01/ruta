@@ -9,14 +9,14 @@ import Testing
 struct InputTests {
     // MARK: Mouse events
 
-    @Test("The left button's three events become mouse events, in global coordinates")
+    @Test("The left button's three events become mouse events, at the point they happened")
     func leftButtonEvents() {
-        // 100 points up from the bottom of a 1080-point primary display.
-        let appKit = CGPoint(x: 300, y: 100)
-        let global = CGPoint(x: 300, y: 980)
-        #expect(MouseEvent(.leftMouseDown, at: appKit, primaryDisplayHeight: 1080) == .pressed(global))
-        #expect(MouseEvent(.leftMouseDragged, at: appKit, primaryDisplayHeight: 1080) == .dragged(global))
-        #expect(MouseEvent(.leftMouseUp, at: appKit, primaryDisplayHeight: 1080) == .released(global))
+        // Global display coordinates, as a Quartz event gives them: taken
+        // as they are, with no conversion.
+        let point = CGPoint(x: -300, y: 980)
+        #expect(MouseEvent(.leftMouseDown, at: point) == .pressed(point))
+        #expect(MouseEvent(.leftMouseDragged, at: point) == .dragged(point))
+        #expect(MouseEvent(.leftMouseUp, at: point) == .released(point))
     }
 
     @Test(
@@ -25,7 +25,7 @@ struct InputTests {
             NSEvent.EventType.keyDown, .keyUp, .flagsChanged, .rightMouseDown, .otherMouseDragged, .scrollWheel,
         ])
     func otherEvents(type: NSEvent.EventType) {
-        #expect(MouseEvent(type, at: .zero, primaryDisplayHeight: 1080) == nil)
+        #expect(MouseEvent(type, at: .zero) == nil)
     }
 
     @Test("The monitor watches the left button and nothing from the keyboard")
