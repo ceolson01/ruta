@@ -49,10 +49,12 @@ public struct GridPlanner: Sendable {
 
     /// Candidate shapes for `count` windows in an area of `size`, best first.
     ///
-    /// Never empty when `count >= 1`. If no shape fits the row and column
-    /// limits, the limits are relaxed rather than returning nothing: the
-    /// result is then the single shape with `maxColumns` columns and as many
-    /// rows as needed. See ``GridShapeRanker`` for how shapes are scored.
+    /// Never empty when `count >= 1`. The row and column limits follow the
+    /// area's orientation: as named on a landscape or square area, swapped on
+    /// a portrait one. If no shape fits them, the row limit is relaxed rather
+    /// than returning nothing: the result is then the single shape with as
+    /// many columns as the column limit allows and as many rows as needed.
+    /// See ``GridShapeRanker`` for how shapes are scored.
     public func rankedShapes(count: Int, in size: CGSize) -> [GridShape] {
         GridShapeRanker(options: options, gap: innerGap).rankedShapes(count: count, in: size)
     }

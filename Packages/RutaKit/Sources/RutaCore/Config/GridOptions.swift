@@ -1,8 +1,15 @@
 /// How the smart grid chooses and fills its shape.
 public struct GridOptions: Hashable, Sendable, Codable {
-    /// Most columns a grid may have.
+    /// Most columns a grid may have on a landscape or square display.
+    ///
+    /// On a portrait display the two limits swap: this one caps the rows and
+    /// ``maxRows`` the columns. The grid follows the screen's long side, as
+    /// thirds do, so a tall display gets more rows than columns instead of a
+    /// row of narrow slivers. The planner applies the swap (``GridLimits``);
+    /// the stored values and the settings keep the landscape meaning.
     public var maxColumns: Int
-    /// Most rows a grid may have.
+    /// Most rows a grid may have on a landscape or square display. On a
+    /// portrait display it caps the columns instead; see ``maxColumns``.
     public var maxRows: Int
     /// The cell shape the grid aims for, as width ÷ height. 1.4 is a little
     /// wider than square, which suits most app windows.

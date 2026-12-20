@@ -62,13 +62,15 @@ extension RutaConfig {
     /// The allowed range of each numeric setting. The settings UI uses the same
     /// ranges for its steppers and sliders, so the two never disagree.
     public enum Limits {
-        /// ``GridOptions/maxColumns``. 8 columns on the 3360-point-wide
+        /// ``GridOptions/maxColumns``, the limit along a display's long side
+        /// (rows on a portrait display). 8 columns on the 3360-point-wide
         /// display are already about 410 points wide, near many apps'
         /// minimum width; more would only squeeze windows further.
         public static let columns = 1...8
-        /// ``GridOptions/maxRows``. 6 rows on a 1890-point-tall display are
-        /// already about 300 points tall; more would leave little below each
-        /// window's toolbar.
+        /// ``GridOptions/maxRows``, the limit along a display's short side
+        /// (columns on a portrait display). 6 rows on a 1890-point-tall
+        /// display are already about 300 points tall; more would leave
+        /// little below each window's toolbar.
         public static let rows = 1...6
         /// ``GridOptions/preferredCellAspect``, as width ÷ height. A cell 4
         /// times wider than tall, or taller than wide, is already a sliver;

@@ -124,11 +124,87 @@ struct GridShapeRankingTests {
         // In 1000×2000 with no gap and penalty 0, 2×3 cells are 1:3 and 2×4
         // cells are 1:4. A preferred aspect of 1/√12 sits exactly between
         // them (in log terms), and both have 2 rows, so orientation can't
-        // decide. 2×3 has fewer empty cells for 5 windows.
-        let options = GridOptions(preferredCellAspect: 1 / 12.0.squareRoot(), emptyCellPenalty: 0)
+        // decide. 2×3 has fewer empty cells for 5 windows. The area is
+        // portrait, so the limits swap: 3 "columns" and 4 "rows" allow at
+        // most 4 columns and 3 rows here, which lets 2×4 compete.
+        let options = GridOptions(
+            maxColumns: 3, maxRows: 4, preferredCellAspect: 1 / 12.0.squareRoot(), emptyCellPenalty: 0)
         let planner = GridPlanner(options: options, innerGap: 0)
         #expect(
             planner.rankedShapes(count: 5, in: CGSize(width: 1000, height: 2000)) == shapes([(2, 3), (2, 4), (3, 2)]))
+    }
+
+    // MARK: - Orientation
+
+    /// A 27-inch display turned on its side.
+    let portrait = CGSize(width: 1440, height: 2560)
+    /// A square display: landscape, by the tie rule.
+    let square = CGSize(width: 2560, height: 2560)
+
+    @Test("On a portrait area the limits swap: 10 windows go 4×3, never 3×4")
+    func portraitSwapsLimits() {
+        let planner = GridFixtures.defaultPlanner()
+        #expect(planner.rankedShapes(count: 10, in: portrait) == shapes([(4, 3)]))
+        // On a landscape area the same count goes the other way.
+        #expect(planner.rankedShapes(count: 10, in: wide) == shapes([(3, 4)]))
+    }
+
+    @Test("On a portrait area no shape has more than 3 columns or 4 rows", arguments: 1...12)
+    func portraitLimits(count: Int) {
+        let ranked = GridFixtures.defaultPlanner().rankedShapes(count: count, in: portrait)
+        #expect(!ranked.isEmpty)
+        for shape in ranked {
+            #expect(shape.columns <= 3 && shape.rows <= 4, "\(shape) for \(count) windows")
+        }
+    }
+
+    @Test("A portrait area uses shapes a landscape one can't, such as 4 rows of 1")
+    func portraitOnlyShapes() {
+        let planner = GridFixtures.defaultPlanner()
+        #expect(planner.rankedShapes(count: 4, in: portrait).contains(GridShape(rows: 4, columns: 1)))
+        #expect(!planner.rankedShapes(count: 4, in: wide).contains(GridShape(rows: 4, columns: 1)))
+    }
+
+    @Test("A square area keeps the limits as named", arguments: 1...12)
+    func squareKeepsLimits(count: Int) {
+        for shape in GridFixtures.defaultPlanner().rankedShapes(count: count, in: square) {
+            #expect(shape.columns <= 4 && shape.rows <= 3, "\(shape) for \(count) windows")
+        }
+    }
+
+    @Test("A square area fits 12 windows as 3×4, as a landscape one does")
+    func squareTwelve() {
+        #expect(GridFixtures.defaultPlanner().rankedShapes(count: 12, in: square) == shapes([(3, 4)]))
+    }
+
+    @Test("Custom limits swap the same way")
+    func portraitCustomLimits() {
+        let planner = GridFixtures.defaultPlanner {
+            $0.maxColumns = 6
+            $0.maxRows = 2
+        }
+        // Landscape: at most 2 rows. Portrait: at most 2 columns.
+        #expect(Set(planner.rankedShapes(count: 5, in: wide)) == Set(shapes([(2, 3), (2, 4), (1, 5)])))
+        #expect(Set(planner.rankedShapes(count: 5, in: portrait)) == Set(shapes([(5, 1), (3, 2)])))
+    }
+
+    @Test(
+        "Past the limits on a portrait area, rows grow under the swapped column limit",
+        arguments: [(13, 5, 3), (15, 5, 3), (16, 6, 3), (40, 14, 3)])
+    func portraitRelaxedRows(count: Int, rows: Int, columns: Int) {
+        #expect(
+            GridFixtures.defaultPlanner().rankedShapes(count: count, in: portrait)
+                == [GridShape(rows: rows, columns: columns)])
+    }
+
+    @Test(
+        "The limits follow the orientation",
+        arguments: [(1440, 2560, 3, 4), (2560, 2880, 3, 4), (2560, 1440, 4, 3), (2000, 2000, 4, 3)]
+            as [(CGFloat, CGFloat, Int, Int)])
+    func limitsFollowOrientation(width: CGFloat, height: CGFloat, columns: Int, rows: Int) {
+        let limits = GridLimits(GridOptions(), for: DisplayOrientation(of: CGSize(width: width, height: height)))
+        #expect(limits.columns == columns)
+        #expect(limits.rows == rows)
     }
 
     // MARK: - Hand-edited options

@@ -15,23 +15,35 @@ struct GridGoldenTableTests {
         let count: Int
         let largeDisplay: String
         let laptop: String
+        /// 1440×2560, where the column and row limits swap.
+        let portrait: String
+        /// 2560×2880, which is portrait too, if only just.
+        let nearSquare: String
 
         var testDescription: String { "\(count) windows" }
     }
 
     static let table = [
-        Row(count: 1, largeDisplay: "1×1", laptop: "1×1"),
-        Row(count: 2, largeDisplay: "1×2 → 2×1", laptop: "1×2 → 2×1"),
-        Row(count: 3, largeDisplay: "2×2 → 1×3 → 3×1", laptop: "2×2 → 1×3 → 3×1"),
-        Row(count: 4, largeDisplay: "2×2 → 2×3 → 1×4", laptop: "2×2 → 2×3 → 1×4"),
-        Row(count: 5, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4"),
-        Row(count: 6, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4"),
-        Row(count: 7, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4"),
-        Row(count: 8, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4"),
-        Row(count: 9, largeDisplay: "3×3 → 3×4", laptop: "3×3 → 3×4"),
-        Row(count: 10, largeDisplay: "3×4", laptop: "3×4"),
-        Row(count: 11, largeDisplay: "3×4", laptop: "3×4"),
-        Row(count: 12, largeDisplay: "3×4", laptop: "3×4"),
+        Row(count: 1, largeDisplay: "1×1", laptop: "1×1", portrait: "1×1", nearSquare: "1×1"),
+        Row(count: 2, largeDisplay: "1×2 → 2×1", laptop: "1×2 → 2×1", portrait: "2×1 → 1×2", nearSquare: "2×1 → 1×2"),
+        Row(
+            count: 3, largeDisplay: "2×2 → 1×3 → 3×1", laptop: "2×2 → 1×3 → 3×1", portrait: "3×1 → 2×2 → 1×3",
+            nearSquare: "3×1 → 2×2 → 1×3"),
+        Row(
+            count: 4, largeDisplay: "2×2 → 2×3 → 1×4", laptop: "2×2 → 2×3 → 1×4", portrait: "4×1 → 2×2 → 2×3",
+            nearSquare: "2×2 → 4×1 → 2×3"),
+        Row(
+            count: 5, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4", portrait: "3×2 → 2×3",
+            nearSquare: "3×2 → 2×3"),
+        Row(
+            count: 6, largeDisplay: "2×3 → 3×2 → 2×4", laptop: "2×3 → 3×2 → 2×4", portrait: "3×2 → 2×3",
+            nearSquare: "3×2 → 2×3"),
+        Row(count: 7, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4", portrait: "4×2 → 3×3", nearSquare: "4×2 → 3×3"),
+        Row(count: 8, largeDisplay: "2×4 → 3×3", laptop: "3×3 → 2×4", portrait: "4×2 → 3×3", nearSquare: "4×2 → 3×3"),
+        Row(count: 9, largeDisplay: "3×3 → 3×4", laptop: "3×3 → 3×4", portrait: "3×3", nearSquare: "3×3"),
+        Row(count: 10, largeDisplay: "3×4", laptop: "3×4", portrait: "4×3", nearSquare: "4×3"),
+        Row(count: 11, largeDisplay: "3×4", laptop: "3×4", portrait: "4×3", nearSquare: "4×3"),
+        Row(count: 12, largeDisplay: "3×4", laptop: "3×4", portrait: "4×3", nearSquare: "4×3"),
     ]
 
     /// `docs/grid-golden-table.md`, found from this source file's location.
@@ -67,11 +79,21 @@ struct GridGoldenTableTests {
         #expect(cycle(row.count, in: GridFixtures.laptopArea) == row.laptop)
     }
 
+    @Test("Shapes on a 1440×2560 portrait display", arguments: table)
+    func portraitDisplay(row: Row) {
+        #expect(cycle(row.count, in: GridFixtures.portraitArea) == row.portrait)
+    }
+
+    @Test("Shapes on a 2560×2880 near-square display", arguments: table)
+    func nearSquareDisplay(row: Row) {
+        #expect(cycle(row.count, in: GridFixtures.nearSquareArea) == row.nearSquare)
+    }
+
     @Test("The golden-table document shows the same shapes")
     func documentShapes() throws {
         let document = try String(contentsOf: Self.documentURL, encoding: .utf8)
         for row in Self.table {
-            let line = "| \(row.count) | \(row.largeDisplay) | \(row.laptop) |"
+            let line = "| \(row.count) | \(row.largeDisplay) | \(row.laptop) | \(row.portrait) | \(row.nearSquare) |"
             #expect(document.contains(line), "Missing or outdated table row: \(line)")
         }
     }

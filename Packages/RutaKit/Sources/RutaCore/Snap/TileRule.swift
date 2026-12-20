@@ -1,6 +1,9 @@
 import CoreGraphics
 
-/// Whether a display is wider than it is tall.
+/// Whether a display, or an area on one, is wider than it is tall.
+///
+/// Snapping uses it to lay thirds along a display's long side, and the smart
+/// grid to fit its column and row limits to the area it tiles (``GridLimits``).
 enum DisplayOrientation: Hashable, Sendable {
     case landscape
     case portrait
@@ -10,7 +13,14 @@ enum DisplayOrientation: Hashable, Sendable {
     /// The full frame, not the visible frame: orientation belongs to the
     /// display itself and shouldn't change because the Dock sits on one side.
     init(of display: Display) {
-        self = display.frame.width >= display.frame.height ? .landscape : .portrait
+        self.init(of: display.frame.size)
+    }
+
+    /// The orientation of an area of `size`. A square counts as landscape:
+    /// either answer would do for a square, and this one rule keeps snapping
+    /// and the grid agreeing about it.
+    init(of size: CGSize) {
+        self = size.width >= size.height ? .landscape : .portrait
     }
 
     /// The longer axis: x on a landscape display, y on a portrait one.

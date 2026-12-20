@@ -18,6 +18,13 @@ enum GridFixtures {
     static let largeDisplayArea = usableArea(width: 3360, height: 1890)
     /// A 14" MacBook Pro's 1512×982, minus the default screen-edge gaps.
     static let laptopArea = usableArea(width: 1512, height: 982)
+    /// A 27-inch 2560×1440 display turned on its side, 1440×2560, minus the
+    /// default screen-edge gaps: portrait, so the grid limits swap.
+    static let portraitArea = usableArea(width: 1440, height: 2560)
+    /// A near-square 16:18 display, 2560×2880 (the shape of two 16:9 screens
+    /// stacked), minus the default screen-edge gaps. Slightly taller than
+    /// wide, so it counts as portrait and the limits swap.
+    static let nearSquareArea = usableArea(width: 2560, height: 2880)
 
     /// A `width`×`height` display at the origin minus the default screen-edge gaps.
     static func usableArea(width: CGFloat, height: CGFloat) -> CGRect {

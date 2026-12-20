@@ -2,17 +2,27 @@ import CoreGraphics
 
 /// Ranks the grid shapes that could hold a number of windows, best first.
 ///
+/// ## Limits
+///
+/// ``GridOptions/maxColumns`` and ``GridOptions/maxRows`` are named for a
+/// landscape display. They apply as named on a landscape or square area and
+/// swap on a portrait one (``GridLimits``), so the grid follows the screen's
+/// long side the way thirds do: 10 windows on a portrait display get 4 rows
+/// of 3, not 3 rows of 4 slivers. Below, "the column limit" and "the row
+/// limit" are the limits after that swap.
+///
 /// ## Candidates
 ///
 /// A candidate shape has no empty row and no empty column. For a given column
 /// count `c` that leaves exactly one row count, the fewest rows that hold
 /// every window: `ceil(n / c)`. So the candidates are one shape per column
-/// count from 1 to `min(n, maxColumns)`, minus those needing more than
-/// `maxRows` rows. One window therefore always gets 1×1.
+/// count from 1 to `min(n, column limit)`, minus those needing more rows than
+/// the row limit. One window therefore always gets 1×1.
 ///
 /// If no candidate fits the limits (more than `maxRows × maxColumns` windows),
 /// the row limit is relaxed rather than leaving windows out: the only shape
-/// offered is `maxColumns` columns with as many rows as the windows need.
+/// offered has as many columns as the column limit allows and as many rows as
+/// the windows need. On a portrait area that grows the grid down its long side.
 ///
 /// ## Score
 ///
@@ -28,9 +38,10 @@ import CoreGraphics
 /// ## Ties
 ///
 /// Equal scores (within ``scoreResolution``) go to the shape that follows the
-/// area's orientation: more columns on a landscape area, more rows on a
-/// portrait one. After that, fewer empty cells, then fewer columns. No two
-/// candidates have the same column count, so the order is always total.
+/// area's orientation (``DisplayOrientation``, the same rule as the limits):
+/// more columns on a landscape area, more rows on a portrait one. After that,
+/// fewer empty cells, then fewer columns. No two candidates have the same
+/// column count, so the order is always total.
 struct GridShapeRanker: Sendable {
     /// Scores closer together than this count as a tie. Mirror-image shapes
     /// (2×1 and 1×2 in a square area, say) score the same on paper but can
@@ -39,7 +50,9 @@ struct GridShapeRanker: Sendable {
 
     /// The ranking settings: limits, preferred aspect and empty-cell penalty.
     /// Already validated by ``GridPlanner``, so this type doesn't second-guess
-    /// them (``GridOptions/validated()`` is the one place that does).
+    /// them (``GridOptions/validated()`` is the one place that does). The
+    /// limits are as the user set them; ``rankedShapes(count:in:)`` fits them
+    /// to each area.
     let options: GridOptions
     /// Space between neighboring cells, in points.
     let gap: CGFloat
@@ -48,16 +61,17 @@ struct GridShapeRanker: Sendable {
     /// Empty only when `count` is less than 1.
     func rankedShapes(count: Int, in size: CGSize) -> [GridShape] {
         guard count > 0 else { return [] }
-        let candidates = candidateShapes(for: count)
+        let orientation = DisplayOrientation(of: size)
+        let limits = GridLimits(options, for: orientation)
+        let candidates = candidateShapes(for: count, within: limits)
         guard !candidates.isEmpty else {
-            let columns = options.maxColumns
+            let columns = limits.columns
             return [GridShape(rows: Self.rowsNeeded(for: count, columns: columns), columns: columns)]
         }
-        let isLandscape = size.width >= size.height
         return
             candidates
             .map { shape in RankedShape(shape: shape, score: score(of: shape, count: count, in: size)) }
-            .sorted { $0.ranksBefore($1, isLandscape: isLandscape) }
+            .sorted { $0.ranksBefore($1, in: orientation) }
             .map(\.shape)
     }
 
@@ -79,11 +93,11 @@ struct GridShapeRanker: Sendable {
         AxisDivision(AxisSegment(lower: 0, length: length), cellCount: cellCount, gap: gap).cellLength
     }
 
-    /// Every shape within the limits with no empty row or column.
-    private func candidateShapes(for count: Int) -> [GridShape] {
-        (1...min(count, options.maxColumns)).compactMap { columns in
+    /// Every shape within `limits` with no empty row or column.
+    private func candidateShapes(for count: Int, within limits: GridLimits) -> [GridShape] {
+        (1...min(count, limits.columns)).compactMap { columns in
             let rows = Self.rowsNeeded(for: count, columns: columns)
-            return rows <= options.maxRows ? GridShape(rows: rows, columns: columns) : nil
+            return rows <= limits.rows ? GridShape(rows: rows, columns: columns) : nil
         }
     }
 
@@ -107,16 +121,17 @@ private struct RankedShape {
         roundedScore = (score / GridShapeRanker.scoreResolution).rounded()
     }
 
-    /// Whether this shape belongs before `other`: lower score first, then the
-    /// tie rules described on ``GridShapeRanker``.
-    func ranksBefore(_ other: RankedShape, isLandscape: Bool) -> Bool {
+    /// Whether this shape belongs before `other` in an area with
+    /// `orientation`: lower score first, then the tie rules described on
+    /// ``GridShapeRanker``.
+    func ranksBefore(_ other: RankedShape, in orientation: DisplayOrientation) -> Bool {
         if roundedScore != other.roundedScore {
             return roundedScore < other.roundedScore
         }
-        if isLandscape, shape.columns != other.shape.columns {
+        if orientation == .landscape, shape.columns != other.shape.columns {
             return shape.columns > other.shape.columns
         }
-        if !isLandscape, shape.rows != other.shape.rows {
+        if orientation == .portrait, shape.rows != other.shape.rows {
             return shape.rows > other.shape.rows
         }
         if shape.capacity != other.shape.capacity {

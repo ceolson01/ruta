@@ -7,14 +7,18 @@ import Testing
 /// gap, for every shape a repeat press can cycle to.
 @Suite("Grid properties")
 struct GridPropertyTests {
-    /// The display sizes the grid is checked on. Several sit away from the
-    /// origin, as secondary displays do, including at negative coordinates.
+    /// The display sizes the grid is checked on: landscape, portrait (where
+    /// the limits swap) and square (where they don't). Several sit away from
+    /// the origin, as secondary displays do, including at negative coordinates.
     static let areas: [CGRect] = [
         CGRect(x: 0, y: 25, width: 1920, height: 1080),
         CGRect(x: 0, y: 0, width: 1512, height: 982),
         CGRect(x: -3440, y: -200, width: 3440, height: 1440),
         CGRect(x: 1512, y: -1920, width: 1080, height: 1920),
         CGRect(x: 0, y: 0, width: 3360, height: 1890),
+        CGRect(x: 3360, y: -400, width: 1440, height: 2560),
+        CGRect(x: -2560, y: 0, width: 2560, height: 2880),
+        CGRect(x: 0, y: 1890, width: 1600, height: 1600),
     ]
 
     /// One combination of strategy and gap, run against every area and count.
@@ -73,11 +77,15 @@ struct GridPropertyTests {
         #expect(frames.allSatisfy { $0.width > 0 && $0.height > 0 }, context)
         #expect(GridFixtures.areSeparated(frames, by: setup.gap), context)
 
-        let isRelaxed = windows.count > options.maxRows * options.maxColumns
+        // The limits are named for landscape; a portrait area swaps them.
+        let isPortrait = area.width < area.height
+        let columnLimit = isPortrait ? options.maxRows : options.maxColumns
+        let rowLimit = isPortrait ? options.maxColumns : options.maxRows
+        let isRelaxed = windows.count > rowLimit * columnLimit
         if isRelaxed {
-            #expect(plan.shape.columns == options.maxColumns, context)
+            #expect(plan.shape.columns == columnLimit, context)
         } else {
-            #expect(plan.shape.rows <= options.maxRows && plan.shape.columns <= options.maxColumns, context)
+            #expect(plan.shape.rows <= rowLimit && plan.shape.columns <= columnLimit, context)
         }
 
         // Without gaps, strategies that leave no cell empty cover the area exactly.

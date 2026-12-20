@@ -28,7 +28,8 @@ change in Shortcuts, and is in the menu's Groups submenu.
 **Marking.** Ctrl+⌥+M marks or unmarks the focused window. Ctrl+⌥+⇧+M tiles the marked ones.
 
 **Tiling** (Settings ▸ Tiling) sets leftover cells, window order, grid size and whether a repeat
-press cycles. **General** sets the gaps, the menu bar icon, ignored apps and Open at login.
+press cycles. On a portrait display the column and row limits swap, so the grid stacks windows
+down the long side. **General** sets the gaps, the menu bar icon, ignored apps and Open at login.
 
 **Snap Areas** (Settings ▸ Snap Areas) is on by default: drag a window to the left or right
 edge for a half, the top edge to maximize, or a corner for a quarter. A preview shows where the
