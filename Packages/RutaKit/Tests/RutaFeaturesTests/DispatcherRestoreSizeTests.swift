@@ -216,6 +216,21 @@ struct DispatcherRestoreSizeTests {
         #expect(applyCount(harness) == applies)
     }
 
+    @Test("A point of resize since the press is the user's: the same question drag-to-snap asks")
+    func resizedByAPoint() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        // Within the 2 points that still count as where Ruta left it, but two
+        // reports of one window moments apart only differ by rounding.
+        let resizing = CGRect(x: snapped.minX, y: snapped.minY, width: snapped.width - 1, height: snapped.height)
+        harness.desktop.move(1, to: resizing)
+        let applies = applyCount(harness)
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 1) == resizing)
+        #expect(applyCount(harness) == applies)
+    }
+
     @Test("A window that closed before the request ran is left alone")
     func windowGone() async throws {
         let harness = await harness()

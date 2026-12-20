@@ -195,11 +195,6 @@ struct DragSnapTracker {
         case snap(WindowSnapRequest)
     }
 
-    /// How a window's size may differ between the window server's report
-    /// at the press and Accessibility's at the read, and still count as the
-    /// same: both report whole points, so anything more is a resize.
-    static let sizeTolerance: CGFloat = 0.5
-
     /// Finds the zone under the pointer.
     let hitTest: SnapZoneHitTest
     private(set) var state = State.idle
@@ -371,10 +366,12 @@ struct DragSnapTracker {
 
     /// The drag `read` confirms for `press`: the read found the pressed
     /// window, Ruta may snap it, and its size hasn't changed since the
-    /// press. Nil when the read says otherwise.
+    /// press (``FrameMatch/reportsSameSize(_:_:)``: the window server's
+    /// report at the press against Accessibility's at the read). Nil when
+    /// the read says otherwise.
     private func drag(confirmedBy read: WindowRead, for press: Press) -> Drag? {
         guard let pressed = press.window, let window = read.window, window.id == pressed.id,
-            Self.isSameSize(window.frame.size, pressed.frame.size)
+            FrameMatch.reportsSameSize(pressed.frame.size, window.frame.size)
         else { return nil }
         return Drag(
             window: window, frameBeforeDrag: pressed.frame, pressPoint: press.point, isRestoringSize: false,
@@ -419,12 +416,6 @@ struct DragSnapTracker {
     private func place(_ drag: Drag) -> State {
         guard let hit = drag.zones.hit(at: drag.pointer, using: hitTest) else { return .dragging(drag) }
         return .over(hit, drag)
-    }
-
-    /// Whether two sizes are the same, as far as two reports of one window
-    /// can tell.
-    private static func isSameSize(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
-        abs(lhs.width - rhs.width) <= sizeTolerance && abs(lhs.height - rhs.height) <= sizeTolerance
     }
 }
 
