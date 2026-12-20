@@ -27,7 +27,8 @@ extension EnvironmentValues {
 extension View {
     /// Injects everything from `environment` that views use: the app's name,
     /// the live state models and the actions (`performCommand`, `showAppPicker`,
-    /// `openAccessibilitySettings`, and `dumpWindows` in Debug builds).
+    /// `openAccessibilitySettings`, `moveBesideSystemSettings`, and
+    /// `dumpWindows` in Debug builds).
     /// Applied at the root of every scene.
     func rutaEnvironment(_ environment: AppEnvironment) -> some View {
         self
@@ -37,6 +38,10 @@ extension View {
             .environment(
                 \.openAccessibilitySettings,
                 OpenAccessibilitySettingsAction(environment.settingsCompanion.openSettings(movingBeside:))
+            )
+            .environment(
+                \.moveBesideSystemSettings,
+                MoveBesideSystemSettingsAction(environment.settingsCompanion.moveBesideSystemSettings)
             )
             .environment(environment.configuration)
             .environment(environment.marks)

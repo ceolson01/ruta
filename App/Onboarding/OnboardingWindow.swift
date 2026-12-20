@@ -9,9 +9,10 @@ import SwiftUI
 ///
 /// It follows ``AccessibilityStatus`` from the environment, so the steps
 /// change the moment the user grants access in System Settings. The window
-/// floats above other apps' windows (see `RutaApp`), and "Open System
-/// Settings" moves it beside System Settings, so the steps stay in view
-/// while the user follows them.
+/// floats above other apps' windows (see `RutaApp`) and stands beside System
+/// Settings: when it opens, if System Settings is already on screen, and
+/// after "Open System Settings". So the steps stay in view while the user
+/// follows them.
 struct OnboardingWindow: View {
     /// The ID of the `Window` scene that shows this view.
     static let sceneID = "onboarding"
@@ -20,6 +21,7 @@ struct OnboardingWindow: View {
     @Environment(HotkeyCatalog.self) private var hotkeys
     @Environment(\.appName) private var appName
     @Environment(\.openAccessibilitySettings) private var openAccessibilitySettings
+    @Environment(\.moveBesideSystemSettings) private var moveBesideSystemSettings
     @Environment(\.dismissWindow) private var dismissWindow
     /// The window this view is in, for moving it beside System Settings.
     @State private var hostWindow = WindowReference()
@@ -33,7 +35,17 @@ struct OnboardingWindow: View {
             onOpenSettings: { openAccessibilitySettings(movingBeside: hostWindow.window) },
             onDone: { dismissWindow(id: Self.sceneID) }
         )
-        .background(WindowReader { hostWindow.window = $0 })
+        .background(
+            WindowReader {
+                hostWindow.window = $0
+            } onFirstShow: { window in
+                // It floats, so opened over System Settings (the user may be
+                // halfway through) it could cover the very dialog they're in.
+                if status.access != .allApps {
+                    moveBesideSystemSettings(window)
+                }
+            }
+        )
         // Shown at launch, Ruta isn't active yet, so the window would open
         // behind the frontmost app's windows.
         .onAppear { NSApp.activate() }

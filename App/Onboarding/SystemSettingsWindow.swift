@@ -19,12 +19,15 @@ enum SystemSettingsWindow {
         NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == bundleIdentifier
     }
 
-    /// The frame of System Settings' main window, in global display
-    /// coordinates. Nil when it isn't running or has no window on screen on
-    /// the current Space.
+    /// The area System Settings covers on screen, in global display
+    /// coordinates: its window together with any sheet open over it. Nil
+    /// when it isn't running or has no window on screen on the current
+    /// Space.
     ///
-    /// The main window is its largest ordinary window: sheets, such as the
-    /// "Choose Apps" dialog, are separate windows in the list.
+    /// Sheets, such as the "Choose Apps" dialog and the red review sheet,
+    /// are separate windows in the list, and can reach past the main window
+    /// (the review sheet is taller). Standing beside all of them keeps
+    /// onboarding off whichever one the user is working in.
     static func frame() -> CGRect? {
         let processIDs = Set(
             NSRunningApplication.runningApplications(withBundleIdentifier: bundleIdentifier)
@@ -46,6 +49,6 @@ enum SystemSettingsWindow {
                 (window[kCGWindowBounds as String] as? NSDictionary)
                     .flatMap { CGRect(dictionaryRepresentation: $0) }
             }
-            .max { $0.area < $1.area }
+            .reduce(nil) { covered, frame in covered?.union(frame) ?? frame }
     }
 }

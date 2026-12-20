@@ -15,8 +15,10 @@ import os
 /// the bottom-left of the list.
 ///
 /// ## Finding System Settings' window without polling
-/// Its window is read from the window list (``SystemSettingsWindow``) at two
-/// moments only:
+/// Its window is read from the window list (``SystemSettingsWindow``) at
+/// three moments only:
+/// - when the onboarding window opens, in case System Settings is already
+///   on screen (the user may be halfway through, say after restarting Ruta);
 /// - right after opening the pane, when System Settings is already on
 ///   screen;
 /// - otherwise when System Settings next becomes the active app, an
@@ -76,6 +78,13 @@ final class SystemSettingsCompanion {
                 return
             }
         }
+    }
+
+    /// Moves `window` beside System Settings' window if it's on screen, and
+    /// otherwise leaves it where it is. For the onboarding window as it
+    /// opens, so it never opens over a dialog the user is in the middle of.
+    func moveBesideSystemSettings(_ window: NSWindow) {
+        Self.move(window)
     }
 
     /// Moves `window` beside System Settings' window, animated. Returns
