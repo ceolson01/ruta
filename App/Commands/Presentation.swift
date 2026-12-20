@@ -27,7 +27,12 @@ extension SnapAction {
         }
     }
 
-    /// The SF Symbol shown beside the title.
+    /// The diagram beside the title in the menu and in Settings: the region
+    /// the window goes to.
+    var icon: ActionIcon { .snap(self) }
+
+    /// An SF Symbol for the action, for places that show symbols rather than
+    /// diagrams, such as the Snap Areas settings.
     var symbolName: String {
         switch self {
         case .leftHalf: "rectangle.lefthalf.filled"
@@ -56,7 +61,8 @@ extension SnapAction {
 /// How a `RutaCommand` appears in menus.
 ///
 /// The Settings tabs are described by `SettingsTab`, which has the same
-/// `title` and `symbolName` shape.
+/// `title` and `symbolName` shape. Commands also have an ``ActionIcon``,
+/// the diagram the menu and the Shortcuts tab show.
 extension RutaCommand {
     /// The menu title.
     var title: String {
@@ -70,7 +76,20 @@ extension RutaCommand {
         }
     }
 
-    /// The SF Symbol shown beside the title.
+    /// The diagram beside the title in the menu and in Settings.
+    var icon: ActionIcon {
+        switch self {
+        case .snap(let action): action.icon
+        case .restore: .restore
+        case .tile(let scope): scope.icon
+        case .toggleMark: .markWindow
+        case .clearMarks: .clearMarks
+        case .undoLayout: .undoLayout
+        }
+    }
+
+    /// An SF Symbol for the command, for places that show symbols rather
+    /// than diagrams.
     var symbolName: String {
         switch self {
         case .snap(let action): action.symbolName
@@ -105,7 +124,19 @@ extension TileScope {
         }
     }
 
-    /// The SF Symbol shown beside the title.
+    /// The diagram beside the title in the menu and in Settings.
+    var icon: ActionIcon {
+        switch self {
+        case .frontmostApp: .tileFrontmostApp
+        case .allVisible: .tileAllVisible
+        case .group: .tileGroup
+        case .apps: .pickApps
+        case .marked: .tileMarked
+        }
+    }
+
+    /// An SF Symbol for the scope, for places that show symbols rather than
+    /// diagrams.
     var symbolName: String {
         switch self {
         case .frontmostApp: "square.grid.2x2"
@@ -113,6 +144,26 @@ extension TileScope {
         case .group: Self.groupSymbolName
         case .apps: Self.pickedAppsSymbolName
         case .marked: "pin.square"
+        }
+    }
+}
+
+/// How a `HotkeyAction` appears in the menu and the Shortcuts tab, which
+/// list the same actions (see ``ActionSection``).
+extension HotkeyAction {
+    /// The title: the command's, or the app picker's.
+    var title: String {
+        switch self {
+        case .command(let command): command.title
+        case .toggleAppPicker: "Pick Apps to Tile\u{2026}"
+        }
+    }
+
+    /// The diagram beside the title.
+    var icon: ActionIcon {
+        switch self {
+        case .command(let command): command.icon
+        case .toggleAppPicker: .pickApps
         }
     }
 }
