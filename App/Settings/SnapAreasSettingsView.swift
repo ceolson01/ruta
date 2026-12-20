@@ -9,7 +9,8 @@ import SwiftUI
 /// While macOS's own tiling would act on the same drags, a notice says
 /// which switches to turn off (see ``SystemTilingNotice``). macOS's switches
 /// are read when the tab appears and whenever Ruta becomes the active app
-/// again, which is how the user comes back from System Settings.
+/// again, which is how the user comes back from System Settings. VoiceOver
+/// hears each change to the notice.
 struct SnapAreasSettingsView: View {
     @Environment(ConfigController.self) private var configController
     @Environment(\.openURL) private var openURL
@@ -47,6 +48,7 @@ struct SnapAreasSettingsView: View {
         .formStyle(.grouped)
         .scrollContentBackground(.hidden)
         .animation(reduceMotion ? nil : .smooth, value: systemTilingStage)
+        .announcesSystemTilingNotice(systemTilingStage, hasRead: systemTiling.hasRead)
         .onAppear(perform: readSystemTiling)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             readSystemTiling()

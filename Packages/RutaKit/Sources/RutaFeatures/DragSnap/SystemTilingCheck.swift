@@ -39,6 +39,16 @@ public struct SystemTilingCheck: Hashable, Sendable {
     /// A check that hasn't read macOS's switches yet, and shows nothing.
     public init() {}
 
+    /// Whether macOS's switches have been read yet.
+    ///
+    /// Until the first read there's no notice, and the notice the first read
+    /// brings isn't a change the user made: the app tells VoiceOver only
+    /// about the changes after it (the user turning on a zone, or coming back
+    /// from System Settings).
+    public var hasRead: Bool {
+        enabled != nil
+    }
+
     /// Takes the switches macOS has on now.
     public mutating func update(enabled: Set<SystemTilingSetting>) {
         self.enabled = enabled
