@@ -201,6 +201,21 @@ struct DispatcherRestoreSizeTests {
         #expect(applyCount(harness) == applies)
     }
 
+    @Test("A window being resized by an edge, not dragged, is left at the user's size")
+    func beingResized() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        // The user is pulling the right edge in. The app reported it late,
+        // so drag-to-snap took it for a drag.
+        let resizing = CGRect(x: snapped.minX, y: snapped.minY, width: snapped.width - 200, height: snapped.height)
+        harness.desktop.move(1, to: resizing)
+        let applies = applyCount(harness)
+        harness.dispatcher.submit(request(1, at: snapped))
+        await harness.waitForQueuedJobs()
+        #expect(harness.desktop.frame(of: 1) == resizing)
+        #expect(applyCount(harness) == applies)
+    }
+
     @Test("A window that closed before the request ran is left alone")
     func windowGone() async throws {
         let harness = await harness()

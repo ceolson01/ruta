@@ -261,6 +261,12 @@ public final class CommandDispatcher {
     /// and the window is read fresh, the way a drop is
     /// (``SnapDropRules/window(_:ownedBy:from:)``: only its app's windows,
     /// and never an ignored app's).
+    ///
+    /// The fresh read must also find the window the size it had at the
+    /// press. A drag by the title bar never changes the size, so a window
+    /// that's another size now is being resized, by an edge, and an app
+    /// that reported the resize late let drag-to-snap take it for a drag.
+    /// Resizing it to its own size would fight the user's hand.
     private func run(_ request: RestoreSizeRequest) async {
         let id = request.window.description
         guard let restoreFrame = restoreFrames.restoreFrame(for: request.window, at: request.frameAtPress) else {
@@ -273,6 +279,10 @@ public final class CommandDispatcher {
                 .window(request.window, ownedBy: request.owner, from: windows)
         } catch {
             logger.info("Leaving \(id, privacy: .public) at its size: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard FrameMatch.matches(window.frame.size, request.frameAtPress.size) else {
+            logger.info("Leaving \(id, privacy: .public) at its size: it's being resized, not dragged")
             return
         }
         guard !FrameMatch.matches(window.frame.size, restoreFrame.size) else {
