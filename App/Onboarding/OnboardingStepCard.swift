@@ -80,10 +80,10 @@ private struct StepNumber: View {
             AddToListIllustration(appName: "Ruta", appIcon: Image(systemName: "app.fill"))
         }
         OnboardingStepCard(
-            number: 2, instruction: Text("Choose **Override System Protections**"),
-            note: Text("The warning is generic. Ruta only uses this to arrange windows.")
+            number: 2, instruction: Text("Click **Override System Protections**"),
+            note: Text("It's on the left. Ruta only uses it to arrange windows.")
         ) {
-            OverrideIllustration()
+            OverrideIllustration(appIcon: Image(systemName: "app.fill"))
         }
     }
     .fixedSize(horizontal: false, vertical: true)

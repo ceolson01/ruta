@@ -40,8 +40,9 @@ Both builds are signed with your team, so the permission survives rebuilds.
 2. Click **+** under the list and choose **Ruta** in Applications. Ruta Dev isn't in
    Applications: click **Copy Path** in its welcome window, press ⇧⌘G in the file chooser, and
    paste.
-3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**
-   so Ruta can arrange every app's windows. macOS's warning is generic. Ruta only reads window
+3. macOS asks you to **Choose Apps for "Ruta" to Control**. Click **Override System Protections**,
+   the plain button on the left (macOS highlights **Choose Apps** instead), so Ruta can arrange
+   every app's windows. macOS's warning is generic. Ruta only reads window
    positions and sizes and moves windows. It never reads what's in them. **Choose Apps** also
    works, but then Ruta skips the windows of every app you didn't pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is

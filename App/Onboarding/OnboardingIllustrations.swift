@@ -52,28 +52,77 @@ struct AddToListIllustration: View {
     }
 }
 
-/// The choice macOS offers once Ruta is in the list, with "Override System
-/// Protections" (control every app) picked over "Choose Apps".
+/// The dialog macOS shows once Ruta is in the list, "Choose Apps for
+/// "Ruta" to Control", drawn as it really looks: the icon and text on top,
+/// then "Override System Protections" on the left and Cancel and the default
+/// button, Choose Apps, on the right.
+///
+/// The step is the left button, which macOS draws plain while Choose Apps
+/// gets the colour. So the drawing keeps that styling, with Choose Apps in
+/// the user's own system accent colour as macOS draws it, and marks the left
+/// button with a focus ring and the pointer instead. Drawing it as the
+/// prominent one would send people looking for a blue "Override" button that
+/// isn't there. Only the left button has its label: the row is too narrow
+/// for all three, and its shape is enough to recognise the other two.
 struct OverrideIllustration: View {
+    /// Ruta's icon, at the top of the dialog.
+    let appIcon: Image
+
     var body: some View {
-        MiniWindow {
-            VStack(spacing: 6) {
+        // As wide as a step card allows: the button row needs it.
+        MiniWindow(width: 194) {
+            VStack(spacing: 5) {
+                appIcon
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                Capsule()
+                    .fill(Theme.text.opacity(0.32))
+                    .frame(width: 92, height: 5)
+                    .padding(.top, 1)
+                Capsule()
+                    .fill(Theme.placeholder)
+                    .frame(width: 128, height: 4)
+                Capsule()
+                    .fill(Theme.placeholder)
+                    .frame(width: 104, height: 4)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, Theme.Spacing.xs)
+
+            Rectangle()
+                .fill(Theme.hairline)
+                .frame(height: 1)
+
+            HStack(spacing: 4) {
                 Text("Override System Protections")
-                    .font(.system(size: 9.5, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 22)
-                    .background(Theme.accentFill, in: RoundedRectangle(cornerRadius: 5))
+                    .font(.system(size: 7, weight: .medium))
+                    .foregroundStyle(Theme.text)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 5)
+                    .frame(height: 15)
+                    .background(Theme.hairline, in: RoundedRectangle(cornerRadius: 4))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 5.5)
+                            .strokeBorder(Theme.accent, lineWidth: 1.5)
+                            .padding(-2.5)
+                    }
                     .overlay(alignment: .bottomTrailing) {
                         PointerGlyph()
-                            .offset(x: -14, y: 11)
+                            .offset(x: -8, y: 12)
                     }
-                Text("Choose Apps")
-                    .font(.system(size: 9.5))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 22)
-                    .background(Theme.hairline, in: RoundedRectangle(cornerRadius: 5))
+                Spacer(minLength: 0)
+                // Cancel, then Choose Apps: the default button, in the
+                // system accent colour, quieter here than the step itself.
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Theme.hairline)
+                    .frame(width: 18, height: 15)
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Color(nsColor: .controlAccentColor).opacity(0.55))
+                    .frame(width: 26, height: 15)
             }
-            .padding(Theme.Spacing.sm)
+            .padding(.horizontal, Theme.Spacing.xs)
+            .padding(.vertical, 6)
         }
     }
 }
@@ -108,13 +157,15 @@ struct SwitchOnIllustration: View {
 
 /// A small window: the frame every illustration is drawn in.
 private struct MiniWindow<Content: View>: View {
+    /// The window's width. Fits a step card with room around it.
+    var width: CGFloat = 176
     @ViewBuilder let content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             content
         }
-        .frame(width: 176)
+        .frame(width: width)
         .background(Theme.background, in: RoundedRectangle(cornerRadius: Theme.Radius.small))
         .overlay {
             RoundedRectangle(cornerRadius: Theme.Radius.small)
@@ -216,7 +267,7 @@ extension Theme {
 #Preview("Illustrations") {
     HStack(spacing: Theme.Spacing.md) {
         AddToListIllustration(appName: "Ruta Dev", appIcon: Image(systemName: "app.fill"))
-        OverrideIllustration()
+        OverrideIllustration(appIcon: Image(systemName: "app.fill"))
         SwitchOnIllustration(appName: "Ruta", appIcon: Image(systemName: "app.fill"))
     }
     .padding()

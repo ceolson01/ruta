@@ -102,7 +102,9 @@ struct AccessibilityOnboardingView: View {
             // Fixing the row's height lets both cards stretch to the taller one.
             HStack(alignment: .top, spacing: Theme.Spacing.sm) {
                 addStep
-                overrideStep(number: 2, instruction: Text("Choose **Override System Protections**"))
+                // "Click", not "Choose": the dialog's default button is
+                // Choose Apps, the one not to pick.
+                overrideStep(number: 2, instruction: Text("Click **Override System Protections**"))
             }
             .fixedSize(horizontal: false, vertical: true)
         case .none:
@@ -138,16 +140,17 @@ struct AccessibilityOnboardingView: View {
         }
     }
 
-    /// Choosing "Override System Protections", with a word on the warning
-    /// macOS shows next: it's about every app's data, which sounds alarming
-    /// for a window tiler.
+    /// Clicking "Override System Protections" in macOS's dialog. The note
+    /// says where it is, because the dialog highlights Choose Apps instead,
+    /// and puts the dialog's warning in proportion: it's about every app's
+    /// data, which sounds alarming for a window tiler.
     private func overrideStep(number: Int?, instruction: Text) -> some View {
         OnboardingStepCard(
             number: number,
             instruction: instruction,
-            note: Text("The warning is generic. Ruta only uses this to arrange windows.")
+            note: Text("It's on the left. Ruta only uses it to arrange windows.")
         ) {
-            OverrideIllustration()
+            OverrideIllustration(appIcon: appIcon)
         }
     }
 
