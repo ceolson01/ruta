@@ -3,6 +3,9 @@ import KeyboardShortcuts
 import Observation
 import RutaCore
 import RutaFeatures
+import os
+
+private let logger = Logger.ruta(.hotkeys)
 
 /// Every hotkey Ruta offers: one per action, plus one per saved group.
 ///
@@ -39,6 +42,10 @@ import RutaFeatures
 /// group is offered a default only when it's free, and
 /// ``restoreDefaults()`` first clears any group shortcut a default would
 /// take back.
+///
+/// Every shortcut the catalog erases is logged (info, category `hotkeys`),
+/// so a group hotkey that stops working can be traced to a deletion or to
+/// Restore Defaults.
 @Observable
 final class HotkeyCatalog {
     /// Every entry: the built-in ones, then one per group in the config's order.
@@ -107,9 +114,16 @@ final class HotkeyCatalog {
     /// initial shortcut.
     func restoreDefaults() {
         for entry in entriesClearedByRestoringDefaults() {
+            let keys = entry.name.loggedKeys
             KeyboardShortcuts.setShortcut(nil, for: entry.name)
+            logger.info(
+                """
+                Restore Defaults erased the shortcut of group \(entry.title, privacy: .private): \
+                \(entry.name.rawValue, privacy: .public) (\(keys, privacy: .public)), which a default takes back
+                """)
         }
         KeyboardShortcuts.reset(Self.standardEntries.map(\.name))
+        logger.info("Restored the default shortcuts")
     }
 
     /// The clash rule over every entry that holds a combination, each with
@@ -162,8 +176,10 @@ final class HotkeyCatalog {
     /// other way keeps its shortcut, in case it comes back.
     func deleteGroup(_ id: AppGroup.ID) {
         configuration.update { $0.groups.removeAll { $0.id == id } }
-        entryByGroup[id] = nil
+        // Gone from the catalog now; its title names the group in the log below.
+        let entry = entryByGroup.removeValue(forKey: id)
         guard let name = groupShortcuts.delete(id) else { return }
+        let keys = name.loggedKeys
         // Clear through the very name the listener registered. KeyboardShortcuts
         // unregisters the system hotkey only when no *other* name still uses
         // the combination, and names with different defaults are different
@@ -176,6 +192,11 @@ final class HotkeyCatalog {
         for stored in KeyboardShortcuts.storedNames where stored.rawValue == name.rawValue {
             KeyboardShortcuts.setShortcut(nil, for: stored)
         }
+        logger.info(
+            """
+            Erased the shortcut of deleted group \(entry?.title ?? "", privacy: .private): \
+            \(name.rawValue, privacy: .public) (\(keys, privacy: .public))
+            """)
     }
 
     /// Rebuilds the group entries for `groups`, in order, with each group's
