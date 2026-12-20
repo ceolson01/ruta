@@ -142,9 +142,9 @@ observer reports that window moving.
 2. When `SystemEventSource` reports that window moving, `DragSnapTracker`, a pure state machine,
    decides it is a drag. It reads that one app's windows once to learn whether Ruta may snap it
    and whether its size is still the one at the press (`FrameMatch.reportsSameSize`, half a
-   point: two reports of one window, moments apart), and asks
-   `CommandDispatcher.shouldRestoreSize(for:at:)`, with the window's frame at the press,
-   whether it has a size to get back.
+   point: the window server's size at the press against Accessibility's, both in whole points),
+   and asks `CommandDispatcher.shouldRestoreSize(for:at:)`, with the window's frame at the
+   press, whether it has a size to get back.
 3. If it has (Ruta snapped or tiled it, it was still where Ruta's latest streak of moves left
    it, at a size Ruta chose, and **Restore size when dragged away** is on), the tracker waits
    until the pointer is 8 pt from the press (`DragSnapTracker.dragAwayDistance`), so a click

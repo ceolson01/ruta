@@ -19,14 +19,24 @@ import CoreGraphics
 /// size Ruta remembers really another size than the window has, or would
 /// giving it back change nothing?
 ///
-/// ## Resized between two reports? (half a point)
+/// ## Resized since the press? (half a point)
 /// Drag-to-snap and the dispatcher compare two reports of one window's size
-/// taken moments apart, during one press of the mouse button: the window
-/// server's at the press, and Accessibility's a moment later
-/// (``reportsSameSize(_:_:)``). No move of Ruta's, and no app's nudge after
-/// one, comes between them, and both report whole points. So anything more
-/// than rounding means the window was resized: by an edge, not dragged by
-/// its title bar.
+/// (``reportsSameSize(_:_:)``): the window server's at the press of the
+/// mouse button, and Accessibility's from a read taken later. Drag-to-snap
+/// reads as the drag begins, a moment after the press. The dispatcher reads
+/// when its request to give the window its own size back has its turn in
+/// the queue: that can be after the button is up, and well after the press
+/// if a slow command held the queue.
+///
+/// However far apart the two reports are, a drag by the title bar never
+/// changes the window's size, and both report whole points. So anything
+/// more than rounding means the window was resized in between: by an edge,
+/// not dragged by its title bar. The 2 points above allow for an app's
+/// nudge after one of Ruta's moves, and there's none to allow for here: a
+/// drag is the user's move, not Ruta's, and the dispatcher declines before
+/// it compares sizes if Ruta has moved the window since the press (the
+/// streak's latest move no longer left it at its frame at the press: see
+/// ``RestoreFrames``).
 enum FrameMatch {
     /// How far each edge may be from where Ruta left it, in points.
     static let tolerance: CGFloat = 2
@@ -54,12 +64,13 @@ enum FrameMatch {
         abs(size.width - expected.width) <= tolerance && abs(size.height - expected.height) <= tolerance
     }
 
-    /// Whether two reports of one window's size, `earlier` and `later`,
-    /// taken moments apart, show the same size: within
-    /// ``reportTolerance`` in both width and height.
+    /// Whether two reports of one window's size, `earlier` and `later`, show
+    /// the same size: within ``reportTolerance`` in both width and height.
+    /// `earlier` is the window server's, at the press of the mouse button;
+    /// `later` is Accessibility's, from a read since, however long after.
     ///
-    /// False means the window was resized in between. See "Resized between
-    /// two reports?" above.
+    /// False means the window was resized in between. See "Resized since
+    /// the press?" above.
     static func reportsSameSize(_ earlier: CGSize, _ later: CGSize) -> Bool {
         abs(earlier.width - later.width) <= reportTolerance && abs(earlier.height - later.height) <= reportTolerance
     }
