@@ -1,5 +1,5 @@
-/// The most columns and rows a grid may have in one area: the limits in
-/// ``GridOptions`` fitted to the area's orientation.
+/// The most columns and rows a grid may have on one display: the limits in
+/// ``GridOptions`` fitted to the display's orientation.
 ///
 /// ``GridOptions/maxColumns`` and ``GridOptions/maxRows`` are named for a
 /// landscape display, where there's more room across than down, so more
@@ -13,15 +13,19 @@
 /// 4 columns, slivers about 360 points wide and 850 tall. With it they get 4
 /// rows of 3, about 480×640.
 ///
-/// A square area counts as landscape (see ``DisplayOrientation``), so the
-/// limits apply as named there.
+/// The orientation is the display's, from its full frame, not the shape of
+/// the area being tiled: the Dock shouldn't decide it. A 1920×1920 display
+/// with the Dock down its left side has a visible frame taller than wide,
+/// yet it is square, so landscape (see ``DisplayOrientation``), and the
+/// limits apply as named there, as they do with the Dock at the bottom.
+/// Snapping decides its thirds by the same rule, so the two never disagree.
 struct GridLimits: Hashable, Sendable {
-    /// Most columns a grid may have in the area.
+    /// Most columns a grid may have on the display.
     let columns: Int
-    /// Most rows a grid may have in the area.
+    /// Most rows a grid may have on the display.
     let rows: Int
 
-    /// The limits in `options` for an area with `orientation`.
+    /// The limits in `options` on a display with `orientation`.
     init(_ options: GridOptions, for orientation: DisplayOrientation) {
         switch orientation {
         case .landscape:

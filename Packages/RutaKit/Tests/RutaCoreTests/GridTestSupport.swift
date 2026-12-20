@@ -16,20 +16,40 @@ enum GridFixtures {
     /// no gaps, so tests of the gap math ask for these instead.
     static let eightPointGaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
 
-    /// A large display, 3360×1890, as the usable area a fresh install
-    /// tiles into: the display minus the default screen-edge gaps. (A real
-    /// visible frame also loses the menu bar; the golden tables leave it out
-    /// to stay simple.)
-    static let largeDisplayArea = usableArea(width: 3360, height: 1890)
-    /// A 14" MacBook Pro's 1512×982, minus the default screen-edge gaps.
-    static let laptopArea = usableArea(width: 1512, height: 982)
-    /// A 27-inch 2560×1440 display turned on its side, 1440×2560, minus the
-    /// default screen-edge gaps: portrait, so the grid limits swap.
-    static let portraitArea = usableArea(width: 1440, height: 2560)
+    /// A display as the grid tests tile it: the usable area, and the
+    /// display's orientation, which decides the grid's limits.
+    ///
+    /// Ruta takes the orientation from a display's full frame, never from the
+    /// usable area (``DisplayOrientation/init(of:)``), so each fixture names
+    /// it rather than reading it off the area. On these displays the two
+    /// agree: the area is the whole display minus the default screen-edge
+    /// gaps. (A real visible frame also loses the menu bar; the golden tables
+    /// leave it out to stay simple.)
+    struct TestDisplay: Sendable {
+        /// Where the windows go.
+        let area: CGRect
+        /// Which way the display faces.
+        let orientation: DisplayOrientation
+
+        /// A `width`×`height` display at the origin facing `orientation`,
+        /// minus the default screen-edge gaps.
+        init(width: CGFloat, height: CGFloat, orientation: DisplayOrientation) {
+            area = GridFixtures.usableArea(width: width, height: height)
+            self.orientation = orientation
+        }
+    }
+
+    /// A large display, 3360×1890, as a fresh install tiles it.
+    static let largeDisplay = TestDisplay(width: 3360, height: 1890, orientation: .landscape)
+    /// A 14" MacBook Pro's 1512×982.
+    static let laptop = TestDisplay(width: 1512, height: 982, orientation: .landscape)
+    /// A 27-inch 2560×1440 display turned on its side, 1440×2560: portrait,
+    /// so the grid limits swap.
+    static let portraitDisplay = TestDisplay(width: 1440, height: 2560, orientation: .portrait)
     /// A near-square 16:18 display, 2560×2880 (the shape of two 16:9 screens
-    /// stacked), minus the default screen-edge gaps. Slightly taller than
-    /// wide, so it counts as portrait and the limits swap.
-    static let nearSquareArea = usableArea(width: 2560, height: 2880)
+    /// stacked). Slightly taller than wide, so it is portrait and the limits
+    /// swap.
+    static let nearSquareDisplay = TestDisplay(width: 2560, height: 2880, orientation: .portrait)
 
     /// A `width`×`height` display at the origin minus the screen-edge part
     /// of `gaps`, the defaults unless given.

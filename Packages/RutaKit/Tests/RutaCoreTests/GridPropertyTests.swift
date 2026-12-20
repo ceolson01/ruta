@@ -7,9 +7,9 @@ import Testing
 /// gap, for every shape a repeat press can cycle to.
 @Suite("Grid properties")
 struct GridPropertyTests {
-    /// The display sizes the grid is checked on: landscape, portrait (where
-    /// the limits swap) and square (where they don't). Several sit away from
-    /// the origin, as secondary displays do, including at negative coordinates.
+    /// The areas the grid is checked in: landscape, portrait and square.
+    /// Several sit away from the origin, as secondary displays do, including
+    /// at negative coordinates.
     static let areas: [CGRect] = [
         CGRect(x: 0, y: 25, width: 1920, height: 1080),
         CGRect(x: 0, y: 0, width: 1512, height: 982),
@@ -20,6 +20,11 @@ struct GridPropertyTests {
         CGRect(x: -2560, y: 0, width: 2560, height: 2880),
         CGRect(x: 0, y: 1890, width: 1600, height: 1600),
     ]
+
+    /// Every area is checked on a display facing either way. The orientation
+    /// comes from the display, not the area, so they can disagree: a square
+    /// display with the Dock down one side has an area taller than wide.
+    static let orientations: [DisplayOrientation] = [.landscape, .portrait]
 
     /// One combination of strategy and gap, run against every area and count.
     struct Setup: Sendable, CustomTestStringConvertible {
@@ -37,12 +42,15 @@ struct GridPropertyTests {
     func invariants(setup: Setup, area: CGRect) {
         let options = GridOptions(unevenStrategy: setup.strategy)
         let planner = GridPlanner(options: options, innerGap: setup.gap)
-        for count in 1...16 {
-            let windows = GridFixtures.cascadedWindows(count)
-            let best = planner.plan(windows: windows, in: area, variant: 0, appOrder: [])
-            for variant in 0..<best.variantCount {
-                let plan = planner.plan(windows: windows, in: area, variant: variant, appOrder: [])
-                check(plan, windows: windows, area: area, setup: setup, options: options)
+        for orientation in Self.orientations {
+            for count in 1...16 {
+                let windows = GridFixtures.cascadedWindows(count)
+                let best = planner.plan(windows: windows, in: area, orientation: orientation, variant: 0, appOrder: [])
+                for variant in 0..<best.variantCount {
+                    let plan = planner.plan(
+                        windows: windows, in: area, orientation: orientation, variant: variant, appOrder: [])
+                    check(plan, windows: windows, area: area, orientation: orientation, setup: setup, options: options)
+                }
             }
         }
     }
@@ -53,21 +61,26 @@ struct GridPropertyTests {
     func focusedSlotIsLargest(gap: CGFloat, area: CGRect) {
         // The widest limits allowed, so the planner ranks as many shapes as it can.
         let planner = GridPlanner(options: GridOptions(maxColumns: 8, maxRows: 6), innerGap: gap)
-        for count in 1...60 {
-            for shape in planner.rankedShapes(count: count, in: area.size) where shape.capacity > count {
-                let frames = planner.slotFrames(shape: shape, count: count, in: area)
-                let focused = frames[0].width * frames[0].height
-                #expect(
-                    frames.dropFirst().allSatisfy { $0.width * $0.height < focused },
-                    "\(count) windows in \(shape), gap \(gap), \(area)")
+        for orientation in Self.orientations {
+            for count in 1...60 {
+                let ranked = planner.rankedShapes(count: count, in: area.size, orientation: orientation)
+                for shape in ranked where shape.capacity > count {
+                    let frames = planner.slotFrames(shape: shape, count: count, in: area)
+                    let focused = frames[0].width * frames[0].height
+                    #expect(
+                        frames.dropFirst().allSatisfy { $0.width * $0.height < focused },
+                        "\(count) windows in \(shape), gap \(gap), \(area), \(orientation)")
+                }
             }
         }
     }
 
     private func check(
-        _ plan: TilePlan, windows: [WindowSnapshot], area: CGRect, setup: Setup, options: GridOptions
+        _ plan: TilePlan, windows: [WindowSnapshot], area: CGRect, orientation: DisplayOrientation, setup: Setup,
+        options: GridOptions
     ) {
-        let context: Comment = "\(windows.count) windows, \(plan.shape), \(setup.testDescription), \(area)"
+        let context: Comment =
+            "\(windows.count) windows, \(plan.shape), \(setup.testDescription), \(area), \(orientation)"
         let frames = plan.layout.placements.map(\.frame)
 
         #expect(frames.count == windows.count, context)
@@ -77,8 +90,9 @@ struct GridPropertyTests {
         #expect(frames.allSatisfy { $0.width > 0 && $0.height > 0 }, context)
         #expect(GridFixtures.areSeparated(frames, by: setup.gap), context)
 
-        // The limits are named for landscape; a portrait area swaps them.
-        let isPortrait = area.width < area.height
+        // The limits are named for landscape; a portrait display swaps them,
+        // whatever the area's shape.
+        let isPortrait = orientation == .portrait
         let columnLimit = isPortrait ? options.maxRows : options.maxColumns
         let rowLimit = isPortrait ? options.maxColumns : options.maxRows
         let isRelaxed = windows.count > rowLimit * columnLimit

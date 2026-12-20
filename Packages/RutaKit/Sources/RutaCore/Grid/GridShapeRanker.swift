@@ -2,14 +2,24 @@ import CoreGraphics
 
 /// Ranks the grid shapes that could hold a number of windows, best first.
 ///
+/// It takes two things about where the windows go, for different jobs:
+///
+/// - The **area**'s size scores each shape, because the area is what the
+///   windows really share: a cell's aspect is measured in it.
+/// - The **display's orientation** (``DisplayOrientation/init(of:)``, from
+///   its full frame) sets the limits and breaks ties. It describes the
+///   screen, not the space the Dock left on it, so it can't be read off the
+///   area: a square display with the Dock down one side has an area taller
+///   than wide, but it is landscape, as snapping also sees it.
+///
 /// ## Limits
 ///
 /// ``GridOptions/maxColumns`` and ``GridOptions/maxRows`` are named for a
-/// landscape display. They apply as named on a landscape or square area and
-/// swap on a portrait one (``GridLimits``), so the grid follows the screen's
-/// long side the way thirds do: 10 windows on a portrait display get 4 rows
-/// of 3, not 3 rows of 4 slivers. Below, "the column limit" and "the row
-/// limit" are the limits after that swap.
+/// landscape display. They apply as named on a landscape or square display
+/// and swap on a portrait one (``GridLimits``), so the grid follows the
+/// screen's long side the way thirds do: 10 windows on a portrait display get
+/// 4 rows of 3, not 3 rows of 4 slivers. Below, "the column limit" and "the
+/// row limit" are the limits after that swap.
 ///
 /// ## Candidates
 ///
@@ -22,7 +32,8 @@ import CoreGraphics
 /// If no candidate fits the limits (more than `maxRows × maxColumns` windows),
 /// the row limit is relaxed rather than leaving windows out: the only shape
 /// offered has as many columns as the column limit allows and as many rows as
-/// the windows need. On a portrait area that grows the grid down its long side.
+/// the windows need. On a portrait display that grows the grid down its long
+/// side.
 ///
 /// ## Score
 ///
@@ -38,10 +49,10 @@ import CoreGraphics
 /// ## Ties
 ///
 /// Equal scores (within ``scoreResolution``) go to the shape that follows the
-/// area's orientation (``DisplayOrientation``, the same rule as the limits):
-/// more columns on a landscape area, more rows on a portrait one. After that,
-/// fewer empty cells, then fewer columns. No two candidates have the same
-/// column count, so the order is always total.
+/// display's orientation, the same one that sets the limits: more columns on
+/// a landscape display, more rows on a portrait one. After that, fewer empty
+/// cells, then fewer columns. No two candidates have the same column count,
+/// so the order is always total.
 struct GridShapeRanker: Sendable {
     /// Scores closer together than this count as a tie. Mirror-image shapes
     /// (2×1 and 1×2 in a square area, say) score the same on paper but can
@@ -51,17 +62,16 @@ struct GridShapeRanker: Sendable {
     /// The ranking settings: limits, preferred aspect and empty-cell penalty.
     /// Already validated by ``GridPlanner``, so this type doesn't second-guess
     /// them (``GridOptions/validated()`` is the one place that does). The
-    /// limits are as the user set them; ``rankedShapes(count:in:)`` fits them
-    /// to each area.
+    /// limits are as the user set them; ``rankedShapes(count:in:orientation:)``
+    /// fits them to each display.
     let options: GridOptions
     /// Space between neighboring cells, in points.
     let gap: CGFloat
 
-    /// Candidate shapes for `count` windows in an area of `size`, best first.
-    /// Empty only when `count` is less than 1.
-    func rankedShapes(count: Int, in size: CGSize) -> [GridShape] {
+    /// Candidate shapes for `count` windows in an area of `size` on a display
+    /// with `orientation`, best first. Empty only when `count` is less than 1.
+    func rankedShapes(count: Int, in size: CGSize, orientation: DisplayOrientation) -> [GridShape] {
         guard count > 0 else { return [] }
-        let orientation = DisplayOrientation(of: size)
         let limits = GridLimits(options, for: orientation)
         let candidates = candidateShapes(for: count, within: limits)
         guard !candidates.isEmpty else {
@@ -121,7 +131,7 @@ private struct RankedShape {
         roundedScore = (score / GridShapeRanker.scoreResolution).rounded()
     }
 
-    /// Whether this shape belongs before `other` in an area with
+    /// Whether this shape belongs before `other` on a display with
     /// `orientation`: lower score first, then the tie rules described on
     /// ``GridShapeRanker``.
     func ranksBefore(_ other: RankedShape, in orientation: DisplayOrientation) -> Bool {

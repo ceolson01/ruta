@@ -17,13 +17,14 @@ struct WindowContext: Sendable {
 struct TileTarget: Hashable, Sendable {
     /// The windows to tile, all on ``display``.
     let windows: [WindowSnapshot]
-    /// The display they're tiled on.
+    /// The display they're tiled on. Its orientation, not the shape of
+    /// ``area``, decides the grid's limits.
     let display: Display
     /// The area of ``display`` they share: its visible frame minus the
     /// screen-edge gaps.
     let area: CGRect
     /// Bundle identifiers in the order their windows should fill the grid
-    /// (``GridPlanner/plan(windows:in:variant:appOrder:)``).
+    /// (``GridPlanner/plan(windows:in:orientation:variant:appOrder:)``).
     let appOrder: [String]
 }
 

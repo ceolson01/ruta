@@ -30,8 +30,15 @@ For *n* windows, the candidates are every *rows × columns* grid with no empty
 row and no empty column, within the limits. The limits are named for a
 landscape display: at most 4 columns and 3 rows. On a portrait display they
 swap, to at most 3 columns and 4 rows, so the grid follows the screen's long
-side the way thirds do. A square display counts as landscape. Each candidate
-gets a score, lower is better:
+side the way thirds do. A square display counts as landscape.
+
+The orientation is the display's, from its full frame, exactly as snapping
+decides it, never the shape of the usable area. So the Dock can't change it:
+a 1920×1920 display with the Dock down its left side has a visible frame of
+1856×1895, taller than wide, but it is still landscape, and 12 windows still
+go 3×4. On the displays below the two agree anyway.
+
+Each candidate gets a score, lower is better:
 
 ```
 |ln(cell aspect ÷ 1.4)| + 0.35 × empty cells
