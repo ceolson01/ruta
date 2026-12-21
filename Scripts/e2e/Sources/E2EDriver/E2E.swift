@@ -11,9 +11,9 @@ public enum E2E {
     private static let secondWindowCount = 3
 
     /// Runs every scenario and returns the exit status: 0 when all passed, 1
-    /// when one failed, 2 when the run couldn't start (Ruta Dev isn't
-    /// running, has no Accessibility, or has Tiling settings the checks
-    /// don't expect).
+    /// when one failed, 2 when the run couldn't start (the screen is locked,
+    /// Ruta Dev isn't running, has no Accessibility, or has Tiling settings
+    /// the checks don't expect).
     ///
     /// - Parameter arguments: `ruta-e2e --host <WindowHost.app> --host2 <the
     ///   second copy>`: the same host program wrapped under another bundle ID.
@@ -36,6 +36,9 @@ public enum E2E {
         do {
             watcher = try DumpWatcher(fileURL: RutaDev.dumpFileURL)
             ruta = RutaDev(watcher: watcher)
+            guard !ConsoleSession.isScreenLocked else {
+                throw E2EError("The screen is locked. Unlock it, then run this again.")
+            }
             guard ruta.isRunning else {
                 throw E2EError("Ruta Dev isn't running. Start it with make run, then run this again.")
             }

@@ -40,6 +40,9 @@ host notices and quits too.
 
 ## What it needs
 
+- **An unlocked screen.** While the Mac is locked, macOS counts no window as
+  visible, so the host could never say it's ready. The harness checks first
+  and stops with exit code 2: `The screen is locked`.
 - **Ruta Dev running**, from `make run`. Only the debug build answers the URLs.
 - **Accessibility allowed for Ruta Dev.** The harness reads this from the dump
   and says so if it's missing.
