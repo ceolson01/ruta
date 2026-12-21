@@ -1,5 +1,8 @@
 import CoreGraphics
 import RutaCore
+import os
+
+private let signposter = OSSignposter.ruta(.ax)
 
 /// One window as the window server (Quartz) lists it.
 ///
@@ -107,9 +110,17 @@ enum WindowServer {
         entries(options: .optionAll).owners
     }
 
+    /// The window server's list, read as a signpost interval (`ax`
+    /// category): quick, but asked on every read and move, and its cost
+    /// grows with the number of windows open.
     private static func entries(options: CGWindowListOption) -> [WindowServerEntry] {
-        let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
-        return WindowServerEntry.entries(fromWindowInfo: info)
+        let which = options.contains(.optionOnScreenOnly) ? "on screen" : "every Space"
+        return signposter.withInterval("Window server list", which) {
+            let info = CGWindowListCopyWindowInfo(options, kCGNullWindowID) as? [[String: Any]] ?? []
+            return WindowServerEntry.entries(fromWindowInfo: info)
+        } summary: {
+            "\($0.count) windows"
+        }
     }
 }
 

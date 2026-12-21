@@ -70,7 +70,7 @@ struct DispatcherSerializationTests {
         let (workDone, workDoneContinuation) = AsyncStream.makeStream(of: Int.self)
 
         harness.dispatcher.submit(.tile(.frontmostApp))
-        harness.dispatcher.submit {
+        harness.dispatcher.submit(named: "Probe") {
             workDoneContinuation.yield(desktop.calls.count)
         }
         await applyStarts.next()

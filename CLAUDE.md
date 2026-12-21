@@ -16,6 +16,7 @@ take a shortcut silently.
 | Format / lint | `make format`, `make lint` (both must be clean before committing) |
 | Run Ruta Dev | `make run` (installs it as `/Applications/Ruta Dev.app`, where System Settings' + picker lists it) |
 | Regenerate the Xcode project | `make gen` (the `.xcodeproj` is generated and gitignored; edit `project.yml`) |
+| Profile Ruta Dev | `make profile` (records 30 s in Instruments while you use it; README, "Performance") |
 
 Xcode 27.3 is installed, so `#Preview`, `@Entry` and other Xcode macros are available. Prefer them
 over hand-written equivalents. Every change to `App/` must pass `make build`.
@@ -84,6 +85,10 @@ network call) must update that copy and the README in the same commit.
 - Typed errors (`throws(SomeError)`) where callers handle specific cases.
 - Log with `Logger.ruta(.category)`, never `print`. Window titles can be private: log them with
   `privacy: .private`.
+- Mark work that takes time (Accessibility calls, anything done per event) with a signpost:
+  `OSSignposter.rutaPointsOfInterest` for what the user waits on, `OSSignposter.ruta(.category)`
+  for the steps inside (`RutaCore/Support/Signposts.swift`). Signpost messages are public: never
+  put a window title in one.
 
 ## Tests
 

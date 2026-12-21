@@ -647,7 +647,7 @@ struct DragToSnapTests {
         _ = await results.next(isolation: #isolation)
         let snapped = try #require(harness.desktop.frame(of: 1))
         harness.hits.window = WindowHit(id: Self.pressed.id, owner: F.terminal.pid, frame: snapped)
-        dispatcher.submit { await gate.wait() }
+        dispatcher.submit(named: "Gate") { await gate.wait() }
         return (harness, snapped)
     }
 

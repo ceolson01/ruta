@@ -7,7 +7,7 @@
 
     /// Writes the debug dump (``DebugDump``) to `~/Library/Logs/Ruta/windows.json`.
     ///
-    /// The dump runs in the command queue (``CommandDispatcher/submit(_:)-(()->Void)``),
+    /// The dump runs in the command queue (``CommandDispatcher/submit(named:_:)``),
     /// so it describes the windows after every command before it has finished
     /// moving them. The end-to-end tests rely on that: they open a `run` URL,
     /// then a `debug/dump` URL, and read the file.
@@ -47,7 +47,7 @@
 
         /// Queues a dump behind any commands already submitted.
         func requestDump() {
-            dispatcher.submit { [weak self] in
+            dispatcher.submit(named: "Debug dump") { [weak self] in
                 await self?.write()
             }
         }

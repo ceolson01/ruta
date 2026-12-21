@@ -104,6 +104,13 @@ import os
 /// Every command ends in a ``CommandOutcome``, published through
 /// ``results()`` for the app's feedback and logged to the `layout` category.
 ///
+/// ## Signposts
+/// Every job is an interval in Instruments' Points of Interest, opened when
+/// it's queued and closed with its outcome when it's done. So a recording
+/// shows the time the user waited, behind a slow job ahead of it included,
+/// and the Accessibility intervals inside show where the running time went.
+/// See ``OSSignposter/rutaPointsOfInterest``.
+///
 /// ## Lifecycle
 /// Commands submitted before ``start()`` wait for it. ``stop()`` is final:
 /// waiting commands are dropped, and later ones are ignored. A size restore
@@ -130,7 +137,7 @@ public final class CommandDispatcher {
     private let configuration: ConfigController
     private let marks: MarkedWindows
 
-    private let queue = SerialQueue<Job>()
+    private let queue = SerialQueue<QueuedJob>()
     private let broadcaster = AsyncBroadcaster<CommandResult>()
     private var cycle = CycleTracker()
     private var history = UndoHistory()
@@ -142,6 +149,7 @@ public final class CommandDispatcher {
     /// above, which also says why one press is enough.
     private var latestPressBeingResized: Int?
     private let logger = Logger.ruta(.layout)
+    private let signposter = OSSignposter.rutaPointsOfInterest
 
     /// What the queue holds: a command, a window dropped on a snap zone, a
     /// window dragged away getting its size back, or other work that must
@@ -155,7 +163,39 @@ public final class CommandDispatcher {
         case restoreSize(
             RestoreSizeRequest, isLatestPress: @MainActor @Sendable (Int) -> Bool,
             answer: @MainActor @Sendable (RestoreSizeOutcome) -> Void)
-        case work(@MainActor @Sendable () async -> Void)
+        /// `name` says what the work is, in signposts.
+        case work(name: String, @MainActor @Sendable () async -> Void)
+
+        /// The job's interval name in Instruments: what kind of job it is.
+        var signpostName: StaticString {
+            switch self {
+            case .command: "Command"
+            case .windowSnap: "Drop"
+            case .restoreSize: "Restore size"
+            case .work: "Queued work"
+            }
+        }
+
+        /// What the interval opens with: which command, or which window.
+        /// Window IDs only, never titles, so it can be public.
+        var signpostDetail: String {
+            switch self {
+            case .command(let command): command.identifier
+            case .windowSnap(let request): "\(request.action.rawValue), \(request.window)"
+            case .restoreSize(let request, _, _): request.window.description
+            case .work(let name, _): name
+            }
+        }
+    }
+
+    /// A job, with its signpost interval (see "Signposts" above), open from
+    /// the moment the job was queued until it's done.
+    ///
+    /// A job the queue drops because Ruta is quitting never closes its
+    /// interval: a recording shows it running to the end.
+    private struct QueuedJob: Sendable {
+        let job: Job
+        let interval: OSSignpostIntervalState
     }
 
     /// A dispatcher that reads and moves windows through these ports.
@@ -188,8 +228,8 @@ public final class CommandDispatcher {
     /// Starts running commands, beginning with any submitted earlier. Does
     /// nothing if already started or stopped.
     public func start() {
-        queue.start { [weak self] job in
-            await self?.run(job)
+        queue.start { [weak self] queued in
+            await self?.run(queued)
         }
     }
 
@@ -204,7 +244,7 @@ public final class CommandDispatcher {
     ///
     /// Returns at once: the outcome arrives through ``results()``.
     public func submit(_ command: RutaCommand) {
-        guard queue.submit(.command(command)) else {
+        guard enqueue(.command(command)) else {
             logger.notice("Ignoring \(command.identifier, privacy: .public): commands have stopped")
             return
         }
@@ -220,7 +260,7 @@ public final class CommandDispatcher {
     /// window was resized since its press leaves the window, and the cycle,
     /// be: see "A drop that was a resize" above.
     public func submit(_ request: WindowSnapRequest) {
-        guard queue.submit(.windowSnap(request)) else {
+        guard enqueue(.windowSnap(request)) else {
             logger.notice("Ignoring a drop on a snap zone: commands have stopped")
             return
         }
@@ -274,7 +314,7 @@ public final class CommandDispatcher {
         _ request: RestoreSizeRequest, isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool,
         answer: @escaping @MainActor @Sendable (RestoreSizeOutcome) -> Void
     ) {
-        guard queue.submit(.restoreSize(request, isLatestPress: isLatestPress, answer: answer)) else {
+        guard enqueue(.restoreSize(request, isLatestPress: isLatestPress, answer: answer)) else {
             logger.notice("Ignoring a window dragged away: commands have stopped")
             return
         }
@@ -286,8 +326,11 @@ public final class CommandDispatcher {
     /// For work that reads windows and must see them settled, such as the
     /// debug dump: it then describes the windows after the commands before it
     /// have finished moving them.
-    public func submit(_ work: @escaping @MainActor @Sendable () async -> Void) {
-        guard queue.submit(.work(work)) else {
+    ///
+    /// - Parameter name: What the work is ("Debug dump"), which its signpost
+    ///   opens with, so a recording says what held the queue.
+    public func submit(named name: String, _ work: @escaping @MainActor @Sendable () async -> Void) {
+        guard enqueue(.work(name: name, work)) else {
             logger.notice("Ignoring queued work: commands have stopped")
             return
         }
@@ -296,6 +339,21 @@ public final class CommandDispatcher {
     /// A new stream of every command's result from now on.
     public func results() -> AsyncStream<CommandResult> {
         broadcaster.stream()
+    }
+
+    /// Queues `job`, opening its signpost interval.
+    ///
+    /// - Returns: False when the queue has stopped and dropped the job. Its
+    ///   interval is closed at once.
+    private func enqueue(_ job: Job) -> Bool {
+        let name = job.signpostName
+        let interval = signposter.beginInterval(
+            name, id: signposter.makeSignpostID(), "\(job.signpostDetail, privacy: .public)")
+        guard queue.submit(QueuedJob(job: job, interval: interval)) else {
+            signposter.endInterval(name, interval, "dropped: commands have stopped")
+            return false
+        }
+        return true
     }
 
     // MARK: Asking
@@ -328,17 +386,31 @@ public final class CommandDispatcher {
 
     // MARK: Running
 
-    private func run(_ job: Job) async {
+    /// Runs a queued job, then closes its signpost interval with how it
+    /// went.
+    private func run(_ queued: QueuedJob) async {
+        let ending = await run(queued.job)
+        signposter.endInterval(queued.job.signpostName, queued.interval, "\(ending, privacy: .public)")
+    }
+
+    /// Runs `job`, and returns how it went, for its signpost.
+    private func run(_ job: Job) async -> String {
         switch job {
-        case .command(let command): await run(command)
-        case .windowSnap(let request): await run(request)
+        case .command(let command):
+            return await run(command).description
+        case .windowSnap(let request):
+            return await run(request).description
         case .restoreSize(let request, let isLatestPress, let answer):
-            answer(await run(request, isLatestPress: isLatestPress))
-        case .work(let work): await work()
+            let outcome = await run(request, isLatestPress: isLatestPress)
+            answer(outcome)
+            return "\(outcome)"
+        case .work(_, let work):
+            await work()
+            return "done"
         }
     }
 
-    private func run(_ command: RutaCommand) async {
+    private func run(_ command: RutaCommand) async -> CommandOutcome {
         cycle.commandStarted(command)
         let outcome: CommandOutcome
         do {
@@ -347,6 +419,7 @@ public final class CommandDispatcher {
             outcome = error.outcome
         }
         finish(command, with: outcome)
+        return outcome
     }
 
     /// Runs `request` as the snap command for its action.
@@ -354,11 +427,12 @@ public final class CommandDispatcher {
     /// A drop whose press's size request found the window resized since the
     /// press is skipped before anything else, cycling included: see "A drop
     /// that was a resize" above.
-    private func run(_ request: WindowSnapRequest) async {
+    private func run(_ request: WindowSnapRequest) async -> CommandOutcome {
         let command = RutaCommand.snap(request.action)
         if let press = request.press, press == latestPressBeingResized {
-            finish(command, with: .nothingToDo(.windowBeingResized))
-            return
+            let skipped = CommandOutcome.nothingToDo(.windowBeingResized)
+            finish(command, with: skipped)
+            return skipped
         }
         cycle.commandStarted(command)
         let outcome: CommandOutcome
@@ -368,6 +442,7 @@ public final class CommandDispatcher {
             outcome = error.outcome
         }
         finish(command, with: outcome)
+        return outcome
     }
 
     /// Gives the window `request` names its own size back, partway through

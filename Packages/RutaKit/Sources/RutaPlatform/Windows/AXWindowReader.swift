@@ -2,6 +2,7 @@ import RutaCore
 import os
 
 private let log = Logger.ruta(.ax)
+private let signposter = OSSignposter.ruta(.ax)
 
 /// Reads other apps' windows through Accessibility, one app at a time.
 ///
@@ -16,12 +17,24 @@ private let log = Logger.ruta(.ax)
 /// dump shows them (``survey(of:hidden:frontmostPID:)``), but they cost
 /// nothing next to the Accessibility calls that found them, and one path
 /// for both means the dump shows exactly what a command sees.
+///
+/// Each app's read is a signpost interval (`ax` category), named for the app
+/// and closed with what it found, so a recording shows which app was slow.
 struct AXWindowReader: Sendable {
     /// Reads the focused window of `app`. A failure is logged and reported
     /// in the result; ``FocusedWindowReading/focusedWindow()`` decides what
     /// it means for the query.
     @AXActor
     func focusedWindow(of app: RunningApplication) -> FocusedWindowReading {
+        signposter.withInterval("Read focused window", app.signpostDetail) {
+            readFocusedWindow(of: app)
+        } summary: {
+            $0.signpostSummary
+        }
+    }
+
+    @AXActor
+    private func readFocusedWindow(of app: RunningApplication) -> FocusedWindowReading {
         let onScreen = WindowServer.onScreenWindows()
         let owner = AXElement.application(pid: app.pid)
         do {
@@ -93,6 +106,19 @@ struct AXWindowReader: Sendable {
     /// focused window if asked.
     @AXActor
     private func windows(
+        of app: RunningApplication,
+        readingFocus: Bool,
+        onScreen: OnScreenWindows
+    ) -> ApplicationWindows {
+        signposter.withInterval("Read windows", app.signpostDetail) {
+            readWindows(of: app, readingFocus: readingFocus, onScreen: onScreen)
+        } summary: {
+            $0.signpostSummary
+        }
+    }
+
+    @AXActor
+    private func readWindows(
         of app: RunningApplication,
         readingFocus: Bool,
         onScreen: OnScreenWindows
@@ -173,5 +199,36 @@ struct AXWindowReader: Sendable {
             Couldn't read the windows of \(app.name, privacy: .public) (pid \(app.pid)): \
             \(failure, privacy: .public)
             """)
+    }
+}
+
+// MARK: Signpost messages
+
+extension RunningApplication {
+    /// The app in a signpost: its name and process, which the mover's
+    /// intervals give alone (it knows windows' processes, not their apps).
+    fileprivate var signpostDetail: String {
+        "\(name) (pid \(pid))"
+    }
+}
+
+extension FocusedWindowReading {
+    /// How the read went, for its signpost.
+    fileprivate var signpostSummary: String {
+        switch self {
+        case .read(.some): "eligible"
+        case .read(.none): "none, or not eligible"
+        case .failed(_, let failure): "failed: \(failure)"
+        }
+    }
+}
+
+extension ApplicationWindows {
+    /// How the read went, for its signpost.
+    fileprivate var signpostSummary: String {
+        switch self {
+        case .read(_, let windows, _, let skipped): "\(windows.count) eligible, \(skipped.count) skipped"
+        case .failed(_, let failure): "failed: \(failure)"
+        }
     }
 }

@@ -46,7 +46,7 @@ quit_app = if lsappinfo find bundleid="$(1)" | grep -q ASN; then \
 	fi
 
 .DEFAULT_GOAL := help
-.PHONY: help gen build test run install e2e e2e-test format lint clean
+.PHONY: help gen build test run install e2e e2e-test profile format lint clean
 
 help: ## List the tasks
 	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -75,6 +75,12 @@ e2e: ## Tile a real desktop with Ruta Dev and check the result (takes focus brie
 
 e2e-test: ## Unit-test the end-to-end checks on sample dumps (touches no desktop)
 	cd Scripts/e2e && swift test --quiet
+
+# How long `make profile` records: make profile PROFILE_TIME=2m
+PROFILE_TIME ?= 30s
+
+profile: ## Record Ruta Dev in Instruments while you use it (30 s), then open the trace
+	Scripts/profile.sh $(PROFILE_TIME)
 
 format: ## Format every Swift file in place
 	swift format --in-place --recursive --parallel App $(PACKAGE_DIR)/Sources $(PACKAGE_DIR)/Tests $(PACKAGE_DIR)/Package.swift

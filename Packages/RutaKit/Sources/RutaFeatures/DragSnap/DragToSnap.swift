@@ -58,6 +58,13 @@ import os
 /// time the preview is worked out, as the pointer enters a zone, and the
 /// dispatcher reads everything again for the snap.
 ///
+/// ## Signposts
+/// Each drag is an interval in Instruments' Points of Interest, from the
+/// moment the window counts as dragged until it's dropped or the drag ends,
+/// and each mouse event is one in the `input` category, so a recording shows
+/// whether handling the pointer ever falls behind it. See
+/// ``OSSignposter/rutaPointsOfInterest``.
+///
 /// ## Lifecycle
 /// Call ``start()`` once at launch and ``stop()`` when quitting; both are
 /// idempotent.
@@ -93,6 +100,11 @@ public final class DragToSnap {
     /// Consume the mouse and window events while watching.
     @ObservationIgnored private var listeners: [Task<Void, Never>] = []
     @ObservationIgnored private let logger = Logger.ruta(.input)
+    @ObservationIgnored private let pointsOfInterest = OSSignposter.rutaPointsOfInterest
+    @ObservationIgnored private let inputSignposter = OSSignposter.ruta(.input)
+    /// The current drag's signpost interval: open while ``DragSnapTracker``
+    /// says a window is being dragged (see "Signposts" above).
+    @ObservationIgnored private var dragInterval: OSSignpostIntervalState?
 
     /// Gives a window dragged away its own size back: queues `request`,
     /// then calls `answer`, once it has run, with how it went. The
@@ -232,10 +244,16 @@ public final class DragToSnap {
     // MARK: Events
 
     private func receive(_ event: MouseEvent) {
-        switch event {
-        case .pressed(let point): handle(.pressed(at: point, on: windowsUnderPointer.window(at: point)))
-        case .dragged(let point): handle(.dragged(to: point))
-        case .released(let point): handle(.released(at: point))
+        // Closed with the phase the event left the press in.
+        inputSignposter.withInterval("Mouse event", event.signpostDetail) {
+            switch event {
+            case .pressed(let point): handle(.pressed(at: point, on: windowsUnderPointer.window(at: point)))
+            case .dragged(let point): handle(.dragged(to: point))
+            case .released(let point): handle(.released(at: point))
+            }
+            return phase
+        } summary: {
+            "\($0)"
         }
     }
 
@@ -285,11 +303,24 @@ public final class DragToSnap {
         let phase = tracker.phase
         if phase != self.phase {
             self.phase = phase
+            signpostDrag()
         }
         let hovered = tracker.hovered
         guard hovered?.hit != previewedZone else { return }
         previewedZone = hovered?.hit
         preview = hovered.flatMap { makePreview(of: $0.window, in: $0.hit) }
+    }
+
+    /// Opens the drag's signpost interval as a drag begins, and closes it as
+    /// the drag ends: see "Signposts" above.
+    private func signpostDrag() {
+        if tracker.isDragging, dragInterval == nil {
+            dragInterval = pointsOfInterest.beginInterval("Drag", id: pointsOfInterest.makeSignpostID())
+        } else if !tracker.isDragging, let interval = dragInterval {
+            let ending = phase == .dropped ? "dropped on a zone" : "ended without a drop"
+            pointsOfInterest.endInterval("Drag", interval, "\(ending, privacy: .public)")
+            dragInterval = nil
+        }
     }
 
     /// The frame `window` would get dropped on `hit`: the zone's action on
@@ -365,6 +396,18 @@ public final class DragToSnap {
         Task { [weak self] in
             let layout = await screens.currentLayout()
             self?.handle(.displaysRead(layout))
+        }
+    }
+}
+
+extension MouseEvent {
+    /// Which event, for its signpost. Never where: the pointer's path is
+    /// nobody's business, even in a recording.
+    fileprivate var signpostDetail: String {
+        switch self {
+        case .pressed: "pressed"
+        case .dragged: "dragged"
+        case .released: "released"
         }
     }
 }

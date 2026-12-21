@@ -4,6 +4,7 @@ import RutaCore
 import os
 
 private let logger = Logger.ruta(.events)
+private let signposter = OSSignposter.ruta(.events)
 
 /// Watches one app's windows through an `AXObserver` and publishes what happens
 /// to them as ``SystemEvent``s.
@@ -154,10 +155,24 @@ final class ApplicationObserver {
     }
 
     /// Handles one notification. Called by ``observerCallback`` on the AX thread.
+    ///
+    /// Each one is a signpost interval (`events` category), named for the
+    /// app and the notification. Apps send these whenever their windows
+    /// change, including while Ruta sits idle, so a recording that shows
+    /// Ruta busy at rest shows here which app keeps waking it.
     fileprivate func receive(_ name: String, from element: AXElement) {
+        signposter.withInterval("AX notification", "\(self.application.name): \(name)") {
+            handle(name, from: element)
+        } summary: {
+            $0 ? "reported" : "nothing to report"
+        }
+    }
+
+    /// Handles one notification, and returns whether it reported an event.
+    private func handle(_ name: String, from element: AXElement) -> Bool {
         guard let notification = AXNotification(name: name) else {
             logger.debug("Ignoring unexpected Accessibility notification \(name, privacy: .public)")
-            return
+            return false
         }
         let outcome = windows.handle(notification, from: element) { try? element.windowID() }
         if let event = outcome.event {
@@ -166,6 +181,7 @@ final class ApplicationObserver {
         if let newWindow = outcome.newWindow {
             observe(newWindow)
         }
+        return outcome.event != nil
     }
 
     // MARK: Attaching

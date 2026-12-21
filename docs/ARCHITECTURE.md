@@ -248,6 +248,17 @@ than the URL, because opening Ruta's own URL would bring Ruta to the front and h
 the user was in. The dump runs in the command queue, after any command sent before it. See
 `docs/debug-dump.md` for the format.
 
+### Signposts
+
+Ruta marks its work with signposts, which Instruments draws on a timeline
+(`RutaCore/Support/Signposts.swift`). The dispatcher opens a Points of Interest interval for
+each job as it's queued and closes it with the outcome, so the interval covers the time spent
+waiting behind a slow job too. Drag-to-snap opens one for each drag. Inside them, RutaPlatform
+marks each app's windows read (`AXWindowReader`) or moved (`AXWindowMover`), each window
+server list, and each Accessibility notification (`ApplicationObserver`), and drag-to-snap
+marks each mouse event. The messages name apps and count windows, never titles. `make profile`
+records them: see the README's "Performance".
+
 ## End-to-end test
 
 `make e2e` (`Scripts/e2e`, a Swift package of its own, apart from RutaKit) tiles a real desktop

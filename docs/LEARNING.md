@@ -266,7 +266,7 @@ app target is a thin shell on top, generated from `project.yml`.
 - `Makefile`: every task (`make help`). `Scripts/e2e/Package.swift` is a second, separate
   package.
 
-## 13. os.Logger and reading logs with /usr/bin/log
+## 13. os.Logger, signposts, and reading logs with /usr/bin/log
 
 **What.** `os.Logger` is Apple's logging API. Messages carry a subsystem and a category, and
 are filtered when you read them. Values interpolated into a message are redacted as `<private>`
@@ -289,6 +289,19 @@ Read logs with the full path, `/usr/bin/log`, because a shell profile can define
 `log stream` hides info and debug messages unless you ask. Ruta logs what happened (command
 outcomes, drag-to-snap drops, monitors starting) at info, why a window was skipped at debug
 (`--level debug`), and problems at error. For `log show`, add `--info` or `--debug`.
+
+**Signposts** are the logger's sibling for timing. `OSSignposter.beginInterval` and
+`endInterval` mark where a piece of work starts and ends, and Instruments draws each interval
+on a timeline. They cost next to nothing until something records them: the system checks
+first, and doesn't even format the message otherwise.
+
+- `Sources/RutaCore/Support/Signposts.swift`: `OSSignposter.rutaPointsOfInterest`,
+  `OSSignposter.ruta(.ax)`, and `withInterval`, a helper that closes an interval with what the
+  work found ("2 eligible, 0 skipped").
+- `Sources/RutaFeatures/Commands/CommandDispatcher.swift`, `enqueue(_:)` and `run(_:)`: an
+  interval that spans `await`s. It opens as a job is queued and closes when it's done, so it
+  needs an ID of its own (`makeSignpostID()`) to keep overlapping jobs apart.
+- `make profile` records them, and the README's "Performance" says what to look for.
 
 ## 14. Code signing and privacy permissions
 
