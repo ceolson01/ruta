@@ -37,10 +37,11 @@ public struct WindowSnapRequest: Hashable, Sendable {
     /// Drag-to-snap asks for the snap the moment the button comes up on a
     /// zone, so the drop keeps its place in the queue, but it can't always
     /// tell by then that the press was a drag at all. When the press's
-    /// request to give the window its own size back found the window being
-    /// resized by an edge (``RestoreSizeOutcome/beingResized``), the
-    /// dispatcher skips this drop: see "A drop that was a resize" in
-    /// ``CommandDispatcher``.
+    /// request to give the window its own size back found the window
+    /// resized since the press (``RestoreSizeOutcome/beingResized``),
+    /// usually by an edge during the press itself, the dispatcher skips
+    /// this drop: see "A drop that was a resize" in ``CommandDispatcher``
+    /// for which resizes count.
     public let press: Int?
 
     /// A request to snap `window` of `owner` with `action` on `display`,

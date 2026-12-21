@@ -44,10 +44,13 @@ public enum CommandOutcome: Hashable, Sendable {
     /// key press never fails silently. Missing access asks for it, since that
     /// is the one problem the user can fix right away.
     ///
-    /// The one quiet "nothing to do" is a drop that turned out to be the
-    /// user resizing the window by an edge
-    /// (``NothingToDoReason/windowBeingResized``): they never asked for a
-    /// snap, so there's nothing to tell them.
+    /// The one quiet "nothing to do" is a drop skipped because the window
+    /// was resized since its press
+    /// (``NothingToDoReason/windowBeingResized``). Most often the press was
+    /// the user resizing the window by an edge, so they never asked for a
+    /// snap; otherwise the window has a newer size the user gave it since,
+    /// and keeps it. Either way it's as they left it, with nothing to tell
+    /// them.
     public var feedback: UserFeedback {
         switch self {
         case .applied(let layout): layout.movedEveryWindow ? .silent : .alert
@@ -169,11 +172,15 @@ public enum NothingToDoReason: Error, Hashable, Sendable {
     /// or no longer a window Ruta may move: minimized, full screen, or in an
     /// app that stopped answering or refuses Ruta's requests.
     case windowGone
-    /// A window dropped on a snap zone (a ``WindowSnapRequest``) wasn't
-    /// being dragged but resized, by an edge: the press's request to give it
-    /// its own size back found it another size than at the press
-    /// (``RestoreSizeOutcome/beingResized``). It's left as the user left
-    /// it, with no feedback (see ``CommandOutcome/feedback``).
+    /// A window dropped on a snap zone (a ``WindowSnapRequest``) was resized
+    /// since its press: the press's request to give it its own size back
+    /// found it another size than at the press
+    /// (``RestoreSizeOutcome/beingResized``). Most often the press was
+    /// never a drag but a resize by an edge; a resize during a later press,
+    /// by the app, or a zoom counts too. Snapping it now would undo that
+    /// size, so it's left at the user's latest size, with no feedback (see
+    /// ``CommandOutcome/feedback``, and "A drop that was a resize" in
+    /// ``CommandDispatcher``).
     case windowBeingResized
     /// The window belongs to an app the user told Ruta to leave alone
     /// (``RutaConfig/ignoredBundleIDs``). Holds its bundle identifier.
@@ -214,7 +221,7 @@ extension NothingToDoReason: CustomStringConvertible {
         case .noFrontmostApp: "no app is in front"
         case .noFocusedWindow: "no focused window Ruta may move"
         case .windowGone: "the window closed or can't be moved"
-        case .windowBeingResized: "the window was being resized by an edge, not dragged"
+        case .windowBeingResized: "the window was resized since its press, so the drop would undo that"
         case .ignoredApp(let bundleID): "\(bundleID) is ignored"
         case .actionNotApplicable(let action): "\(action.rawValue) doesn't apply here"
         case .unknownGroup(let id): "no group \(id.uuidString)"

@@ -841,6 +841,43 @@ struct DragToSnapTests {
         #expect(harness.desktop.frame(of: 1) == resized)
     }
 
+    @Test("Dropped on a zone, then resized by the next press before the request ran: the window keeps the new size")
+    func resizedByLaterPress() async throws {
+        let gate = QueueGate()
+        let (harness, snapped) = try await snappedHarness(to: .bottomRight, heldBy: gate)
+        var results = try #require(harness.dispatcher).results().makeAsyncIterator()
+
+        // Press 1 drags the window by its title bar to the left edge, a real
+        // drag, and lets go there before the queue has moved on.
+        await harness.startDragging(at: titleBar(of: snapped))
+        await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
+        let dragged = CGRect(origin: CGPoint(x: 0, y: snapped.minY), size: snapped.size)
+        harness.desktop.move(1, to: dragged)
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in drops.requests.map(\.press) == [1] }
+
+        // Press 2 pulls the window's right edge out. That doesn't move the
+        // window, so drag-to-snap leaves the press alone.
+        harness.hits.window = WindowHit(id: Self.pressed.id, owner: F.terminal.pid, frame: dragged)
+        harness.mouse.send(.pressed(CGPoint(x: dragged.maxX, y: dragged.midY)))
+        let widened = CGRect(x: dragged.minX, y: dragged.minY, width: dragged.width + 300, height: dragged.height)
+        harness.desktop.move(1, to: widened)
+        harness.mouse.send(.released(CGPoint(x: widened.maxX, y: widened.midY)))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+
+        // Press 1's request runs first and reads the window as it is now:
+        // another size than at press 1. The verdict goes by that, whoever
+        // resized it, so press 1's drop is skipped. Snapping now would undo
+        // the size press 2 gave the window, the user's latest.
+        gate.open()
+        let result = try #require(await results.next(isolation: #isolation))
+        #expect(result == CommandResult(command: .snap(.leftHalf), outcome: .nothingToDo(.windowBeingResized)))
+        #expect(harness.restores.answers == [.beingResized])
+        #expect(harness.desktop.frame(of: 1) == widened)
+    }
+
     @Test("Let go on a zone before the answer, then a hotkey: the hotkey runs last, as it came last")
     func hotkeyAfterDrop() async throws {
         let gate = QueueGate()

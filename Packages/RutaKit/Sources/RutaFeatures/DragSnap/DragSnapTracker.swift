@@ -69,13 +69,14 @@ import RutaCore
 ///
 /// One answer ends the drag by itself: the dispatcher found the window
 /// another size than at the press (``RestoreSizeOutcome/beingResized``).
-/// A drag by the title bar never changes the size, so the window is being
-/// resized by an edge, and the press was never a drag. The drag ends then,
-/// preview and all, whether or not a resize has been reported: an app can
-/// report it late, or not until the user lets go. Any other decline (a
-/// hotkey moved the window first, say) says nothing about the press, so it
-/// doesn't end the drag, even after a resize came while the answer was on
-/// its way (the hotkey's, say).
+/// A drag by the title bar never changes the size, so the window was
+/// resized since the press: almost always it's being resized by an edge,
+/// and the press was never a drag. The drag ends then, preview and all,
+/// whether or not a resize has been reported: an app can report it late,
+/// or not until the user lets go. Any other decline (a hotkey moved the
+/// window first, say) says nothing about the press, so it doesn't end the
+/// drag, even after a resize came while the answer was on its way (the
+/// hotkey's, say).
 ///
 /// The answer can come after the button is up, too: see "Let go before the
 /// answer". An answer meant for an earlier press is ignored, like a late
@@ -102,10 +103,13 @@ import RutaCore
 /// the resize, and let go on the screen's left edge. The tracker can't
 /// know yet, but the size request, which reads the window, finds out
 /// before the drop runs. The snap carries the press's number
-/// (``WindowSnapRequest/press``); when the request finds the window being
-/// resized, the dispatcher remembers the press, and the drop, which runs
-/// after the request, leaves the window as the user left it (see "A drop
-/// that was a resize" in ``CommandDispatcher``).
+/// (``WindowSnapRequest/press``); when the request finds the window
+/// another size than at the press, the dispatcher remembers the press, and
+/// the drop, which runs after the request, leaves the window at the user's
+/// latest size. The request reads the window when it runs, so a resize
+/// since the release (during the next press, say) skips the drop too:
+/// applied then, the drop would undo it (see "A drop that was a resize" in
+/// ``CommandDispatcher``).
 ///
 /// Holding the release until the answer came would be worse: a hotkey
 /// pressed after the release would run before the drop, and the older drop
@@ -142,8 +146,11 @@ import RutaCore
 /// for it: a new press means the user has moved on. The same goes for the
 /// dispatcher's answer about a window's size, and for the request itself
 /// (see "Dragged away"). A snap already asked for is another matter: it's
-/// in the dispatcher's queue, and runs there like a hotkey pressed at the
-/// release.
+/// in the dispatcher's queue, and runs there in its turn, like a hotkey
+/// pressed at the release. The dispatcher skips it only if its press's
+/// size request, run first, finds the window resized since the press,
+/// which a resize during the new press can do: see "Let go before the
+/// answer".
 struct DragSnapTracker {
     /// Where the current press is.
     enum State: Hashable {
@@ -493,7 +500,8 @@ struct DragSnapTracker {
                 state = place(drag)
             case .beingResized:
                 // The dispatcher found the window another size than at the
-                // press: it's being resized by an edge, not dragged.
+                // press: with the button still down, that's almost always
+                // the press resizing it by an edge, not dragging it.
                 state = abandon(drag)
             case .declined:
                 // Nothing of Ruta's is coming: the next resize is the user's.

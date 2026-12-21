@@ -23,10 +23,11 @@ import os
 ///   commands, ahead of the drop that ends the drag, not resizing the
 ///   window if the user has pressed again by then. Its answer
 ///   (``RestoreSizeOutcome``) goes back to the tracker, which needs it to
-///   tell Ruta's resize from the user's. A window found being resized by
-///   an edge, not dragged, ends the drag; if the button was already up on a
-///   zone, the dispatcher itself skips the drop (see "A drop that was a
-///   resize" in ``CommandDispatcher``).
+///   tell Ruta's resize from the user's. A window found another size than
+///   at the press (being resized by an edge, not dragged) ends the drag; if
+///   the button was already up on a zone, the dispatcher itself skips the
+///   drop, as it does for any resize since the press (see "A drop that was
+///   a resize" in ``CommandDispatcher``).
 /// - ``SnapDropRules`` say which windows a drop may snap and the frame one
 ///   gets. This class follows them for the drag and the preview, and the
 ///   dispatcher for the drop, so the preview always shows what the drop
