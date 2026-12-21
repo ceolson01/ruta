@@ -45,6 +45,14 @@ import os
 /// (``WindowSnapRequest/press``), skips itself: it ends in
 /// ``NothingToDoReason/windowBeingResized``, logged, with no feedback.
 ///
+/// The skip comes before anything else, ``CycleTracker`` included. The
+/// user never asked for that snap, or has changed the window since, so it
+/// mustn't end another hotkey's cycle the way a command does: a hotkey
+/// pressed before the drop and again after it cycles on (½ to ⅔), as if the
+/// drop never came. Its result is published and kept as ``lastResult`` all
+/// the same, as every command's is, so the log and the debug dump show what
+/// became of the drop.
+///
 /// The rule: the verdict comes from the window as the request reads it
 /// when it runs, so any change of size since the press, up to that moment,
 /// skips that press's drop. Usually that's the press's own edge resize, but
@@ -101,7 +109,9 @@ import os
 /// quitting, so there's no drag left to tell.
 public final class CommandDispatcher {
     /// The most recent command's result, for diagnostics such as the debug
-    /// dump. Nil until the first command finishes.
+    /// dump. Nil until the first command finishes. A drop counts as its
+    /// snap command, even one skipped because its window was resized since
+    /// its press (see "A drop that was a resize" above).
     ///
     /// Only for reporting: commands never consult it, since the windows may
     /// have moved since.
@@ -205,8 +215,8 @@ public final class CommandDispatcher {
     /// result of that snap command, so feedback, Undo Last Layout, Restore
     /// and cycling treat it like a key press: pressing the action's hotkey
     /// next cycles on from the size the drop gave the window. A drop whose
-    /// window was resized since its press leaves the window be: see "A drop
-    /// that was a resize" above.
+    /// window was resized since its press leaves the window, and the cycle,
+    /// be: see "A drop that was a resize" above.
     public func submit(_ request: WindowSnapRequest) {
         guard queue.submit(.windowSnap(request)) else {
             logger.notice("Ignoring a drop on a snap zone: commands have stopped")
@@ -338,8 +348,16 @@ public final class CommandDispatcher {
     }
 
     /// Runs `request` as the snap command for its action.
+    ///
+    /// A drop whose press's size request found the window resized since the
+    /// press is skipped before anything else, cycling included: see "A drop
+    /// that was a resize" above.
     private func run(_ request: WindowSnapRequest) async {
         let command = RutaCommand.snap(request.action)
+        if let press = request.press, press == latestPressBeingResized {
+            finish(command, with: .nothingToDo(.windowBeingResized))
+            return
+        }
         cycle.commandStarted(command)
         let outcome: CommandOutcome
         do {
@@ -522,17 +540,13 @@ public final class CommandDispatcher {
     /// a repeat press. The press is recorded for cycling all the same, so the
     /// action's hotkey pressed next goes on to ⅔.
     ///
-    /// A drop whose press's size request found the window resized since
-    /// the press stops first, before reading anything: see "A drop that was
-    /// a resize" above.
+    /// A drop whose window was resized since its press never gets here:
+    /// ``run(_:)-(WindowSnapRequest)`` skips it first.
     private func snap(
         _ request: WindowSnapRequest, as command: RutaCommand
     ) async throws(CommandStop)
         -> CommandOutcome
     {
-        if let press = request.press, press == latestPressBeingResized {
-            throw .nothingToDo(.windowBeingResized)
-        }
         // One config for the whole drop: the window it may snap, and the
         // frame it plans.
         let rules = SnapDropRules(config: configuration.config)

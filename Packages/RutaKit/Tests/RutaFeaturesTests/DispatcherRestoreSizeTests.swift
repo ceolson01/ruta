@@ -405,6 +405,38 @@ struct DispatcherRestoreSizeTests {
         #expect(applyCount(harness) == applies)
     }
 
+    @Test("A skipped drop leaves another hotkey's cycle alone, and is still reported as the last result")
+    func skippedDropKeepsCycle() async throws {
+        let harness = await harness()
+        // Window 2 snapped to the right half, then window 1 focused and
+        // snapped to the left: ½, the cycle's first size.
+        harness.desktop.focus(2)
+        _ = try await harness.applied(.snap(.rightHalf))
+        let snappedRight = try #require(harness.desktop.frame(of: 2))
+        harness.desktop.focus(1)
+        let firstLeft = try await harness.applied(.snap(.leftHalf))
+        #expect(firstLeft.variant == 0)
+
+        // The user pulls window 2's left edge across, in an app that reports
+        // the move first, and lets go in the bottom-left corner. Its size
+        // request finds it being resized, so the drop is skipped.
+        harness.desktop.move(
+            2, to: CGRect(x: 0, y: snappedRight.minY, width: snappedRight.maxX, height: snappedRight.height))
+        #expect(await restoreSize(2, at: snappedRight, in: harness) == .beingResized)
+        let skipped = try await harness.drop(
+            WindowSnapRequest(
+                window: second, owner: F.terminal.pid, action: .bottomLeft, display: F.mainDisplay.id,
+                frameBeforeDrag: snappedRight, press: 1))
+        #expect(skipped == CommandResult(command: .snap(.bottomLeft), outcome: .nothingToDo(.windowBeingResized)))
+        // Reported all the same, for the log and the debug dump.
+        #expect(harness.dispatcher.lastResult == skipped)
+        #expect(harness.dispatcher.lastAppliedResult?.outcome == .applied(firstLeft))
+
+        // The user never asked for that snap, so Ctrl+Opt+Left again on
+        // window 1 goes on to ⅔.
+        #expect(try await harness.applied(.snap(.leftHalf)).variant == 1)
+    }
+
     @Test("Only that press's drop is skipped: a later press's drop, or a snap that's not a drag, still snaps")
     func otherDropsUnaffected() async throws {
         let harness = await harness()

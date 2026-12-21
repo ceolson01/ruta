@@ -182,7 +182,9 @@ observer reports that window moving.
    stays at the user's latest size. Only Ruta's own commands since the press don't count; the
    request declines for those first (the window is no longer where Ruta's streak left it), and
    the drop snaps as usual. The request always runs before its press's drop, so the verdict is
-   known in time, and the dispatcher only needs to remember the latest such press.
+   known in time, and the dispatcher only needs to remember the latest such press. A skipped
+   drop never reaches `CycleTracker`, so it doesn't end another hotkey's cycle, but it still
+   publishes its result and becomes `lastResult`, so the log and the debug dump show it.
 
 `SnapDropRules` (RutaFeatures) is the one home for what a drop does: which windows it may snap
 (an eligible window of an app that isn't ignored) and the frame it gets (the planner's first
