@@ -66,9 +66,11 @@ import os
 /// move, so the frame at the press is no longer where Ruta's latest streak
 /// of moves left the window, and the request declines for that before it
 /// compares sizes. That decline, like the others, says nothing about
-/// whether the press was a drag, so its drop snaps the window as usual. A window with no size to get back asks for
-/// nothing, so its drop is drag-to-snap's call alone, which ends a drag on
-/// any resize of the window it hears of.
+/// whether the press was a drag, so its drop snaps the window as usual.
+///
+/// A window with no size to get back asks for nothing, so its drop is
+/// drag-to-snap's call alone, which ends a drag on any resize of the window
+/// it hears of.
 ///
 /// The queue is what makes this exact. Drag-to-snap queues a press's size
 /// request while the drag is under way, and the request is in the queue
