@@ -967,14 +967,21 @@ struct DragToSnapTests {
 
     // MARK: The preview and the drop agree
 
+    /// Gaps of 8 points everywhere: some gap, so the preview and the drop
+    /// both have to apply it.
+    nonisolated static let eightPointGaps = GapOptions(inner: 8, screenEdge: EdgeInsets(all: 8))
+
     @Test(
         "The window lands exactly where the preview showed",
+        // Gaps are given explicitly: the defaults are none, and with no gaps
+        // the preview and the drop would agree even if one of them ignored
+        // the gaps. The last case is the no-gaps contrast.
         arguments: [
-            (CGPoint(x: 0, y: 540), GapOptions()),
-            (CGPoint(x: 960, y: 0), GapOptions()),
-            (CGPoint(x: 1919, y: 1079), GapOptions()),
+            (CGPoint(x: 0, y: 540), Self.eightPointGaps),
+            (CGPoint(x: 960, y: 0), Self.eightPointGaps),
+            (CGPoint(x: 1919, y: 1079), Self.eightPointGaps),
             (CGPoint(x: 0, y: 540), GapOptions(inner: 20, screenEdge: EdgeInsets(all: 30))),
-            (CGPoint(x: 1919, y: 0), GapOptions(inner: 0, screenEdge: EdgeInsets(all: 0))),
+            (CGPoint(x: 1919, y: 0), GapOptions.none),
         ])
     func landsWherePreviewed(at point: CGPoint, gaps: GapOptions) async throws {
         let harness = await DragToSnapHarness(
