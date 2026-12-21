@@ -76,8 +76,7 @@ public final class DragToSnap {
     @ObservationIgnored private let accessibility: AccessibilityStatus
     @ObservationIgnored private let configuration: ConfigController
     @ObservationIgnored private let perform: @MainActor (WindowSnapRequest) -> Void
-    @ObservationIgnored private let restoreSize:
-        @MainActor (RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool) async -> Bool
+    @ObservationIgnored private let restoreSize: SizeRestorer
     @ObservationIgnored private let shouldRestoreSize: @MainActor (WindowID, CGRect) -> Bool
 
     @ObservationIgnored private var tracker = DragSnapTracker()
@@ -90,6 +89,25 @@ public final class DragToSnap {
     /// Consume the mouse and window events while watching.
     @ObservationIgnored private var listeners: [Task<Void, Never>] = []
     @ObservationIgnored private let logger = Logger.ruta(.input)
+
+    /// Gives a window dragged away its own size back: queues `request`,
+    /// then calls `answer`, once it has run, with whether it resized the
+    /// window. The dispatcher's
+    /// ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``.
+    ///
+    /// The request must be in the queue by the time this returns, and
+    /// `answer` called only after that, never from inside it. Queuing at
+    /// once keeps the request ahead of the drop that ends the same press;
+    /// answering after means drag-to-snap never hears the answer while it's
+    /// still handling the event that asked.
+    ///
+    /// `isLatestPress` is a question to ask as the request runs: whether
+    /// its press, by number, is still the user's latest.
+    public typealias SizeRestorer =
+        @MainActor (
+            _ request: RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool,
+            _ answer: @escaping @MainActor @Sendable (Bool) -> Void
+        ) -> Void
 
     /// Drag-to-snap, watching through these ports once started.
     ///
@@ -107,11 +125,12 @@ public final class DragToSnap {
     ///   - perform: Snaps a dropped window: the dispatcher's
     ///     ``CommandDispatcher/submit(_:)-(WindowSnapRequest)``.
     ///   - restoreSize: Gives a window dragged away its own size back, and
-    ///     says whether it resized the window: the dispatcher's
-    ///     ``CommandDispatcher/restoreSize(_:isLatestPress:)``. It's handed a
-    ///     question to ask as it runs, whether the request's press is still
-    ///     the latest, so a request held up until the user has pressed
-    ///     again skips itself.
+    ///     answers whether it resized the window: the dispatcher's
+    ///     ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``, which
+    ///     queues the request before it returns and answers only after:
+    ///     see ``SizeRestorer``. It's handed a question to ask as it runs,
+    ///     whether the request's press is still the latest, so a request
+    ///     held up until the user has pressed again skips itself.
     ///   - shouldRestoreSize: Whether a window, at a frame, gets its own
     ///     size back if it's dragged away now: the dispatcher's
     ///     ``CommandDispatcher/shouldRestoreSize(for:at:)``. Asked once per
@@ -120,9 +139,7 @@ public final class DragToSnap {
         mouse: any MouseEventSource, windowsUnderPointer: any WindowHitTesting, windows: any WindowProviding,
         screens: any ScreenProviding, events: any SystemEventSource, accessibility: AccessibilityStatus,
         configuration: ConfigController, perform: @escaping @MainActor (WindowSnapRequest) -> Void,
-        restoreSize:
-            @escaping @MainActor (RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool)
-            async -> Bool,
+        restoreSize: @escaping SizeRestorer,
         shouldRestoreSize: @escaping @MainActor (WindowID, CGRect) -> Bool
     ) {
         self.mouse = mouse
@@ -287,20 +304,19 @@ public final class DragToSnap {
     ///
     /// The tracker can't tell Ruta's resize from the user's by looking at
     /// it, so it waits for this answer: see "Dragged away" in
-    /// ``DragSnapTracker``. The dispatcher answers once the request has had
-    /// its turn in the queue; the drag carries on meanwhile, and a release
-    /// on a zone waits for the answer before asking for the snap ("Let go
-    /// before the answer"). As the request runs, the dispatcher checks with
-    /// the tracker that its press is still the latest, and skips it if the
-    /// user has pressed again.
+    /// ``DragSnapTracker``. The request is in the dispatcher's queue when
+    /// this returns, so it's ahead of the drop that ends the same press. The
+    /// dispatcher answers once the request has had its turn; the drag
+    /// carries on meanwhile, and a release on a zone waits for the answer
+    /// before asking for the snap ("Let go before the answer"). As the
+    /// request runs, the dispatcher checks with the tracker that its press
+    /// is still the latest, and skips it if the user has pressed again.
     private func giveSizeBack(_ request: RestoreSizeRequest) {
-        let restoreSize = restoreSize
-        Task { [weak self] in
-            let didResize = await restoreSize(request) { [weak self] press in
-                self?.tracker.isLatest(press: press) ?? false
-            }
-            self?.handle(.restoreSizeFinished(press: request.press, didResize: didResize))
-        }
+        restoreSize(
+            request,
+            { [weak self] press in self?.tracker.isLatest(press: press) ?? false },
+            { [weak self] didResize in self?.handle(.restoreSizeFinished(press: request.press, didResize: didResize)) }
+        )
     }
 
     // MARK: Reading

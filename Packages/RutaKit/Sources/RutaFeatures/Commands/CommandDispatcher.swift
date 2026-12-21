@@ -7,10 +7,10 @@ import os
 /// A window dropped on a snap zone arrives as a ``WindowSnapRequest``
 /// through ``submit(_:)-(WindowSnapRequest)`` and runs like a snap command.
 /// A window Ruta snapped or tiled that the user drags away arrives as a
-/// ``RestoreSizeRequest`` through ``restoreSize(_:isLatestPress:)``: it gets
-/// its own size back, as part of the user's drag rather than as a command,
-/// so it publishes no result and isn't remembered. The caller hears back
-/// whether the window was resized.
+/// ``RestoreSizeRequest`` through ``restoreSize(_:isLatestPress:answer:)``:
+/// it gets its own size back, as part of the user's drag rather than as a
+/// command, so it publishes no result and isn't remembered. The caller
+/// hears back whether the window was resized.
 ///
 /// ## One at a time
 /// Commands run strictly one after another, in the order they arrive. Each
@@ -38,8 +38,8 @@ import os
 /// ## Lifecycle
 /// Commands submitted before ``start()`` wait for it. ``stop()`` is final:
 /// waiting commands are dropped, and later ones are ignored. A size restore
-/// dropped that way is never answered; one asked for after the stop is
-/// answered at once, with false.
+/// dropped that way, or asked for after the stop, is never answered: Ruta is
+/// quitting, so there's no drag left to tell.
 public final class CommandDispatcher {
     /// The most recent command's result, for diagnostics such as the debug
     /// dump. Nil until the first command finishes.
@@ -73,11 +73,11 @@ public final class CommandDispatcher {
         case command(RutaCommand)
         case windowSnap(WindowSnapRequest)
         /// `isLatestPress` says whether the request's drag is still the
-        /// user's latest; `reply` is resumed with whether the window was
+        /// user's latest; `answer` is called with whether the window was
         /// resized, once the job has run.
         case restoreSize(
             RestoreSizeRequest, isLatestPress: @MainActor @Sendable (Int) -> Bool,
-            reply: CheckedContinuation<Bool, Never>)
+            answer: @MainActor @Sendable (Bool) -> Void)
         case work(@MainActor @Sendable () async -> Void)
     }
 
@@ -147,15 +147,25 @@ public final class CommandDispatcher {
         }
     }
 
-    /// Gives a window dragged away from where Ruta placed it its own size
-    /// back (see ``RestoreSizeRequest``), and returns once that's done or
-    /// declined.
+    /// Queues `request`, to give a window dragged away from where Ruta
+    /// placed it its own size back (see ``RestoreSizeRequest``), and calls
+    /// `answer` once that's done or declined.
     ///
     /// The request goes in the same queue as commands, so it never
-    /// interleaves with a hotkey's reads and moves, and this waits for its
-    /// turn: no polling, just a continuation the job resumes when it has
-    /// run. Unlike a command, it publishes no result: the resize is part of
-    /// the user's drag, so there is nothing to give feedback about.
+    /// interleaves with a hotkey's reads and moves. Unlike a command, it
+    /// publishes no result: the resize is part of the user's drag, so there
+    /// is nothing to give feedback about. The caller hears how it went
+    /// through `answer` instead.
+    ///
+    /// ## Queued before it returns
+    /// Like ``submit(_:)-(WindowSnapRequest)``, this returns with the
+    /// request already in the queue, and the answer comes later, when the
+    /// job has run. It isn't `async` on purpose. Drag-to-snap handles the
+    /// mouse one event at a time, without suspending, and calling an
+    /// `async` function from there takes a `Task`, which starts only later:
+    /// by then the release that ends the drag may have been handled, and
+    /// its drop queued first. Queuing at once keeps every request ahead of
+    /// the drop that ends the same press.
     ///
     /// - Parameters:
     ///   - request: The window, and the press that started dragging it.
@@ -170,23 +180,21 @@ public final class CommandDispatcher {
     ///     request skips itself. A press that has only ended (a quick flick,
     ///     let go before the request ran) is still the latest, and its
     ///     window still gets its size back.
-    /// - Returns: Whether Ruta resized the window. Drag-to-snap needs the
-    ///   answer to know whose the window's resizes are: after a resize of
-    ///   Ruta's, the drag expects them, but after a decline (the window is
-    ///   being resized by an edge, say) a resize is the user's and ends it.
-    ///   False when the request was declined or skipped itself, or commands
-    ///   have stopped. A request still waiting when the dispatcher stops
-    ///   (Ruta is quitting) is dropped unrun, and its caller is never
-    ///   answered.
+    ///   - answer: Called on the main actor, once the job has run, with
+    ///     whether Ruta resized the window: never before this returns.
+    ///     Drag-to-snap needs the answer to know whose the window's resizes
+    ///     are: after a resize of Ruta's, the drag expects them, but after a
+    ///     decline (the window is being resized by an edge, say) a resize is
+    ///     the user's and ends it. False when the request was declined or
+    ///     skipped itself. Never called once commands have stopped (see
+    ///     "Lifecycle" above).
     public func restoreSize(
-        _ request: RestoreSizeRequest, isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool
-    ) async -> Bool {
-        await withCheckedContinuation { reply in
-            guard queue.submit(.restoreSize(request, isLatestPress: isLatestPress, reply: reply)) else {
-                logger.notice("Ignoring a window dragged away: commands have stopped")
-                reply.resume(returning: false)
-                return
-            }
+        _ request: RestoreSizeRequest, isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool,
+        answer: @escaping @MainActor @Sendable (Bool) -> Void
+    ) {
+        guard queue.submit(.restoreSize(request, isLatestPress: isLatestPress, answer: answer)) else {
+            logger.notice("Ignoring a window dragged away: commands have stopped")
+            return
         }
     }
 
@@ -242,8 +250,8 @@ public final class CommandDispatcher {
         switch job {
         case .command(let command): await run(command)
         case .windowSnap(let request): await run(request)
-        case .restoreSize(let request, let isLatestPress, let reply):
-            reply.resume(returning: await run(request, isLatestPress: isLatestPress))
+        case .restoreSize(let request, let isLatestPress, let answer):
+            answer(await run(request, isLatestPress: isLatestPress))
         case .work(let work): await work()
         }
     }
@@ -277,7 +285,7 @@ public final class CommandDispatcher {
     /// (``DragAwayResize``). Returns whether it resized the window: false
     /// when it declined, for any of the reasons below, skipped itself
     /// because the user has pressed again since (`isLatestPress`: see
-    /// ``restoreSize(_:isLatestPress:)``), or the move failed.
+    /// ``restoreSize(_:isLatestPress:answer:)``), or the move failed.
     ///
     /// ## Part of the drag, not a command
     /// The user didn't ask Ruta for this; it's how their drag behaves. So it
@@ -316,7 +324,7 @@ public final class CommandDispatcher {
     ///
     /// Last, the request must still belong to the user's latest press, both
     /// before the read and after it, just before the resize: see
-    /// ``restoreSize(_:isLatestPress:)``.
+    /// ``restoreSize(_:isLatestPress:answer:)``.
     private func run(
         _ request: RestoreSizeRequest, isLatestPress: @MainActor (Int) -> Bool
     ) async -> Bool {

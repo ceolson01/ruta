@@ -149,8 +149,9 @@ observer reports that window moving.
    it, at a size Ruta chose, and **Restore size when dragged away** is on), the tracker waits
    until the pointer is 8 pt from the press (`DragSnapTracker.dragAwayDistance`), so a click
    that jitters the window leaves it alone. Then `DragToSnap` hands a `RestoreSizeRequest` to
-   `CommandDispatcher.restoreSize(_:isLatestPress:)` and awaits the answer, whether it resized
-   the window (a continuation the job resumes, not polling). The dispatcher runs it in its
+   `CommandDispatcher.restoreSize(_:isLatestPress:answer:)`, which queues it before returning,
+   so it's ahead of the drop that ends the same press, and calls `answer` when the job has run,
+   with whether it resized the window (no polling). The dispatcher runs it in its
    queue like any move: it skips it if the user has pressed again since, checks the streak
    again against the frame at the press, reads the window (declining if its size changed since
    the press: it's being resized by an edge), and resizes it with `DragAwayResize` (RutaCore)

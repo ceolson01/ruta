@@ -100,7 +100,8 @@ final class AppEnvironment {
         let dragToSnap = DragToSnap(
             mouse: MouseEventMonitor(), windowsUnderPointer: WindowServerHitTest(), windows: windowService,
             screens: screens, events: eventMonitor, accessibility: accessibility, configuration: configuration,
-            perform: { dispatcher.submit($0) }, restoreSize: { await dispatcher.restoreSize($0, isLatestPress: $1) },
+            perform: { dispatcher.submit($0) },
+            restoreSize: { dispatcher.restoreSize($0, isLatestPress: $1, answer: $2) },
             shouldRestoreSize: { dispatcher.shouldRestoreSize(for: $0, at: $1) })
         self.dragToSnap = dragToSnap
         self.snapPreview = SnapPreviewController(dragToSnap: dragToSnap)

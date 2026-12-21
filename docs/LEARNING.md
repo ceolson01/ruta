@@ -69,9 +69,12 @@ and gives blocking Accessibility calls their own actor so they never freeze the 
 - `Sources/RutaFeatures/Commands/CommandDispatcher.swift` and `Support/SerialQueue.swift`: main
   actor code that runs commands strictly one at a time, in one queue with the other jobs that
   move windows (a window dropped on a snap zone, a window dragged away getting its size back).
-  `restoreSize(_:isLatestPress:)` shows `withCheckedContinuation`: the caller awaits a job in
-  that queue, and the job resumes the continuation with its answer when it has run, so nothing
-  polls for it.
+  `restoreSize(_:isLatestPress:answer:)` queues its job and returns at once, and the job calls
+  `answer` when it has run, so nothing polls for it. It isn't `async` because the order matters:
+  calling an `async` function from drag-to-snap's synchronous event handling takes a `Task`,
+  which starts only later, and the drop made a moment after could reach the queue first.
+  `DispatcherRestoreSizeTests.swift` turns the answer back into a value to await with
+  `withCheckedContinuation`.
 - `Sources/RutaPlatform/LoginItem/MainAppLoginItem.swift` shows `@concurrent`, which runs a
   function off the caller's actor. `register()` waits on a system service (XPC), which holds
   a thread from Swift's shared pool while it waits. That's fine for one call that happens

@@ -96,14 +96,22 @@ final class DragToSnapHarness {
                 drops.record(request)
                 dispatcher?.submit(request)
             },
-            restoreSize: { request, isLatestPress in
+            restoreSize: { request, isLatestPress, answer in
                 restores.record(request)
-                let didResize = await dispatcher?.restoreSize(request, isLatestPress: isLatestPress) ?? true
-                // Recorded just before drag-to-snap hears the answer, with
-                // nothing in between: a test that waits for it sees the
-                // answer handled.
-                restores.recordAnswer(didResize)
-                return didResize
+                let reply: @MainActor @Sendable (Bool) -> Void = { didResize in
+                    // Recorded just before drag-to-snap hears the answer,
+                    // with nothing in between: a test that waits for it
+                    // sees the answer handled.
+                    restores.recordAnswer(didResize)
+                    answer(didResize)
+                }
+                guard let dispatcher else {
+                    // Answered as if Ruta resized the window, once this has
+                    // returned, as the dispatcher's queue answers.
+                    Task { reply(true) }
+                    return
+                }
+                dispatcher.restoreSize(request, isLatestPress: isLatestPress, answer: reply)
             },
             shouldRestoreSize: { window, frame in
                 restores.recordQuestion(window, at: frame)
