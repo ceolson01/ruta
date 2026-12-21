@@ -71,8 +71,10 @@ and gives blocking Accessibility calls their own actor so they never freeze the 
   move windows (a window dropped on a snap zone, a window dragged away getting its size back).
   `restoreSize(_:isLatestPress:answer:)` queues its job and returns at once, and the job calls
   `answer` when it has run, so nothing polls for it. It isn't `async` because the order matters:
-  calling an `async` function from drag-to-snap's synchronous event handling takes a `Task`,
-  which starts only later, and the drop made a moment after could reach the queue first.
+  the request reads the window, and finds out whether the press was a resize by an edge, which
+  the drop that ends the press relies on ("A drop that was a resize" in the dispatcher). Calling
+  an `async` function from drag-to-snap's synchronous event handling takes a `Task`, which
+  starts only later, and the drop made a moment after could reach the queue first.
   `DispatcherRestoreSizeTests.swift` turns the answer back into a value to await with
   `withCheckedContinuation`.
 - `Sources/RutaPlatform/LoginItem/MainAppLoginItem.swift` shows `@concurrent`, which runs a
@@ -332,7 +334,8 @@ them as separate apps and each needs its own permission.
    `Sources/RutaFeatures/Commands/SnapDropRules.swift` (the rule the preview and the drop
    share), `RestoreSizeRequest.swift` with `Sources/RutaCore/Snap/DragAwayResize.swift` (a
    window dragged away getting its own size back, once the pointer is a few points from the
-   press), `Sources/RutaFeatures/History/RestoreFrames.swift` and `MoveSizing.swift` (only a
+   press; `RestoreSizeOutcome`, in the same file, is how a press that was a resize by an edge
+   gets caught), `Sources/RutaFeatures/History/RestoreFrames.swift` and `MoveSizing.swift` (only a
    size Ruta chose, not one from Make Larger or Smaller, is given back),
    `App/Overlays/SnapPreview/`.
 9. **Config.** `Sources/RutaCore/Config/` and `Sources/RutaPlatform/Storage/`.
