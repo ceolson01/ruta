@@ -25,7 +25,8 @@ public struct RestoreSizeRequest: Hashable, Sendable {
     /// request doesn't resize the window if the user has pressed again by
     /// the time it runs: it belongs to a drag that's over. The dispatcher
     /// also goes by it to tell whether the drop that ends the drag, if one
-    /// does, was a drag at all (``RestoreSizeOutcome/beingResized``).
+    /// does, was a drag at all (``RestoreSizeOutcome/beingResized``), which
+    /// it finds out whether or not the user has pressed again.
     public let press: Int
     /// The window being dragged.
     public let window: WindowID

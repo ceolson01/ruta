@@ -54,7 +54,10 @@ import os
 /// queued later, when the button comes up. So the request always runs
 /// first, and its verdict is known by the time the drop runs, however long
 /// a slow command held both. The drop never waits for the answer, so it
-/// keeps its place ahead of anything the user does after letting go.
+/// keeps its place ahead of anything the user does after letting go. The
+/// verdict doesn't depend on later presses either: a request held up until
+/// the user has pressed again still reads the window, and only leaves out
+/// the resize.
 ///
 /// Only the latest such press is remembered, so the memory never grows.
 /// That's all a drop needs: the next press can't start until the button is
@@ -222,15 +225,18 @@ public final class CommandDispatcher {
     ///   - request: The window, and the press that started dragging it.
     ///   - isLatestPress: Whether a press, by number, is still the user's
     ///     latest: no other press has started since. Asked about
-    ///     `request`'s press just before the window is read, and again just
-    ///     before it's resized. A command running slowly can hold the queue
-    ///     past the end of the drag that asked; resized during the user's
-    ///     next drag, around the old press's grab point, the window would
-    ///     jump under the pointer, and that drag, expecting no resize of
-    ///     Ruta's, would end. So once the user has pressed again, the
-    ///     request skips itself. A press that has only ended (a quick flick,
-    ///     let go before the request ran) is still the latest, and its
-    ///     window still gets its size back.
+    ///     `request`'s press once, just before the window is resized. A
+    ///     command running slowly can hold the queue past the end of the
+    ///     drag that asked; resized during the user's next drag, around the
+    ///     old press's grab point, the window would jump under the pointer,
+    ///     and that drag, expecting no resize of Ruta's, would end. So once
+    ///     the user has pressed again, the request leaves the size be. It
+    ///     still reads the window first: whether the press was a resize by
+    ///     an edge is about that press alone, and its drop may still be
+    ///     waiting in the queue (see "A drop that was a resize" above). A
+    ///     press that has only ended (a quick flick, let go before the
+    ///     request ran) is still the latest, and its window still gets its
+    ///     size back.
     ///   - answer: Called on the main actor, once the job has run, with
     ///     how it went: never before this returns. Drag-to-snap needs the
     ///     answer to know whose the window's resizes are, and whether the
@@ -336,7 +342,7 @@ public final class CommandDispatcher {
     /// ``RestoreSizeOutcome/resized``; ``RestoreSizeOutcome/beingResized``
     /// when the window is another size than at the press (below); or
     /// ``RestoreSizeOutcome/declined`` when it declined for any other
-    /// reason below, skipped itself because the user has pressed again
+    /// reason below, left the size be because the user has pressed again
     /// since (`isLatestPress`: see ``restoreSize(_:isLatestPress:answer:)``),
     /// or the move failed.
     ///
@@ -382,17 +388,15 @@ public final class CommandDispatcher {
     /// the press is declined for that, and not taken for one being resized:
     /// its drop still snaps.
     ///
-    /// Last, the request must still belong to the user's latest press, both
-    /// before the read and after it, just before the resize: see
-    /// ``restoreSize(_:isLatestPress:answer:)``.
+    /// Last, just before the resize, the request must still belong to the
+    /// user's latest press: see ``restoreSize(_:isLatestPress:answer:)``.
+    /// It's asked only then, after the read, so a press found being resized
+    /// is remembered even when the user has pressed again since: its drop
+    /// may already be in the queue.
     private func run(
         _ request: RestoreSizeRequest, isLatestPress: @MainActor (Int) -> Bool
     ) async -> RestoreSizeOutcome {
         let id = request.window.description
-        guard isLatestPress(request.press) else {
-            logger.info("Leaving \(id, privacy: .public) at its size: the user has pressed again since")
-            return .declined
-        }
         guard let size = restoreFrames.sizeToRestore(for: request.window, at: request.frameAtPress) else {
             logger.info("Leaving \(id, privacy: .public) at its size: no longer where Ruta left it, or its own size")
             return .declined
@@ -415,7 +419,9 @@ public final class CommandDispatcher {
             return .declined
         }
 
-        // The read took a moment, and the user may have pressed again meanwhile.
+        // Asked last, and right before the resize: the user may have pressed
+        // again while the request waited its turn, or while the window was
+        // read.
         guard isLatestPress(request.press) else {
             logger.info("Leaving \(id, privacy: .public) at its size: the user has pressed again since")
             return .declined

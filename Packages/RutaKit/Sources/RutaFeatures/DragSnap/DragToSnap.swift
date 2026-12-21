@@ -134,7 +134,8 @@ public final class DragToSnap {
     ///     queues the request before it returns and answers only after:
     ///     see ``SizeRestorer``. It's handed a question to ask as it runs,
     ///     whether the request's press is still the latest, so a request
-    ///     held up until the user has pressed again skips itself.
+    ///     held up until the user has pressed again leaves the window's size
+    ///     be.
     ///   - shouldRestoreSize: Whether a window, at a frame, gets its own
     ///     size back if it's dragged away now: the dispatcher's
     ///     ``CommandDispatcher/shouldRestoreSize(for:at:)``. Asked once per

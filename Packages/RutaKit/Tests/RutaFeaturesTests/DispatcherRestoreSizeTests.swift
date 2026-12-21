@@ -333,17 +333,17 @@ struct DispatcherRestoreSizeTests {
 
     // MARK: Only for the drag that asked
 
-    @Test("While its press is the latest, the request asks about it before reading and before resizing")
+    @Test("While its press is the latest, the request asks about it once, just before resizing")
     func asksAboutItsPress() async throws {
         let harness = await harness()
         let (original, snapped) = try await snapLeft(harness)
-        let asked = PressQuestions(answeringYes: 2)
+        let asked = PressQuestions(answeringYes: 1)
         #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .resized)
-        #expect(asked.presses == [1, 1])
+        #expect(asked.presses == [1])
         #expect(harness.desktop.frame(of: 1)?.size == original.size)
     }
 
-    @Test("Held up until the user pressed again, the request skips itself")
+    @Test("Held up until the user pressed again, the request leaves the window's size be")
     func pressedAgainFirst() async throws {
         let harness = await harness()
         let (_, snapped) = try await snapLeft(harness)
@@ -355,16 +355,20 @@ struct DispatcherRestoreSizeTests {
         #expect(applyCount(harness) == applies)
     }
 
-    @Test("Pressed again while the window was being read, it isn't resized")
-    func pressedAgainDuringRead() async throws {
+    @Test("Held up until the user pressed again, a window being resized is still found out, and its drop skipped")
+    func pressedAgainWhileBeingResized() async throws {
         let harness = await harness()
-        let (_, snapped) = try await snapLeft(harness)
-        let applies = applyCount(harness)
-        let asked = PressQuestions(answeringYes: 1)
-        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .declined)
-        #expect(asked.presses == [1, 1])
-        #expect(harness.desktop.frame(of: 1) == snapped)
-        #expect(applyCount(harness) == applies)
+        let (snapped, resizing) = try await snapThenResize(harness)
+        // The user let go on a zone, so the drop is queued, then clicked
+        // somewhere before the request had its turn.
+        let asked = PressQuestions(answeringYes: 0)
+        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .beingResized)
+        // Found out from the read, before the question even came up.
+        #expect(asked.presses.isEmpty)
+
+        let result = try await harness.drop(rightEdgeDrop(press: 1, pressedAt: snapped))
+        #expect(result.outcome == .nothingToDo(.windowBeingResized))
+        #expect(harness.desktop.frame(of: 1) == resizing)
     }
 
     // MARK: A drop that was a resize
