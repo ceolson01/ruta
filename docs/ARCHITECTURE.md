@@ -150,16 +150,19 @@ observer reports that window moving.
    until the pointer is 8 pt from the press (`DragSnapTracker.dragAwayDistance`), so a click
    that jitters the window leaves it alone. Then `DragToSnap` hands a `RestoreSizeRequest` to
    `CommandDispatcher.restoreSize(_:isLatestPress:answer:)`, which queues it before returning,
-   so it's ahead of the drop that ends the same press, and calls `answer` when the job has run,
-   with whether it resized the window (no polling). The dispatcher runs it in its
-   queue like any move: it skips it if the user has pressed again since, checks the streak
-   again against the frame at the press, reads the window (declining if its size changed since
-   the press: it's being resized by an edge), and resizes it with `DragAwayResize` (RutaCore)
-   so the grabbed point stays under the pointer. It goes straight to `WindowMoving`, so it's
-   not in `UndoHistory` or `RestoreFrames`, and it publishes no result. The answer goes back to
-   the tracker: after Ruta resized the window, its resizes are ignored for the rest of the
-   drag; after a decline they're the user's and end the drag, as does one that came while the
-   answer was on its way. Minimizing or closing the window always ends it.
+   so it's ahead of the drop that ends the same press, and calls `answer` when the job has run
+   (no polling). The dispatcher runs it in its queue like any move: it skips it if the user has
+   pressed again since, checks the streak again against the frame at the press, reads the
+   window, and resizes it with `DragAwayResize` (RutaCore) so the grabbed point stays under the
+   pointer. It goes straight to `WindowMoving`, so it's not in `UndoHistory` or
+   `RestoreFrames`, and it publishes no result. If the read finds the window another size than
+   at the press, it's being resized by an edge, not dragged (an app that reports the move
+   before the resize lets that pass for a drag): the dispatcher declines and remembers the
+   press. The answer, a `RestoreSizeOutcome`, goes back to the tracker: after Ruta's resize
+   (`resized`) the window's resizes are ignored for the rest of the drag; `beingResized` ends
+   the drag at once, preview and all; after any other decline (a hotkey moved the window first,
+   say) the next resize is the user's and ends the drag. Minimizing or closing the window always
+   ends it.
 4. While the pointer is in a zone, `SnapZoneHitTest` (RutaCore) finds the zone, and `DragToSnap`
    publishes a `SnapPreview`. `SnapPreviewController` (App) draws it in a non-activating
    `SnapPreviewPanel`.
@@ -167,11 +170,13 @@ observer reports that window moving.
    drop runs like a snap command, with undo. Its `frameBeforeDrag` is the frame at the press, so
    a window that got its size back in step 3 still continues Ruta's streak, and Restore returns
    it to the user's own frame. Let go anywhere else, the window is no longer where the streak
-   left it, so Restore has nothing to do. If step 3's answer is still on its way, a release in a
-   zone waits for it first (the snap would queue behind the request and run whatever it
-   answered): after Ruta's resize, or a decline with no resize seen, the window snaps to the zone
-   found at the release; after a decline and a resize, the resize was the user's, by an edge, and
-   nothing snaps.
+   left it, so Restore has nothing to do. The drop is submitted at once, even while step 3's
+   answer is on its way, so it keeps its place in the queue: behind the size request, ahead of a
+   hotkey pressed after the release. It carries the press number (`WindowSnapRequest.press`).
+   When the press's size request found the window being resized, the dispatcher skips the drop
+   (`NothingToDoReason.windowBeingResized`, logged, no beep) and the window stays as the user
+   left it. The request always runs before its press's drop, so that verdict is known in time,
+   and the dispatcher only needs to remember the latest such press.
 
 `SnapDropRules` (RutaFeatures) is the one home for what a drop does: which windows it may snap
 (an eligible window of an app that isn't ignored) and the frame it gets (the planner's first

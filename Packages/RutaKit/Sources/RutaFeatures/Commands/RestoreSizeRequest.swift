@@ -17,13 +17,15 @@ import RutaCore
 /// to get back (``CommandDispatcher/shouldRestoreSize(for:at:)``).
 /// ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)`` queues it at
 /// once and carries it out in the same queue as every other move, so it
-/// never races a hotkey, and answers whether it resized the window:
+/// never races a hotkey, and answers how it went (``RestoreSizeOutcome``):
 /// drag-to-snap needs that to tell Ruta's resize from the user's.
 public struct RestoreSizeRequest: Hashable, Sendable {
     /// The press of the mouse button that started the drag, as drag-to-snap
     /// numbers them. The answer goes to that drag and no later one, and the
-    /// request skips itself if the user has pressed again by the time it
-    /// runs: it belongs to a drag that's over.
+    /// request doesn't resize the window if the user has pressed again by
+    /// the time it runs: it belongs to a drag that's over. The dispatcher
+    /// also goes by it to tell whether the drop that ends the drag, if one
+    /// does, was a drag at all (``RestoreSizeOutcome/beingResized``).
     public let press: Int
     /// The window being dragged.
     public let window: WindowID
@@ -55,4 +57,34 @@ public struct RestoreSizeRequest: Hashable, Sendable {
     public var grabOffset: CGPoint {
         CGPoint(x: pressPoint.x - frameAtPress.minX, y: pressPoint.y - frameAtPress.minY)
     }
+}
+
+/// How a ``RestoreSizeRequest`` went: the answer drag-to-snap gets from
+/// ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``.
+///
+/// More than whether the window was resized, because one reason for
+/// leaving it alone changes what the press was. Drag-to-snap takes a press
+/// for a drag when the window moves, and resizing a window by its left or
+/// top edge moves it too. An app that reports the move before the resize
+/// passes for a drag until the dispatcher reads the window and finds it
+/// another size than at the press. That decline gets a case of its own, so
+/// drag-to-snap and the dispatcher can act on exactly it, and on none of
+/// the others.
+public enum RestoreSizeOutcome: Hashable, Sendable {
+    /// Ruta gave the window its own size back. The window's resizes for
+    /// the rest of the drag are Ruta's.
+    case resized
+    /// Left at its size because it's another size than at the press
+    /// (``FrameMatch/reportsSameSize(_:_:)``). A drag by the title bar
+    /// never changes the size, so the window is being resized by an edge,
+    /// not dragged. Drag-to-snap ends the drag, if it's still under way;
+    /// if the button came up on a zone first, the dispatcher skips the drop
+    /// that asked to snap it, leaving the window as the user left it.
+    case beingResized
+    /// Left at its size for any other reason: the window is no longer where
+    /// Ruta left it (a hotkey moved it first, say), it can't be read, it's
+    /// an ignored app's, it has its own size already, the user has pressed
+    /// again, or the move failed. None of these says the press wasn't a
+    /// drag, so the drag goes on, and its resizes from here are the user's.
+    case declined
 }

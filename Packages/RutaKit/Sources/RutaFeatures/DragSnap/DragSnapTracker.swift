@@ -28,11 +28,11 @@ import RutaCore
 /// 4. **Over** a zone: the pointer is in one, and ``DragToSnap`` shows
 ///    where the window would go.
 /// 5. **Dropped.** The button comes up inside a zone: the tracker asks for
-///    the window to be snapped there (``Effect/snap(_:)``), or, if it's
-///    still waiting to hear whether Ruta gave the window its own size back,
-///    asks once the answer says it may (see "Let go before the answer").
-///    Released anywhere else, the press ends (once the window has asked
-///    for its own size back, if it was still due to: see "Dragged away").
+///    the window to be snapped there (``Effect/snap(_:)``) at once, even
+///    while the answer about giving the window its own size back is still
+///    on its way (see "Let go before the answer"). Released anywhere else,
+///    the press ends (once the window has asked for its own size back, if
+///    it was still due to: see "Dragged away").
 ///
 /// ## Dragged away
 /// A window Ruta snapped or tiled, still where Ruta left it when the button
@@ -55,25 +55,33 @@ import RutaCore
 /// The request carries the press point, so the point the user grabbed
 /// stays under the pointer. Ruta's resize then reports the window resized,
 /// which mustn't end the drag (see "Not a drag"). But the dispatcher can
-/// also decline: it checks the window again when the request runs, and a
-/// window that's another size by then is being resized by an edge, not
-/// dragged. So ``DragToSnap`` reports how it went
-/// (``Input/restoreSizeFinished(press:didResize:)``), and the drag's
-/// window's resizes mean:
+/// also decline: it checks the window again when the request runs. So
+/// ``DragToSnap`` reports how it went
+/// (``Input/restoreSizeFinished(press:outcome:)``, a
+/// ``RestoreSizeOutcome``), and the drag's window's resizes mean:
 /// - **While the answer is on its way**, either Ruta's or the user's. The
-///   drag notes that one came, and carries on.
-/// - **After Ruta resized the window**, Ruta's: the drag ignores them for
-///   the rest of the drag, since Accessibility can report Ruta's resize
-///   after the answer.
-/// - **After the dispatcher declined**, the user's. If one came while the
-///   answer was on its way, that was the user's too, and the drag ends then,
-///   as a resize ends any drag. Otherwise the next one ends it.
+///   drag carries on: the answer will tell.
+/// - **After Ruta resized the window** (``RestoreSizeOutcome/resized``),
+///   Ruta's: the drag ignores them for the rest of the drag, since
+///   Accessibility can report Ruta's resize after the answer.
+/// - **After a decline** (``RestoreSizeOutcome/declined``), the user's:
+///   the next one ends the drag, as a resize ends any drag.
+///
+/// One answer ends the drag by itself: the dispatcher found the window
+/// another size than at the press (``RestoreSizeOutcome/beingResized``).
+/// A drag by the title bar never changes the size, so the window is being
+/// resized by an edge, and the press was never a drag. The drag ends then,
+/// preview and all, whether or not a resize has been reported: an app can
+/// report it late, or not until the user lets go. Any other decline (a
+/// hotkey moved the window first, say) says nothing about the press, so it
+/// doesn't end the drag, even after a resize came while the answer was on
+/// its way (the hotkey's, say).
 ///
 /// The answer can come after the button is up, too: see "Let go before the
 /// answer". An answer meant for an earlier press is ignored, like a late
 /// read. And a request that's still waiting its turn when the user presses
-/// again skips itself (``isLatest(press:)``), so it can't resize the window
-/// under a later drag.
+/// again doesn't resize the window (``isLatest(press:)``), so it can't
+/// resize it under a later drag.
 ///
 /// The drag keeps the window as it was read (``Drag/window``), at the size
 /// it had before. Nothing the drag does depends on that size: the zones'
@@ -82,29 +90,26 @@ import RutaCore
 ///
 /// ## Let go before the answer
 /// The dispatcher's answer can take a while: the request waits its turn in
-/// the queue, behind a slow command, say. A user who lets go on a zone
-/// meanwhile can't have the snap asked for at once. The snap would queue
-/// behind the request and run whatever the answer, so a decline because
-/// the window is being resized by an edge would come too late: the snap
-/// would wipe out the user's resize.
+/// the queue, behind a slow command, say. A release on a zone meanwhile
+/// still asks for the snap at once, so the drop keeps its place in the
+/// queue: behind the size request, which was queued during the drag, and
+/// ahead of anything the user does after letting go, such as pressing a
+/// hotkey. The press is over then, and the answer, when it comes, changes
+/// nothing here.
 ///
-/// So the release waits for the answer
-/// (``State/releasedDuringSizeRestore(_:on:)``), the way a quick flick waits
-/// for the read, holding the zone found where the button came up. Displays
-/// changing meanwhile don't move it. A resize of the window while it waits
-/// is noted, as during the drag, and minimizing or closing the window ends
-/// the press. Then the answer decides:
-/// - **Ruta resized the window**: it snaps to the zone.
-/// - **Declined, after a resize came** (before the release or since): the
-///   resize was the user's, so the press ends with no snap, as a resize
-///   ends any drag.
-/// - **Declined, with no resize**: the decline had another cause (a hotkey
-///   moved the window first, say), so it snaps to the zone. Like every
-///   drop, the snap reads the window again when it runs, and goes by what
-///   it finds then.
+/// It may still turn out that the press was never a drag: the user was
+/// pulling the window's left edge, in an app that reports the move before
+/// the resize, and let go on the screen's left edge. The tracker can't
+/// know yet, but the size request, which reads the window, finds out
+/// before the drop runs. The snap carries the press's number
+/// (``WindowSnapRequest/press``); when the request finds the window being
+/// resized, the dispatcher remembers the press, and the drop, which runs
+/// after the request, leaves the window as the user left it (see "A drop
+/// that was a resize" in ``CommandDispatcher``).
 ///
-/// A release outside every zone needs no answer: there's nothing to snap,
-/// so the press ends at once.
+/// Holding the release until the answer came would be worse: a hotkey
+/// pressed after the release would run before the drop, and the older drop
+/// would undo it; and a new press would end the wait, losing the drop.
 ///
 /// ## A quick flick
 /// The read in step 2 takes a moment, and a user who flicks a window into a
@@ -136,7 +141,9 @@ import RutaCore
 /// press but the current one is ignored, even one whose release was waiting
 /// for it: a new press means the user has moved on. The same goes for the
 /// dispatcher's answer about a window's size, and for the request itself
-/// (see "Dragged away").
+/// (see "Dragged away"). A snap already asked for is another matter: it's
+/// in the dispatcher's queue, and runs there like a hotkey pressed at the
+/// release.
 struct DragSnapTracker {
     /// Where the current press is.
     enum State: Hashable {
@@ -154,20 +161,13 @@ struct DragSnapTracker {
         case dragging(Drag)
         /// A window Ruta may snap is being dragged with the pointer in a zone.
         case over(SnapZoneHit, Drag)
-        /// The button came up in a zone (the hit found there) while the
-        /// dispatcher's answer about giving the dragged window its own size
-        /// back was still on its way: the drag's size restore is
-        /// ``Drag/SizeRestore/requested(sawResize:)``, and its pointer is
-        /// where the button came up. The answer decides whether the window
-        /// snaps there: see "Let go before the answer" above.
-        case releasedDuringSizeRestore(Drag, on: SnapZoneHit)
         /// The last press dropped a window on a zone, asking for this snap.
         case dropped(WindowSnapRequest)
     }
 
     /// The state's name alone, for tests and diagnostics.
     enum Phase: Hashable, Sendable {
-        case idle, pressed, releasedDuringRead, dragging, over, releasedDuringSizeRestore, dropped
+        case idle, pressed, releasedDuringRead, dragging, over, dropped
     }
 
     /// A press that hasn't become a drag Ruta acts on.
@@ -202,11 +202,10 @@ struct DragSnapTracker {
             case pending
             /// Asked for (``Effect/restoreSize(_:)``), and the answer isn't
             /// back yet. A resize now could be Ruta's or the user's, so it
-            /// doesn't end the drag; `sawResize` notes that one came, for
-            /// when the answer is that Ruta didn't resize the window. A
-            /// release in a zone waits for the answer: see "Let go before
-            /// the answer" above.
-            case requested(sawResize: Bool)
+            /// doesn't end the drag: the answer will tell. A release in a
+            /// zone doesn't wait for it: see "Let go before the answer"
+            /// above.
+            case requested
             /// Ruta resized the window. Its resizes are Ruta's from here on,
             /// so the drag ignores them.
             case given
@@ -244,9 +243,9 @@ struct DragSnapTracker {
         /// window dragged by its title bar never does, unless Ruta is giving
         /// it its own size back.
         case windowResized(WindowID)
-        /// The answer to ``Effect/restoreSize(_:)`` for press `press`:
-        /// whether Ruta resized the window.
-        case restoreSizeFinished(press: Int, didResize: Bool)
+        /// The answer to ``Effect/restoreSize(_:)`` for press `press`: how
+        /// it went.
+        case restoreSizeFinished(press: Int, outcome: RestoreSizeOutcome)
         /// Accessibility reported that a window was minimized or closed: a
         /// window being dragged is gone, so the drag is over.
         case windowMinimizedOrClosed(WindowID)
@@ -299,7 +298,7 @@ struct DragSnapTracker {
         /// report back with ``Input/windowRead(_:)``.
         case readWindow(WindowHit, press: Int)
         /// Give the window being dragged away its own size back, then report
-        /// back with ``Input/restoreSizeFinished(press:didResize:)``.
+        /// back with ``Input/restoreSizeFinished(press:outcome:)``.
         case restoreSize(RestoreSizeRequest)
         /// Snap the dropped window.
         case snap(WindowSnapRequest)
@@ -324,16 +323,11 @@ struct DragSnapTracker {
         case .releasedDuringRead: .releasedDuringRead
         case .dragging: .dragging
         case .over: .over
-        case .releasedDuringSizeRestore: .releasedDuringSizeRestore
         case .dropped: .dropped
         }
     }
 
     /// The zone the dragged window is over, and the window, when there is one.
-    ///
-    /// Nil once the button is up, even while a release in a zone waits for
-    /// the dispatcher's answer: the drag is over, so the preview goes, just
-    /// as it does when a drop's snap waits its turn in the queue.
     var hovered: (hit: SnapZoneHit, window: WindowSnapshot)? {
         guard case .over(let hit, let drag) = state else { return nil }
         return (hit, drag.window)
@@ -344,7 +338,7 @@ struct DragSnapTracker {
     var isDragging: Bool {
         switch state {
         case .dragging, .over: true
-        case .idle, .pressed, .releasedDuringRead, .releasedDuringSizeRestore, .dropped: false
+        case .idle, .pressed, .releasedDuringRead, .dropped: false
         }
     }
 
@@ -358,11 +352,18 @@ struct DragSnapTracker {
         press == pressCount
     }
 
-    /// Forgets the current press, as if the button had come up outside every
-    /// zone. Reads, and answers about a window's size, still on their way
-    /// are ignored when they arrive. (A request for a window's own size that
-    /// was already made still runs: it's for a drag the user is still
-    /// making, just no longer followed.)
+    /// Forgets the current press, however far it has got, and asks for
+    /// nothing more for it: a press, a drag, or a quick flick waiting for
+    /// its read ends with no snap, and with no size given back even if it
+    /// was due one. Reads, and answers about a window's size, still on their
+    /// way are ignored when they arrive.
+    ///
+    /// Whatever was asked for already still runs, since it's in the
+    /// dispatcher's queue: a snap asked for at a release, and a request for
+    /// the window's own size made during the drag (the user is still
+    /// dragging, just no longer followed). The press is still the latest
+    /// (``isLatest(press:)``) until the next one, so that request still
+    /// gives the size back.
     mutating func cancel() {
         state = .idle
     }
@@ -385,8 +386,6 @@ struct DragSnapTracker {
             return handle(input, releasedDuring: press, at: point)
         case .dragging(let drag), .over(_, let drag):
             return handle(input, during: drag)
-        case .releasedDuringSizeRestore(let drag, let hit):
-            return handle(input, releasedOn: hit, awaitingSizeFor: drag)
         }
     }
 
@@ -482,22 +481,21 @@ struct DragSnapTracker {
                 // a drag by the title bar.
                 state = abandon(drag)
             case .requested:
-                // Ruta's or the user's: the answer will tell.
-                drag.sizeRestore = .requested(sawResize: true)
-                state = place(drag)
+                break  // Ruta's or the user's: the answer will tell.
             case .given:
                 break  // Ruta's own resize, reported now or late.
             }
-        case .restoreSizeFinished(let press, let didResize):
-            guard press == drag.press, case .requested(let sawResize) = drag.sizeRestore else { return nil }
-            if didResize {
+        case .restoreSizeFinished(let press, let outcome):
+            guard press == drag.press, drag.sizeRestore == .requested else { return nil }
+            switch outcome {
+            case .resized:
                 drag.sizeRestore = .given
                 state = place(drag)
-            } else if sawResize {
-                // Ruta didn't resize the window, so the resize that came
-                // meanwhile was the user's.
+            case .beingResized:
+                // The dispatcher found the window another size than at the
+                // press: it's being resized by an edge, not dragged.
                 state = abandon(drag)
-            } else {
+            case .declined:
                 // Nothing of Ruta's is coming: the next resize is the user's.
                 drag.sizeRestore = .none
                 state = place(drag)
@@ -510,42 +508,6 @@ struct DragSnapTracker {
             state = place(drag)
         case .windowMoved, .windowRead:
             break  // The window is expected to move; it was read already.
-        }
-        return nil
-    }
-
-    // MARK: Released during the size restore
-
-    /// The button is up in the zone `hit`, so only the dispatcher's answer
-    /// about `drag`'s window matters now, and the resizes that say what a
-    /// decline means: see "Let go before the answer" above.
-    private mutating func handle(
-        _ input: Input, releasedOn hit: SnapZoneHit, awaitingSizeFor drag: Drag
-    ) -> Effect? {
-        var drag = drag
-        switch input {
-        case .pressed:
-            return nil  // Handled in handle(_:).
-        case .windowResized(let id):
-            // Ruta's or the user's, as during the drag: the answer will tell.
-            guard id == drag.window.id else { return nil }
-            drag.sizeRestore = .requested(sawResize: true)
-            state = .releasedDuringSizeRestore(drag, on: hit)
-        case .windowMinimizedOrClosed(let id):
-            // There's no window to snap any more.
-            guard id == drag.window.id else { return nil }
-            state = .idle
-        case .restoreSizeFinished(let press, let didResize):
-            guard press == drag.press, case .requested(let sawResize) = drag.sizeRestore else { return nil }
-            if !didResize && sawResize {
-                // Ruta didn't resize the window, so the resize that came was
-                // the user's: it was being resized by an edge, not dragged.
-                state = .idle
-                return nil
-            }
-            return snap(drag, on: hit)
-        case .dragged, .released, .windowMoved, .windowRead, .displaysRead:
-            break  // The button is up, and the zone was found where it came up.
         }
         return nil
     }
@@ -571,7 +533,7 @@ struct DragSnapTracker {
         var drag = drag
         var effect: Effect?
         if drag.sizeRestore == .pending, drag.isDraggedAway(at: drag.pointer) {
-            drag.sizeRestore = .requested(sawResize: false)
+            drag.sizeRestore = .requested
             effect = .restoreSize(drag.restoreSizeRequest)
         }
         state = place(drag)
@@ -594,30 +556,18 @@ struct DragSnapTracker {
     /// doesn't: the snap gives the window the zone's size, so there's no
     /// size of its own to give back first.
     ///
-    /// In a zone while the dispatcher's answer about the window's size is
-    /// on its way, the snap waits for it: see "Let go before the answer"
-    /// above. Outside every zone nothing waits, since nothing would snap.
+    /// In a zone, the snap is asked for at once, with the press's number,
+    /// even while the dispatcher's answer about the window's size is on its
+    /// way: see "Let go before the answer" above.
     private mutating func drop(_ drag: Drag, at point: CGPoint) -> Effect? {
         guard let hit = drag.zones.hit(at: point, using: hitTest) else {
             state = .idle
             guard drag.sizeRestore == .pending, drag.isDraggedAway(at: point) else { return nil }
             return .restoreSize(drag.restoreSizeRequest)
         }
-        if case .requested = drag.sizeRestore {
-            var drag = drag
-            drag.pointer = point
-            state = .releasedDuringSizeRestore(drag, on: hit)
-            return nil
-        }
-        return snap(drag, on: hit)
-    }
-
-    /// Asks for `drag`'s window to be snapped with the action of the zone
-    /// `hit`, on its display, and ends the press there.
-    private mutating func snap(_ drag: Drag, on hit: SnapZoneHit) -> Effect {
         let request = WindowSnapRequest(
             window: drag.window.id, owner: drag.window.app.pid, action: hit.zone.action, display: hit.display.id,
-            frameBeforeDrag: drag.frameBeforeDrag)
+            frameBeforeDrag: drag.frameBeforeDrag, press: drag.press)
         state = .dropped(request)
         return .snap(request)
     }

@@ -22,18 +22,21 @@ struct DispatcherRestoreSizeTests {
     }
 
     /// The request drag-to-snap makes when window `id`, at `frame`, is
-    /// pressed on its title bar.
-    func request(_ id: UInt32, at frame: CGRect) -> RestoreSizeRequest {
+    /// pressed on its title bar, by press `press` (the first unless a test
+    /// says otherwise).
+    func request(_ id: UInt32, at frame: CGRect, press: Int = 1) -> RestoreSizeRequest {
         RestoreSizeRequest(
-            press: 1, window: WindowID(rawValue: id), owner: F.terminal.pid, frameAtPress: frame,
+            press: press, window: WindowID(rawValue: id), owner: F.terminal.pid, frameAtPress: frame,
             pressPoint: titleBar(of: frame))
     }
 
     /// Asks the dispatcher to give window `id`, pressed at `frame`, its own
     /// size back, as drag-to-snap does while that press is still the
-    /// latest, and returns its answer: whether it resized the window.
-    func restoreSize(_ id: UInt32, at frame: CGRect, in harness: DispatcherHarness) async -> Bool {
-        await harness.restoreSize(request(id, at: frame))
+    /// latest, and returns its answer.
+    func restoreSize(
+        _ id: UInt32, at frame: CGRect, press: Int = 1, in harness: DispatcherHarness
+    ) async -> RestoreSizeOutcome {
+        await harness.restoreSize(request(id, at: frame, press: press))
     }
 
     /// Snaps window 1 to the left half, and returns where it was before and
@@ -48,7 +51,7 @@ struct DispatcherRestoreSizeTests {
     /// size back, and returns the window's size afterwards, or nil when the
     /// dispatcher said it left the window alone.
     func sizeAfterDraggingAway(_ id: UInt32, at frame: CGRect, in harness: DispatcherHarness) async -> CGSize? {
-        guard await restoreSize(id, at: frame, in: harness) else { return nil }
+        guard await restoreSize(id, at: frame, in: harness) == .resized else { return nil }
         return harness.desktop.frame(of: id)?.size
     }
 
@@ -136,7 +139,7 @@ struct DispatcherRestoreSizeTests {
         #expect(harness.desktop.frame(of: 1) == larger)
 
         #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: larger))
-        #expect(!(await restoreSize(1, at: larger, in: harness)))
+        #expect(await restoreSize(1, at: larger, in: harness) == .declined)
         #expect(harness.desktop.frame(of: 1) == larger)
     }
 
@@ -150,7 +153,7 @@ struct DispatcherRestoreSizeTests {
         // The trade-off for never taking away a size the user chose: the
         // left half is Ruta's, but after Undo it's kept like the user's.
         #expect(!harness.dispatcher.shouldRestoreSize(for: first, at: snapped))
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .declined)
         #expect(harness.desktop.frame(of: 1) == snapped)
         // Restore still knows the way home: Undo continued the streak.
         _ = try await harness.applied(.restore)
@@ -178,7 +181,7 @@ struct DispatcherRestoreSizeTests {
         let dragged = snapped.offsetBy(dx: 150, dy: 60)
         harness.desktop.move(1, to: dragged)
         let pointer = CGPoint(x: press.x + 150, y: press.y + 60)
-        #expect(await restoreSize(1, at: snapped, in: harness))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .resized)
 
         let frame = try #require(harness.desktop.frame(of: 1))
         #expect(frame.size == original.size)
@@ -224,7 +227,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         let (_, snapped) = try await snapLeft(harness)
         harness.desktop.move(1, to: snapped.offsetBy(dx: 150, dy: 60))
-        #expect(await restoreSize(1, at: snapped, in: harness))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .resized)
 
         // Had the resize been remembered, Restore would undo it, and Undo
         // would find the window right where the resize left it.
@@ -237,7 +240,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         let (original, snapped) = try await snapLeft(harness)
         harness.desktop.move(1, to: snapped.offsetBy(dx: 150, dy: 60))
-        #expect(await restoreSize(1, at: snapped, in: harness))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .resized)
 
         // Dragged on to the right edge and dropped there. Drag-to-snap
         // remembers the frame at the press, where the snap left it.
@@ -256,7 +259,7 @@ struct DispatcherRestoreSizeTests {
     func freshCycle() async throws {
         let harness = await harness()
         let (_, snapped) = try await snapLeft(harness)
-        #expect(await restoreSize(1, at: snapped, in: harness))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .resized)
         // The resize publishes no result, so the next one is this press's.
         // The window is no longer where the half left it, so it's ½ again,
         // not ⅔.
@@ -273,7 +276,7 @@ struct DispatcherRestoreSizeTests {
         // first and runs first.
         harness.dispatcher.submit(.snap(.rightHalf))
         let applies = applyCount(harness)
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .declined)
         _ = try await harness.nextResult()
         let right = try #require(harness.desktop.frame(of: 1))
         // The hotkey's snap was the only move.
@@ -290,7 +293,7 @@ struct DispatcherRestoreSizeTests {
         let resizing = CGRect(x: snapped.minX, y: snapped.minY, width: snapped.width - 200, height: snapped.height)
         harness.desktop.move(1, to: resizing)
         let applies = applyCount(harness)
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .beingResized)
         #expect(harness.desktop.frame(of: 1) == resizing)
         #expect(applyCount(harness) == applies)
     }
@@ -304,7 +307,7 @@ struct DispatcherRestoreSizeTests {
         let resizing = CGRect(x: snapped.minX, y: snapped.minY, width: snapped.width - 1, height: snapped.height)
         harness.desktop.move(1, to: resizing)
         let applies = applyCount(harness)
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .beingResized)
         #expect(harness.desktop.frame(of: 1) == resizing)
         #expect(applyCount(harness) == applies)
     }
@@ -315,7 +318,7 @@ struct DispatcherRestoreSizeTests {
         let (_, snapped) = try await snapLeft(harness)
         harness.desktop.close(1)
         let applies = applyCount(harness)
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .declined)
         #expect(applyCount(harness) == applies)
     }
 
@@ -324,7 +327,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         let (_, snapped) = try await snapLeft(harness)
         harness.configuration.update { $0.ignoredBundleIDs = [F.terminal.bundleID ?? ""] }
-        #expect(!(await restoreSize(1, at: snapped, in: harness)))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .declined)
         #expect(harness.desktop.frame(of: 1) == snapped)
     }
 
@@ -335,7 +338,7 @@ struct DispatcherRestoreSizeTests {
         let harness = await harness()
         let (original, snapped) = try await snapLeft(harness)
         let asked = PressQuestions(answeringYes: 2)
-        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest))
+        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .resized)
         #expect(asked.presses == [1, 1])
         #expect(harness.desktop.frame(of: 1)?.size == original.size)
     }
@@ -346,7 +349,7 @@ struct DispatcherRestoreSizeTests {
         let (_, snapped) = try await snapLeft(harness)
         let applies = applyCount(harness)
         let asked = PressQuestions(answeringYes: 0)
-        #expect(!(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest)))
+        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .declined)
         #expect(asked.presses == [1])
         #expect(harness.desktop.frame(of: 1) == snapped)
         #expect(applyCount(harness) == applies)
@@ -358,24 +361,120 @@ struct DispatcherRestoreSizeTests {
         let (_, snapped) = try await snapLeft(harness)
         let applies = applyCount(harness)
         let asked = PressQuestions(answeringYes: 1)
-        #expect(!(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest)))
+        #expect(await harness.restoreSize(request(1, at: snapped), isLatestPress: asked.isLatest) == .declined)
         #expect(asked.presses == [1, 1])
         #expect(harness.desktop.frame(of: 1) == snapped)
         #expect(applyCount(harness) == applies)
+    }
+
+    // MARK: A drop that was a resize
+
+    /// The drop drag-to-snap asks for when press `press` lets window 1,
+    /// pressed at `frame`, go on the right edge.
+    func rightEdgeDrop(press: Int?, pressedAt frame: CGRect) -> WindowSnapRequest {
+        WindowSnapRequest(
+            window: first, owner: F.terminal.pid, action: .rightHalf, display: F.mainDisplay.id, frameBeforeDrag: frame,
+            press: press)
+    }
+
+    /// Snaps window 1 to the left half, then has the user pull its right
+    /// edge in, so a request for press 1 finds it being resized. Returns
+    /// where the snap left it and the size the user is pulling it to.
+    func snapThenResize(_ harness: DispatcherHarness) async throws -> (snapped: CGRect, resizing: CGRect) {
+        let (_, snapped) = try await snapLeft(harness)
+        let resizing = CGRect(x: snapped.minX, y: snapped.minY, width: snapped.width - 200, height: snapped.height)
+        harness.desktop.move(1, to: resizing)
+        return (snapped, resizing)
+    }
+
+    @Test("A drop whose press was found being resized leaves the window as the user left it, without a sound")
+    func dropOfPressBeingResized() async throws {
+        let harness = await harness()
+        let (snapped, resizing) = try await snapThenResize(harness)
+        #expect(await restoreSize(1, at: snapped, in: harness) == .beingResized)
+
+        let applies = applyCount(harness)
+        let result = try await harness.drop(rightEdgeDrop(press: 1, pressedAt: snapped))
+        #expect(result == CommandResult(command: .snap(.rightHalf), outcome: .nothingToDo(.windowBeingResized)))
+        #expect(result.outcome.feedback == .silent)
+        #expect(harness.desktop.frame(of: 1) == resizing)
+        #expect(applyCount(harness) == applies)
+    }
+
+    @Test("Only that press's drop is skipped: a later press's drop, or a snap that's not a drag, still snaps")
+    func otherDropsUnaffected() async throws {
+        let harness = await harness()
+        let (snapped, resizing) = try await snapThenResize(harness)
+        #expect(await restoreSize(1, at: snapped, in: harness) == .beingResized)
+
+        // The next press drags the window by its title bar to the right
+        // edge, with no size to get back: its drop snaps.
+        guard case .applied = try await harness.drop(rightEdgeDrop(press: 2, pressedAt: resizing)).outcome else {
+            Issue.record("The next press's drop didn't snap")
+            return
+        }
+        // A snap request with no press is no drag at all.
+        guard case .applied = try await harness.drop(rightEdgeDrop(press: nil, pressedAt: resizing)).outcome else {
+            Issue.record("A snap with no press didn't snap")
+            return
+        }
+    }
+
+    @Test("Declined for another reason, a hotkey that resized the window first: the drop still snaps")
+    func otherDeclineStillDrops() async throws {
+        let harness = await harness()
+        let (_, snapped) = try await snapLeft(harness)
+        // The user pressed Ctrl+Opt+Return just as the drag began. It runs
+        // first, and makes the window another size than at the press, but
+        // the request checks the streak first: the window is no longer
+        // where Ruta left it at the press, so it declines for that.
+        harness.dispatcher.submit(.snap(.maximize))
+        #expect(await restoreSize(1, at: snapped, in: harness) == .declined)
+        _ = try await harness.nextResult()
+
+        let result = try await harness.drop(rightEdgeDrop(press: 1, pressedAt: snapped))
+        guard case .applied = result.outcome else {
+            Issue.record("Expected the drop to snap, got \(result.outcome)")
+            return
+        }
+        let rightHalf = SnapPlanner(gaps: GapOptions(), options: SnapOptions())
+            .frame(for: .rightHalf, variant: 0, window: snapped, on: F.mainDisplay)
+        #expect(harness.desktop.frame(of: 1) == rightHalf)
+    }
+
+    @Test("Only the latest press found being resized is remembered, so the memory never grows")
+    func remembersLatestPressOnly() async throws {
+        let harness = await harness()
+        let (snapped, _) = try await snapThenResize(harness)
+        // Two presses in a row found the window being resized, the first let
+        // go away from every zone, so it has no drop.
+        #expect(await restoreSize(1, at: snapped, press: 1, in: harness) == .beingResized)
+        #expect(await restoreSize(1, at: snapped, press: 2, in: harness) == .beingResized)
+
+        // Drag-to-snap never queues a press's drop after a later press's
+        // request, so an earlier press's verdict can't matter by now, and is
+        // forgotten: had press 1 a drop this late, it would snap.
+        let late = try await harness.drop(rightEdgeDrop(press: 1, pressedAt: snapped))
+        guard case .applied = late.outcome else {
+            Issue.record("Expected press 1 to be forgotten, got \(late.outcome)")
+            return
+        }
+        // The latest press's is remembered.
+        let latest = try await harness.drop(rightEdgeDrop(press: 2, pressedAt: snapped))
+        #expect(latest.outcome == .nothingToDo(.windowBeingResized))
     }
 }
 
 extension DispatcherHarness {
     /// Asks the dispatcher to give the window `request` names its own size
-    /// back, and returns its answer, once the request has run: whether it
-    /// resized the window.
+    /// back, and returns its answer, once the request has run.
     ///
     /// - Parameter isLatestPress: Drag-to-snap's answer to whether the
     ///   request's press is still the latest; yes unless a test says
     ///   otherwise.
     func restoreSize(
         _ request: RestoreSizeRequest, isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool = { _ in true }
-    ) async -> Bool {
+    ) async -> RestoreSizeOutcome {
         // The dispatcher answers through a closure; a continuation turns
         // that into a value to await.
         await withCheckedContinuation { reply in

@@ -204,7 +204,7 @@ struct DragSnapTrackerTests {
         _ = tracker.handle(.dragged(to: leftEdge))
         let expected = WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-            frameBeforeDrag: pressed.frame)
+            frameBeforeDrag: pressed.frame, press: 1)
         #expect(tracker.handle(.released(at: leftEdge)) == .snap(expected))
         #expect(tracker.state == .dropped(expected))
     }
@@ -313,13 +313,13 @@ struct DragSnapTrackerTests {
     var leftHalfDrop: WindowSnapRequest {
         WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-            frameBeforeDrag: pressed.frame)
+            frameBeforeDrag: pressed.frame, press: 1)
     }
 
     @Test("Once Ruta has resized the window, its resizes are ignored for the rest of the drag")
     func resizesAfterGiven() {
         var tracker = trackerRestoring()
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: .resized)) == nil)
         #expect(tracker.phase == .dragging)
         // Accessibility can report Ruta's resize after the answer, or twice.
         _ = tracker.handle(.windowResized(pressed.id))
@@ -329,32 +329,49 @@ struct DragSnapTrackerTests {
         #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
     }
 
-    @Test("A resize while the answer is on its way, then a decline: the resize was the user's, and the drag ends")
-    func resizeThenDecline() {
-        var tracker = trackerRestoring()
-        _ = tracker.handle(.dragged(to: leftEdge))
-        _ = tracker.handle(.windowResized(pressed.id))
-        // It could have been Ruta's: the drag waits for the answer.
-        #expect(tracker.phase == .over)
-        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
-        #expect(tracker.phase == .pressed)
-        #expect(tracker.hovered == nil)
-        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    @Test("Found being resized: the drag ends at once, preview and all, whether or not a resize was reported")
+    func beingResizedEndsDrag() {
+        for isResizeReported in [false, true] {
+            var tracker = trackerRestoring()
+            _ = tracker.handle(.dragged(to: leftEdge))
+            if isResizeReported {
+                _ = tracker.handle(.windowResized(pressed.id))
+                // It could have been Ruta's: the drag waits for the answer.
+                #expect(tracker.phase == .over)
+            }
+            _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .beingResized))
+            #expect(tracker.phase == .pressed)
+            #expect(tracker.hovered == nil)
+            #expect(tracker.handle(.released(at: leftEdge)) == nil)
+        }
     }
 
     @Test("A resize while the answer is on its way, then Ruta's resize: the drag carries on")
     func resizeThenGiven() {
         var tracker = trackerRestoring()
         _ = tracker.handle(.windowResized(pressed.id))
-        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: true))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .resized))
         _ = tracker.handle(.dragged(to: leftEdge))
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
+    }
+
+    @Test("Declined for another reason after a resize came: the decline says nothing about the press, so it carries on")
+    func resizeThenOtherDecline() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        // A hotkey snapped the window as the drag began, and Accessibility
+        // reported that resize; the dispatcher then found the window no
+        // longer where Ruta left it.
+        _ = tracker.handle(.windowResized(pressed.id))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .declined))
+        #expect(tracker.phase == .over)
         #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
     }
 
     @Test("Declined with no resize meanwhile: the drag carries on, and the next resize ends it")
     func declineThenResize() {
         var tracker = trackerRestoring()
-        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .declined))
         #expect(tracker.phase == .dragging)
         _ = tracker.handle(.dragged(to: leftEdge))
         #expect(tracker.phase == .over)
@@ -366,7 +383,7 @@ struct DragSnapTrackerTests {
     @Test("Declined, and never resized: the window drops on a zone as usual")
     func declineThenDrop() {
         var tracker = trackerRestoring()
-        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: false))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .declined))
         _ = tracker.handle(.dragged(to: leftEdge))
         #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
     }
@@ -382,18 +399,18 @@ struct DragSnapTrackerTests {
         _ = tracker.handle(.windowMoved(pressed.id))
         _ = tracker.handle(.windowRead(.init(press: 2, window: moved, zones: zones, restoresSize: true)))
         _ = tracker.handle(.windowResized(pressed.id))
-        // The first press's decline says nothing about this one.
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
+        // The first press's answer says nothing about this one.
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: .beingResized)) == nil)
         #expect(tracker.phase == .dragging)
         // Its own answer does.
-        _ = tracker.handle(.restoreSizeFinished(press: 2, didResize: false))
+        _ = tracker.handle(.restoreSizeFinished(press: 2, outcome: .beingResized))
         #expect(tracker.phase == .pressed)
     }
 
     @Test("Without a size asked for, an answer changes nothing")
     func answerWithoutRequest() {
         var tracker = trackerPending()
-        _ = tracker.handle(.restoreSizeFinished(press: 1, didResize: true))
+        _ = tracker.handle(.restoreSizeFinished(press: 1, outcome: .resized))
         // Still the user's resize: nothing of Ruta's was asked for.
         _ = tracker.handle(.windowResized(pressed.id))
         #expect(tracker.phase == .pressed)
@@ -409,12 +426,11 @@ struct DragSnapTrackerTests {
         _ = tracker.handle(.windowResized(pressed.id))
         #expect(tracker.phase == .over)
 
-        // Let go before the answer, the drop waits for it.
-        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+        // Let go before the answer, the drop is asked for at once.
         let expected = WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-            frameBeforeDrag: pressed.frame)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == .snap(expected))
+            frameBeforeDrag: pressed.frame, press: 1)
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(expected))
     }
 
     @Test("Minimizing or closing the window still ends a drag that's getting its size back")
@@ -443,140 +459,53 @@ struct DragSnapTrackerTests {
         #expect(tracker.handle(.released(at: middle)) == nil)
         #expect(tracker.phase == .idle)
         // The answer, when it comes, changes nothing.
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: .beingResized)) == nil)
         #expect(tracker.phase == .idle)
     }
 
     // MARK: Let go before the answer
 
-    /// A tracker whose drag asked for the window's own size, then was let
-    /// go on the left edge before the answer came: the release waits.
-    func trackerReleasedBeforeAnswer() -> DragSnapTracker {
+    @Test("Let go in a zone before the answer, the snap is asked for at once, and no answer takes it back")
+    func releaseBeforeAnswer() {
+        for outcome in [RestoreSizeOutcome.resized, .beingResized, .declined] {
+            var tracker = trackerRestoring()
+            _ = tracker.handle(.dragged(to: leftEdge))
+            // Ruta's resize, or the user's: the drag can't tell yet.
+            _ = tracker.handle(.windowResized(pressed.id))
+            #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
+            #expect(tracker.state == .dropped(leftHalfDrop))
+            #expect(tracker.hovered == nil)
+            // The drop carries the press's number, so the dispatcher can
+            // skip it if it finds the press was a resize: the tracker has
+            // nothing more to do.
+            #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: outcome)) == nil, "\(outcome)")
+            #expect(tracker.state == .dropped(leftHalfDrop))
+        }
+    }
+
+    @Test("Pressed again before the answer, the drop already asked for stands, and the answer is ignored")
+    func pressAgainAfterDrop() {
         var tracker = trackerRestoring()
         _ = tracker.handle(.dragged(to: leftEdge))
-        #expect(tracker.handle(.released(at: leftEdge)) == nil)
-        return tracker
-    }
-
-    @Test("Let go in a zone before the answer, the release waits for it, with the preview gone")
-    func releaseWaitsForAnswer() {
-        let tracker = trackerReleasedBeforeAnswer()
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-        #expect(tracker.hovered == nil)
-        #expect(!tracker.isDragging)
-    }
-
-    @Test("Ruta resized the window: the waiting release snaps it to the zone")
-    func waitingReleaseGiven() {
-        var tracker = trackerReleasedBeforeAnswer()
-        // Ruta's resize, reported before the answer, could have been
-        // anyone's; the answer says it was Ruta's.
-        _ = tracker.handle(.windowResized(pressed.id))
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == .snap(leftHalfDrop))
-        #expect(tracker.state == .dropped(leftHalfDrop))
-    }
-
-    @Test("A resize before the release, then a decline: the resize was the user's, and nothing snaps")
-    func resizeThenReleaseThenDecline() {
-        var tracker = trackerRestoring()
-        _ = tracker.handle(.dragged(to: leftEdge))
-        _ = tracker.handle(.windowResized(pressed.id))
-        #expect(tracker.handle(.released(at: leftEdge)) == nil)
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
-        #expect(tracker.phase == .idle)
-    }
-
-    @Test("A resize while the release waits, then a decline: nothing snaps")
-    func resizeWhileWaitingThenDecline() {
-        var tracker = trackerReleasedBeforeAnswer()
-        // Another window's resize says nothing about this one.
-        _ = tracker.handle(.windowResized(WindowID(rawValue: 99)))
-        #expect(tracker.handle(.windowResized(pressed.id)) == nil)
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == nil)
-        #expect(tracker.phase == .idle)
-    }
-
-    @Test("Declined with no resize: the decline had another cause, and the window snaps to the zone")
-    func waitingReleaseDeclinedWithoutResize() {
-        var tracker = trackerReleasedBeforeAnswer()
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: false)) == .snap(leftHalfDrop))
-        #expect(tracker.state == .dropped(leftHalfDrop))
-    }
-
-    @Test("While the release waits, an answer for another press is ignored")
-    func waitingReleaseIgnoresOtherPress() {
-        var tracker = trackerRestoring()
-        // Let go away from every zone: the first press ends, its answer still on its way.
-        _ = tracker.handle(.released(at: middle))
-        // Pressed again, dragged away, and let go on the left edge, then a
-        // resize comes.
-        _ = tracker.handle(.pressed(at: titleBar, on: pressed))
-        _ = tracker.handle(.dragged(to: middle))
-        _ = tracker.handle(.windowMoved(pressed.id))
-        _ = tracker.handle(.windowRead(.init(press: 2, window: moved, zones: zones, restoresSize: true)))
-        _ = tracker.handle(.dragged(to: leftEdge))
-        _ = tracker.handle(.released(at: leftEdge))
-        _ = tracker.handle(.windowResized(pressed.id))
-        // The first press's resize says nothing about the one this press saw.
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-        // This press's own decline does: the resize was the user's.
-        #expect(tracker.handle(.restoreSizeFinished(press: 2, didResize: false)) == nil)
-        #expect(tracker.phase == .idle)
-    }
-
-    @Test("Minimizing or closing the window while the release waits ends the press")
-    func minimizeWhileWaiting() {
-        var tracker = trackerReleasedBeforeAnswer()
-        // Another window's doesn't.
-        _ = tracker.handle(.windowMinimizedOrClosed(WindowID(rawValue: 99)))
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-        _ = tracker.handle(.windowMinimizedOrClosed(pressed.id))
-        #expect(tracker.phase == .idle)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
-        #expect(tracker.phase == .idle)
-    }
-
-    @Test("A new press while the release waits starts over, and the old answer is ignored")
-    func newPressWhileWaiting() {
-        var tracker = trackerReleasedBeforeAnswer()
+        #expect(tracker.handle(.released(at: leftEdge)) == .snap(leftHalfDrop))
         _ = tracker.handle(.pressed(at: middle, on: nil))
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: .resized)) == nil)
         #expect(tracker.phase == .pressed)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
-        #expect(tracker.phase == .pressed)
+        #expect(!tracker.isLatest(press: 1))
     }
 
-    @Test("The zone found at the release stands while it waits, whatever the displays or the pointer do")
-    func waitingReleaseKeepsZone() {
-        var tracker = trackerRestoring()
-        let rightEdgeOfMain = CGPoint(x: 1919, y: 540)
-        _ = tracker.handle(.dragged(to: rightEdgeOfMain))
-        _ = tracker.handle(.released(at: rightEdgeOfMain))
-        // A display plugged in to the right: that edge would no longer be a
-        // zone (see displaysChangeMidDrag), but the release was there.
-        #expect(tracker.handle(.displaysRead(ScreenLayout(displays: [F.mainDisplay, F.sideDisplay]))) == nil)
-        #expect(tracker.handle(.dragged(to: middle)) == nil)
-        #expect(tracker.handle(.released(at: middle)) == nil)
-        #expect(tracker.handle(.windowMoved(pressed.id)) == nil)
-        #expect(tracker.phase == .releasedDuringSizeRestore)
-
-        guard case .snap(let request) = tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) else {
+    @Test("Each drop carries the number of the press that made it")
+    func dropsCarryTheirPress() {
+        var tracker = trackerDragging()
+        _ = tracker.handle(.released(at: leftEdge))
+        _ = tracker.handle(.pressed(at: titleBar, on: pressed))
+        _ = tracker.handle(.windowMoved(pressed.id))
+        _ = tracker.handle(.windowRead(.init(press: 2, window: moved, zones: zones)))
+        guard case .snap(let request) = tracker.handle(.released(at: leftEdge)) else {
             Issue.record("No snap")
             return
         }
-        #expect(request.action == .rightHalf)
-        #expect(request.display == F.mainDisplay.id)
-    }
-
-    @Test("Cancelling forgets a release waiting for its answer")
-    func cancelWaitingRelease() {
-        var tracker = trackerReleasedBeforeAnswer()
-        tracker.cancel()
-        #expect(tracker.phase == .idle)
-        #expect(tracker.handle(.restoreSizeFinished(press: 1, didResize: true)) == nil)
-        #expect(tracker.phase == .idle)
+        #expect(request.press == 2)
     }
 
     // MARK: Dragged away: how far
@@ -676,7 +605,7 @@ struct DragSnapTrackerTests {
         let effect = tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones, restoresSize: true)))
         let expected = WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-            frameBeforeDrag: pressed.frame)
+            frameBeforeDrag: pressed.frame, press: 1)
         #expect(effect == .snap(expected))
         #expect(tracker.state == .dropped(expected))
     }
@@ -690,7 +619,7 @@ struct DragSnapTrackerTests {
 
         let expected = WindowSnapRequest(
             window: pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-            frameBeforeDrag: pressed.frame)
+            frameBeforeDrag: pressed.frame, press: 1)
         #expect(tracker.handle(.windowRead(.init(press: 1, window: moved, zones: zones))) == .snap(expected))
         #expect(tracker.state == .dropped(expected))
     }
@@ -781,5 +710,17 @@ struct DragSnapTrackerTests {
         tracker.cancel()
         #expect(tracker.phase == .idle)
         #expect(tracker.handle(.released(at: leftEdge)) == nil)
+    }
+
+    @Test("Cancelling a drag getting its size back ignores the answer, though the request still counts as the latest")
+    func cancelRestoringDrag() {
+        var tracker = trackerRestoring()
+        _ = tracker.handle(.dragged(to: leftEdge))
+        tracker.cancel()
+        #expect(tracker.handle(.restoreSizeFinished(press: 1, outcome: .resized)) == nil)
+        #expect(tracker.phase == .idle)
+        #expect(tracker.handle(.released(at: leftEdge)) == nil)
+        // The request was already made, for a drag the user is still making.
+        #expect(tracker.isLatest(press: 1))
     }
 }

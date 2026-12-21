@@ -24,16 +24,15 @@ final class RestoreRecorder {
     private(set) var requests: [RestoreSizeRequest] = []
     /// Each window and frame drag-to-snap asked about.
     private(set) var questions: [(window: WindowID, frame: CGRect)] = []
-    /// Whether each request resized its window, in the order the answers
-    /// came back.
-    private(set) var answers: [Bool] = []
+    /// How each request went, in the order the answers came back.
+    private(set) var answers: [RestoreSizeOutcome] = []
 
     func record(_ request: RestoreSizeRequest) {
         requests.append(request)
     }
 
-    func recordAnswer(_ didResize: Bool) {
-        answers.append(didResize)
+    func recordAnswer(_ outcome: RestoreSizeOutcome) {
+        answers.append(outcome)
     }
 
     func recordQuestion(_ window: WindowID, at frame: CGRect) {
@@ -98,17 +97,17 @@ final class DragToSnapHarness {
             },
             restoreSize: { request, isLatestPress, answer in
                 restores.record(request)
-                let reply: @MainActor @Sendable (Bool) -> Void = { didResize in
+                let reply: @MainActor @Sendable (RestoreSizeOutcome) -> Void = { outcome in
                     // Recorded just before drag-to-snap hears the answer,
                     // with nothing in between: a test that waits for it
                     // sees the answer handled.
-                    restores.recordAnswer(didResize)
-                    answer(didResize)
+                    restores.recordAnswer(outcome)
+                    answer(outcome)
                 }
                 guard let dispatcher else {
                     // Answered as if Ruta resized the window, once this has
                     // returned, as the dispatcher's queue answers.
-                    Task { reply(true) }
+                    Task { reply(.resized) }
                     return
                 }
                 dispatcher.restoreSize(request, isLatestPress: isLatestPress, answer: reply)
@@ -301,7 +300,7 @@ struct DragToSnapTests {
             harness.drops.requests == [
                 WindowSnapRequest(
                     window: Self.pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-                    frameBeforeDrag: Self.windowFrame)
+                    frameBeforeDrag: Self.windowFrame, press: 1)
             ])
         #expect(harness.dragToSnap.preview == nil)
         #expect(harness.dragToSnap.phase == .dropped)
@@ -372,7 +371,7 @@ struct DragToSnapTests {
             harness.drops.requests == [
                 WindowSnapRequest(
                     window: Self.pressed.id, owner: F.terminal.pid, action: .leftHalf, display: F.mainDisplay.id,
-                    frameBeforeDrag: Self.windowFrame)
+                    frameBeforeDrag: Self.windowFrame, press: 1)
             ])
         #expect(harness.dragToSnap.phase == .dropped)
     }
@@ -556,7 +555,7 @@ struct DragToSnapTests {
 
         // The user drags it away by its title bar: it gets its own size back.
         await harness.startDragging(at: CGPoint(x: snapped.midX, y: snapped.minY + 10))
-        await waitUntil { [restores = harness.restores] in restores.answers == [true] }
+        await waitUntil { [restores = harness.restores] in restores.answers == [.resized] }
         #expect(harness.desktop.frame(of: 1)?.size == Self.windowFrame.size)
         // Accessibility reports Ruta's resize after the answer; the drag
         // carries on.
@@ -579,10 +578,18 @@ struct DragToSnapTests {
     /// A harness whose dispatcher has snapped the window with `action` (the
     /// right half unless a test says otherwise), pressed on where it went,
     /// with the queue held by `gate` so whatever drag-to-snap asks for waits.
+    ///
+    /// - Parameters:
+    ///   - desktop: The desktop, with one window unless a test says
+    ///     otherwise.
+    ///   - windows: Reads the dragged window for drag-to-snap; `desktop`
+    ///     itself unless a test needs to hold the read. The dispatcher
+    ///     always reads `desktop`.
     func snappedHarness(
-        to action: SnapAction = .rightHalf, heldBy gate: QueueGate
+        on desktop: FakeDesktop = FakeDesktop(windows: F.cascade(1)), to action: SnapAction = .rightHalf,
+        heldBy gate: QueueGate, windows: (any WindowProviding)? = nil
     ) async throws -> (DragToSnapHarness, snapped: CGRect) {
-        let harness = await DragToSnapHarness(FakeDesktop(windows: F.cascade(1)), pressing: nil, snapsDrops: true)
+        let harness = await DragToSnapHarness(desktop, pressing: nil, windows: windows, snapsDrops: true)
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.isWatching }
         let dispatcher = try #require(harness.dispatcher)
         var results = dispatcher.results().makeAsyncIterator()
@@ -594,8 +601,13 @@ struct DragToSnapTests {
         return (harness, snapped)
     }
 
-    @Test("Declined because the window is being resized: a resize reported late ends the drag, and nothing snaps")
-    func declinedThenResized() async throws {
+    /// The point on `frame`'s title bar where the tests grab a window.
+    func titleBar(of frame: CGRect) -> CGPoint {
+        CGPoint(x: frame.midX, y: frame.minY + 10)
+    }
+
+    @Test("Found being resized while the drag is under way: the drag ends at once, preview and all, and nothing snaps")
+    func beingResizedEndsDrag() async throws {
         // A slow command holds the queue, so the request waits behind it.
         let gate = QueueGate()
         let (harness, snapped) = try await snappedHarness(heldBy: gate)
@@ -605,32 +617,33 @@ struct DragToSnapTests {
         // it looks like a drag, and asks for the window's own size.
         await harness.startDragging(at: CGPoint(x: snapped.midX, y: snapped.minY))
         await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
+        let topEdge = CGPoint(x: 960, y: 0)
+        harness.mouse.send(.dragged(topEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
 
         // By the time the request runs, the window is taller: the dispatcher
-        // sees it's being resized, and declines.
+        // sees it's being resized. The drag ends then, before the app has
+        // reported the resize.
         let resizing = CGRect(x: snapped.minX, y: snapped.minY - 40, width: snapped.width, height: snapped.height + 40)
         harness.desktop.move(1, to: resizing)
         gate.open()
-        await waitUntil { [restores = harness.restores] in restores.answers == [false] }
+        await waitUntil { [restores = harness.restores] in restores.answers == [.beingResized] }
+        #expect(harness.dragToSnap.phase == .pressed)
+        #expect(harness.dragToSnap.preview == nil)
 
-        // The app reports the resize: the user's, so the drag ends.
-        harness.events.send(.windowResized(Self.pressed.id))
-        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
-
-        // Pulled on up to the top edge and let go there: nothing snaps.
-        let topEdge = CGPoint(x: 960, y: 0)
-        harness.mouse.send(.dragged(topEdge))
+        // Let go on the top edge: nothing snaps.
         harness.mouse.send(.released(topEdge))
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
         #expect(harness.drops.requests.isEmpty)
         #expect(harness.desktop.frame(of: 1) == resizing)
     }
 
-    @Test("Let go on a zone before the answer: a window being resized by an edge waits, and isn't snapped there")
-    func releasedOnZoneBeforeDecline() async throws {
+    @Test("Let go on a zone before the answer: a window being resized by an edge is left as the user left it")
+    func releasedOnZoneWhileBeingResized() async throws {
         // A slow command holds the queue, so the request waits behind it.
         let gate = QueueGate()
         let (harness, snapped) = try await snappedHarness(to: .bottomRight, heldBy: gate)
+        var results = try #require(harness.dispatcher).results().makeAsyncIterator()
 
         // The user grabs the left edge and pulls it left. The app reports the
         // move first, and the read still finds the size from the press, so
@@ -649,30 +662,159 @@ struct DragToSnapTests {
         harness.events.send(.windowResized(Self.pressed.id))
 
         // Pulled on to the screen's left edge, where the left half shows,
-        // and let go there before the request has run.
+        // and let go there before the request has run. The snap is asked
+        // for at once, and queued behind the request.
         harness.mouse.send(.dragged(Self.leftEdge))
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview?.zone == .leftEdge }
         harness.mouse.send(.released(Self.leftEdge))
-        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .releasedDuringSizeRestore }
-        // No snap asked for yet: it would queue behind the request and run
-        // whatever the answer.
-        #expect(harness.drops.requests.isEmpty)
+        await waitUntil { [drops = harness.drops] in !drops.requests.isEmpty }
+        #expect(harness.drops.requests.map(\.press) == [1])
+        #expect(harness.dragToSnap.phase == .dropped)
         #expect(harness.dragToSnap.preview == nil)
 
-        // The request runs, finds the window another size than at the
-        // press, and declines: the resize was the user's, so nothing snaps.
+        // The request runs first, and finds the window another size than at
+        // the press: it's being resized. So the drop leaves it where the
+        // user left it, without a sound.
         gate.open()
-        await waitUntil { [restores = harness.restores] in restores.answers == [false] }
-        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
-        #expect(harness.drops.requests.isEmpty)
+        let result = try #require(await results.next(isolation: #isolation))
+        #expect(result == CommandResult(command: .snap(.leftHalf), outcome: .nothingToDo(.windowBeingResized)))
+        #expect(result.outcome.feedback == .silent)
+        #expect(harness.restores.answers == [.beingResized])
         #expect(harness.desktop.frame(of: 1) == resized)
+    }
+
+    @Test("The size request is queued ahead of the drop, even when the release is handled right after asking")
+    func requestQueuedBeforeDrop() async throws {
+        let gate = QueueGate()
+        let desktop = FakeDesktop(windows: F.cascade(1))
+        let slowReads = HeldWindowReads(desktop)
+        let (harness, snapped) = try await snappedHarness(
+            on: desktop, to: .bottomRight, heldBy: gate, windows: slowReads)
+        var results = try #require(harness.dispatcher).results().makeAsyncIterator()
+        let readStarts = slowReads.readStartEvents()
+
+        // The user grabs the left edge, in an app that reports the move
+        // before the resize, and pulls it to the screen's left edge while
+        // drag-to-snap is still reading the window.
+        let leftEdgeOfWindow = CGPoint(x: snapped.minX, y: snapped.midY)
+        harness.mouse.send(.pressed(leftEdgeOfWindow))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
+        harness.mouse.send(.dragged(Self.leftEdge))
+        harness.events.send(.windowMoved(Self.pressed.id))
+        for await _ in readStarts { break }
+
+        // The read comes back, and the release is right behind it: the main
+        // actor runs the read's report first, which confirms the drag and
+        // asks for the size, then the release, which asks for the snap. A
+        // request that waited for a task of its own to start would reach the
+        // queue only after the drop.
+        slowReads.letReadsGo()
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in !drops.requests.isEmpty }
+        #expect(harness.restores.requests.count == 1)
+
+        // By the time the queue moves on, the window is another size.
+        let resized = CGRect(x: 0, y: snapped.minY, width: snapped.maxX, height: snapped.height)
+        harness.desktop.move(1, to: resized)
+
+        // The request runs first, so the drop knows the press was a resize.
+        gate.open()
+        let result = try #require(await results.next(isolation: #isolation))
+        #expect(result.outcome == .nothingToDo(.windowBeingResized))
+        #expect(harness.restores.answers == [.beingResized])
+        #expect(harness.desktop.frame(of: 1) == resized)
+    }
+
+    @Test("Let go on a zone before the answer, then pressed again elsewhere: the drop was queued, so it still snaps")
+    func pressedAgainAfterDrop() async throws {
+        let gate = QueueGate()
+        let (harness, snapped) = try await snappedHarness(to: .bottomRight, heldBy: gate)
+        var results = try #require(harness.dispatcher).results().makeAsyncIterator()
+
+        // Dragged by the title bar to the left edge, and let go there before
+        // the request has run.
+        await harness.startDragging(at: titleBar(of: snapped))
+        await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        let preview = try #require(harness.dragToSnap.preview)
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in drops.requests.count == 1 }
+
+        // The user clicks on the desktop before the queue moves on.
+        harness.hits.window = nil
+        harness.mouse.send(.pressed(Self.middle))
+        harness.mouse.send(.released(Self.middle))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
+
+        // The request belongs to a press that's over, so it leaves the size
+        // be; the drop runs as it was queued.
+        gate.open()
+        #expect(await results.next(isolation: #isolation)?.command == .snap(.leftHalf))
+        #expect(harness.restores.answers == [.declined])
+        #expect(harness.desktop.frame(of: 1) == preview.frame)
+    }
+
+    @Test("Let go on a zone before the answer, then a hotkey: the hotkey runs last, as it came last")
+    func hotkeyAfterDrop() async throws {
+        let gate = QueueGate()
+        let (harness, snapped) = try await snappedHarness(to: .bottomRight, heldBy: gate)
+        let dispatcher = try #require(harness.dispatcher)
+        var results = dispatcher.results().makeAsyncIterator()
+
+        await harness.startDragging(at: titleBar(of: snapped))
+        await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in drops.requests.count == 1 }
+
+        // Ctrl+Opt+Right, pressed after letting go.
+        dispatcher.submit(.snap(.rightHalf))
+
+        gate.open()
+        #expect(await results.next(isolation: #isolation)?.command == .snap(.leftHalf))
+        #expect(await results.next(isolation: #isolation)?.command == .snap(.rightHalf))
+        let planner = SnapPlanner(gaps: GapOptions(), options: SnapOptions())
+        let rightHalf = planner.frame(for: .rightHalf, variant: 0, window: snapped, on: F.mainDisplay)
+        #expect(harness.desktop.frame(of: 1) == rightHalf)
+    }
+
+    @Test("Declined for another reason (a hotkey moved the window first): the drop still snaps")
+    func otherDeclineStillDrops() async throws {
+        let gate = QueueGate()
+        let (harness, snapped) = try await snappedHarness(to: .bottomRight, heldBy: gate)
+        let dispatcher = try #require(harness.dispatcher)
+        var results = dispatcher.results().makeAsyncIterator()
+
+        // The user presses Ctrl+Opt+Return just as the drag begins, so it's
+        // queued ahead of the request.
+        dispatcher.submit(.snap(.maximize))
+        await harness.startDragging(at: titleBar(of: snapped))
+        await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
+        harness.mouse.send(.dragged(Self.leftEdge))
+        await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.preview != nil }
+        let preview = try #require(harness.dragToSnap.preview)
+        harness.mouse.send(.released(Self.leftEdge))
+        await waitUntil { [drops = harness.drops] in drops.requests.count == 1 }
+
+        // Maximizing made the window another size than at the press, but it
+        // also moved it from where Ruta left it then. The request declines
+        // for that, which says nothing about whether the press was a drag,
+        // so the drop snaps the window.
+        gate.open()
+        #expect(await results.next(isolation: #isolation)?.command == .snap(.maximize))
+        let drop = try #require(await results.next(isolation: #isolation))
+        #expect(drop.command == .snap(.leftHalf))
+        #expect(harness.restores.answers == [.declined])
+        #expect(harness.desktop.frame(of: 1) == preview.frame)
     }
 
     @Test("A request held up until the user presses again skips itself, leaving the window be")
     func staleRequestSkipped() async throws {
         let gate = QueueGate()
         let (harness, snapped) = try await snappedHarness(heldBy: gate)
-        let titleBar = CGPoint(x: snapped.midX, y: snapped.minY + 10)
+        let titleBar = titleBar(of: snapped)
         await harness.startDragging(at: titleBar)
         await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
         harness.mouse.send(.released(Self.middle))
@@ -682,7 +824,7 @@ struct DragToSnapTests {
         harness.mouse.send(.pressed(titleBar))
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .pressed }
         gate.open()
-        await waitUntil { [restores = harness.restores] in restores.answers == [false] }
+        await waitUntil { [restores = harness.restores] in restores.answers == [.declined] }
         #expect(harness.desktop.frame(of: 1) == snapped)
     }
 
@@ -690,13 +832,13 @@ struct DragToSnapTests {
     func endedPressStillRestores() async throws {
         let gate = QueueGate()
         let (harness, snapped) = try await snappedHarness(heldBy: gate)
-        await harness.startDragging(at: CGPoint(x: snapped.midX, y: snapped.minY + 10))
+        await harness.startDragging(at: titleBar(of: snapped))
         await waitUntil { [restores = harness.restores] in !restores.requests.isEmpty }
         harness.mouse.send(.released(Self.middle))
         await waitUntil { [dragToSnap = harness.dragToSnap] in dragToSnap.phase == .idle }
 
         gate.open()
-        await waitUntil { [restores = harness.restores] in restores.answers == [true] }
+        await waitUntil { [restores = harness.restores] in restores.answers == [.resized] }
         #expect(harness.desktop.frame(of: 1)?.size == Self.windowFrame.size)
     }
 

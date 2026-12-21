@@ -13,17 +13,20 @@ import os
 /// - This class feeds the tracker from the ports, carries out what it asks
 ///   for, and publishes ``preview`` for the app to draw.
 /// - The drop goes to ``CommandDispatcher`` as a ``WindowSnapRequest``
-///   (through `perform`), so it runs like a snap command.
+///   (through `perform`), so it runs like a snap command, in its turn.
 /// - A window Ruta snapped or tiled, still at the size Ruta gave it, gets
 ///   its own size back once it's dragged a few points away
 ///   (``DragSnapTracker/dragAwayDistance``). The dispatcher, which
 ///   remembers where Ruta left each window and what size it had before,
 ///   says whether it has one to get back (`shouldRestoreSize`), and carries
 ///   out the ``RestoreSizeRequest`` (`restoreSize`) in the same queue as
-///   commands, skipping it if the user has pressed again by then. Its
-///   answer, whether it resized the window, goes back to the tracker, which
-///   needs it to tell Ruta's resize from the user's, and so whether a window
-///   let go on a zone before the answer came snaps there.
+///   commands, ahead of the drop that ends the drag, not resizing the
+///   window if the user has pressed again by then. Its answer
+///   (``RestoreSizeOutcome``) goes back to the tracker, which needs it to
+///   tell Ruta's resize from the user's. A window found being resized by
+///   an edge, not dragged, ends the drag; if the button was already up on a
+///   zone, the dispatcher itself skips the drop (see "A drop that was a
+///   resize" in ``CommandDispatcher``).
 /// - ``SnapDropRules`` say which windows a drop may snap and the frame one
 ///   gets. This class follows them for the drag and the preview, and the
 ///   dispatcher for the drop, so the preview always shows what the drop
@@ -91,9 +94,8 @@ public final class DragToSnap {
     @ObservationIgnored private let logger = Logger.ruta(.input)
 
     /// Gives a window dragged away its own size back: queues `request`,
-    /// then calls `answer`, once it has run, with whether it resized the
-    /// window. The dispatcher's
-    /// ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``.
+    /// then calls `answer`, once it has run, with how it went. The
+    /// dispatcher's ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``.
     ///
     /// The request must be in the queue by the time this returns, and
     /// `answer` called only after that, never from inside it. Queuing at
@@ -106,7 +108,7 @@ public final class DragToSnap {
     public typealias SizeRestorer =
         @MainActor (
             _ request: RestoreSizeRequest, _ isLatestPress: @escaping @MainActor @Sendable (Int) -> Bool,
-            _ answer: @escaping @MainActor @Sendable (Bool) -> Void
+            _ answer: @escaping @MainActor @Sendable (RestoreSizeOutcome) -> Void
         ) -> Void
 
     /// Drag-to-snap, watching through these ports once started.
@@ -123,9 +125,11 @@ public final class DragToSnap {
     ///   - configuration: Whether Snap Areas is on, the zones, the gaps and
     ///     the ignored apps.
     ///   - perform: Snaps a dropped window: the dispatcher's
-    ///     ``CommandDispatcher/submit(_:)-(WindowSnapRequest)``.
+    ///     ``CommandDispatcher/submit(_:)-(WindowSnapRequest)``, which
+    ///     queues it before it returns, so it's behind the press's size
+    ///     request and ahead of anything the user does next.
     ///   - restoreSize: Gives a window dragged away its own size back, and
-    ///     answers whether it resized the window: the dispatcher's
+    ///     answers how it went: the dispatcher's
     ///     ``CommandDispatcher/restoreSize(_:isLatestPress:answer:)``, which
     ///     queues the request before it returns and answers only after:
     ///     see ``SizeRestorer``. It's handed a question to ask as it runs,
@@ -300,22 +304,23 @@ public final class DragToSnap {
     // MARK: Giving the size back
 
     /// Asks the dispatcher to give the dragged window its own size back,
-    /// then tells the tracker whether it did.
+    /// then tells the tracker how that went.
     ///
     /// The tracker can't tell Ruta's resize from the user's by looking at
     /// it, so it waits for this answer: see "Dragged away" in
     /// ``DragSnapTracker``. The request is in the dispatcher's queue when
     /// this returns, so it's ahead of the drop that ends the same press. The
     /// dispatcher answers once the request has had its turn; the drag
-    /// carries on meanwhile, and a release on a zone waits for the answer
-    /// before asking for the snap ("Let go before the answer"). As the
-    /// request runs, the dispatcher checks with the tracker that its press
-    /// is still the latest, and skips it if the user has pressed again.
+    /// carries on meanwhile, and a release on a zone doesn't wait for the
+    /// answer ("Let go before the answer"). As the request runs, the
+    /// dispatcher checks with the tracker that its press is still the
+    /// latest, and leaves the window's size be if the user has pressed
+    /// again.
     private func giveSizeBack(_ request: RestoreSizeRequest) {
         restoreSize(
             request,
             { [weak self] press in self?.tracker.isLatest(press: press) ?? false },
-            { [weak self] didResize in self?.handle(.restoreSizeFinished(press: request.press, didResize: didResize)) }
+            { [weak self] outcome in self?.handle(.restoreSizeFinished(press: request.press, outcome: outcome)) }
         )
     }
 
