@@ -9,14 +9,16 @@
 //
 //   Commands/     CommandDispatcher, the one entry point for every command;
 //                 the outcomes it reports; CycleTracker for repeat presses;
-//                 WindowSnapRequest and SnapDropRules, for a dropped window.
+//                 WindowSnapRequest and SnapDropRules, for a dropped window;
+//                 RestoreSizeRequest, for a window dragged away.
 //   DragSnap/     DragToSnap and its DragSnapTracker: windows dragged onto
 //                 snap zones, and the preview of where they'll go.
 //                 SystemTilingCheck, for the Snap Areas notice about macOS's
 //                 own tiling.
 //   Scopes/       ScopeResolver: which windows a tile command arranges, where;
 //                 TargetDisplayRule, the display rule it shares with the picker.
-//   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where.
+//   History/      UndoHistory and RestoreFrames: what Ruta moved, and from where;
+//                 MoveSizing: whether the size a move left is one Ruta chose.
 //   Marks/        MarkedWindows, kept current by window-destroyed events.
 //   Config/       ConfigController, the owner of the live config.
 //   Hotkeys/      GroupShortcutNames: which groups get a hotkey, and when one

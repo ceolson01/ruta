@@ -30,16 +30,32 @@ public struct WindowSnapRequest: Hashable, Sendable {
     /// display), which nobody would want it back at. And a window that Ruta
     /// had placed before the drag keeps its Restore frame from before then.
     public let frameBeforeDrag: CGRect?
+    /// The press of the mouse button that dropped the window, as
+    /// drag-to-snap numbers them (``RestoreSizeRequest/press``); nil for a
+    /// snap that didn't come from a drag.
+    ///
+    /// Drag-to-snap asks for the snap the moment the button comes up on a
+    /// zone, so the drop keeps its place in the queue, but it can't always
+    /// tell by then that the press was a drag at all. When the press's
+    /// request to give the window its own size back found the window
+    /// resized since the press (``RestoreSizeOutcome/beingResized``),
+    /// usually by an edge during the press itself, the dispatcher skips
+    /// this drop: see "A drop that was a resize" in ``CommandDispatcher``
+    /// for which resizes count.
+    public let press: Int?
 
-    /// A request to snap `window` of `owner` with `action` on `display`.
+    /// A request to snap `window` of `owner` with `action` on `display`,
+    /// dropped there by press `press`.
     public init(
-        window: WindowID, owner: ProcessID, action: SnapAction, display: DisplayID, frameBeforeDrag: CGRect? = nil
+        window: WindowID, owner: ProcessID, action: SnapAction, display: DisplayID, frameBeforeDrag: CGRect? = nil,
+        press: Int? = nil
     ) {
         self.window = window
         self.owner = owner
         self.action = action
         self.display = display
         self.frameBeforeDrag = frameBeforeDrag
+        self.press = press
     }
 }
 

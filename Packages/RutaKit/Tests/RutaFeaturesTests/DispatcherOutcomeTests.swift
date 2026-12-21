@@ -179,7 +179,8 @@ struct CommandOutcomeTests {
         #expect(!AppliedLayout(plan: one, report: ApplyReport()).movedEveryWindow)
     }
 
-    @Test("Feedback: quiet on success, an alert otherwise, a request when access is missing")
+    @Test(
+        "Feedback: quiet on success or a drop that was a resize, an alert otherwise, a request when access is missing")
     func feedback() {
         let complete = AppliedLayout(plan: LayoutPlan(), report: ApplyReport())
         #expect(CommandOutcome.applied(complete).feedback == .silent)
@@ -188,6 +189,10 @@ struct CommandOutcomeTests {
         #expect(CommandOutcome.markChanged(WindowID(rawValue: 1), isMarked: true).feedback == .silent)
         #expect(CommandOutcome.marksCleared(count: 1).feedback == .silent)
         #expect(CommandOutcome.nothingToDo(.nothingToUndo).feedback == .alert)
+        #expect(CommandOutcome.nothingToDo(.windowGone).feedback == .alert)
+        // A drop that turned out to be the user resizing the window: they
+        // never asked for a snap.
+        #expect(CommandOutcome.nothingToDo(.windowBeingResized).feedback == .silent)
         #expect(CommandOutcome.accessDenied(Fixtures.chrome).feedback == .alert)
         #expect(CommandOutcome.needsAccessibility.feedback == .requestAccess)
     }

@@ -8,6 +8,7 @@ A small macOS menu bar app that arranges windows:
   the frontmost app's windows, every visible window, a saved group of apps, apps you pick on
   the fly, or windows you've marked.
 - **Drag-to-snap**: drag a window to a screen edge or corner, see where it will go, and let go.
+  Drag it away again and it gets its own size back.
 
 ## Using it
 
@@ -34,12 +35,19 @@ icon, ignored apps and Open at login.
 
 **Snap Areas** (Settings ▸ Snap Areas) is on by default: drag a window to the left or right
 edge for a half, the top edge to maximize, or a corner for a quarter. A preview shows where the
-window will land, and releasing snaps it. The tab turns it off or switches individual zones.
-macOS has its own drag-to-tile, which acts on the same drags, so turn off its tiling switches;
-the tab says which. Drag-to-snap watches the left mouse button, and never the keyboard.
+window will land, and releasing snaps it. Drag a snapped or tiled window away and it gets its
+own size back once the pointer is a few points from where you grabbed it, with that spot still
+under the pointer, so a click on its title bar leaves it be (also on by default: **Restore size
+when dragged away**). A window you've made larger or smaller since keeps that size, and so does
+one Undo just put back, since Undo can't tell whose size that was. The tab turns these off or
+switches individual zones. macOS has its own drag-to-tile, which acts on the same drags, so turn
+off its tiling switches; the tab says which. Drag-to-snap watches the left mouse button, and
+never the keyboard.
 
-**Restore and Undo.** Dragging a snapped window away doesn't give it back its old size.
-Restore (Ctrl+⌥+⌫) does, and Undo (Ctrl+⌥+Z) puts back the last layout.
+**Restore and Undo.** Restore (Ctrl+⌥+⌫) puts a window Ruta moved back where you had it, and
+Undo (Ctrl+⌥+Z) puts back the last layout. Getting its size back as you drag a window away
+isn't a layout, so Undo skips it. Drop the window on a zone and Restore still knows where you
+had it before.
 
 **Open at login** is in Settings ▸ General. If macOS wants your approval, the setting says so
 and has a button to open Login Items & Extensions in System Settings.

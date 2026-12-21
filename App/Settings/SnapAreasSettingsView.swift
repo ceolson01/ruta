@@ -3,8 +3,9 @@ import RutaCore
 import RutaFeatures
 import SwiftUI
 
-/// The Snap Areas tab: drag-to-snap on or off, and which screen edges and
-/// corners snap a window dropped there.
+/// The Snap Areas tab: drag-to-snap on or off, whether a snapped or tiled
+/// window gets its own size back when it's dragged away, and which screen
+/// edges and corners snap a window dropped there.
 ///
 /// While macOS's own tiling would act on the same drags, a notice says
 /// which switches to turn off (see ``SystemTilingNotice``). macOS's switches
@@ -24,8 +25,19 @@ struct SnapAreasSettingsView: View {
             Section {
                 Toggle(
                     "Snap windows dragged to screen edges", isOn: configController.binding(\.snap.snapAreas.isEnabled))
+                // Ruta only sees a window being dragged while Snap Areas is
+                // on, so this does nothing while it's off.
+                Toggle(
+                    "Restore size when dragged away",
+                    isOn: configController.binding(\.snap.snapAreas.restoresSizeWhenDraggedAway)
+                )
+                .disabled(!snapAreas.isEnabled)
             } footer: {
-                Text("Drag a window to an edge or corner and release it to snap it into place.")
+                Text(
+                    """
+                    Drag a window to an edge or corner and release it to snap it into place. \
+                    Drag a snapped or tiled window away and it gets its own size back.
+                    """)
             }
 
             if let systemTilingStage {

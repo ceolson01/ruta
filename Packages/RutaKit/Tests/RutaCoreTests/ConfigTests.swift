@@ -87,6 +87,36 @@ struct ConfigDecodingTests {
         #expect(config.snap.snapAreas.enabledZones == [.leftEdge])
     }
 
+    @Test("A file from before the size-restore setting existed restores sizes")
+    func restoresSizeByDefault() throws {
+        // A config written before the setting existed: the other Snap Areas
+        // keys are there, this one isn't.
+        let config = try decode(#"{"snap": {"snapAreas": {"isEnabled": true, "enabledZones": ["left-edge"]}}}"#)
+        #expect(config.snap.snapAreas.restoresSizeWhenDraggedAway)
+        #expect(config.snap.snapAreas.enabledZones == [.leftEdge])
+    }
+
+    @Test("Turning the size restore off survives a round trip, and the file says so")
+    func restoreSizeRoundTrip() throws {
+        var config = RutaConfig.default
+        config.snap.snapAreas.restoresSizeWhenDraggedAway = false
+        let data = try codec.encode(config)
+        #expect(try codec.decode(data) == config)
+
+        let object = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let snap = try #require(object["snap"] as? [String: Any])
+        let snapAreas = try #require(snap["snapAreas"] as? [String: Any])
+        #expect(snapAreas["restoresSizeWhenDraggedAway"] as? Bool == false)
+    }
+
+    @Test("An unusable size-restore value falls back to on, keeping its siblings")
+    func restoreSizeWrongType() throws {
+        let config = try decode(
+            #"{"snap": {"snapAreas": {"isEnabled": false, "restoresSizeWhenDraggedAway": "nope"}}}"#)
+        #expect(config.snap.snapAreas.restoresSizeWhenDraggedAway)
+        #expect(!config.snap.snapAreas.isEnabled)
+    }
+
     @Test("A value of the wrong type falls back without losing sibling keys")
     func wrongType() throws {
         let config = try decode(#"{"grid": {"maxColumns": "many", "maxRows": 2}}"#)

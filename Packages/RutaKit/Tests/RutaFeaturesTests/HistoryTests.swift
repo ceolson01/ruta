@@ -191,36 +191,36 @@ struct RestoreFramesTests {
     @Test("The restore frame is where the window was before the streak's first move")
     func streak() {
         var frames = RestoreFrames()
-        frames.record([move(from: home, to: leftHalf)])
-        frames.record([move(from: leftHalf, to: rightHalf)])
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        frames.record([move(from: leftHalf, to: rightHalf)], sizing: .chosenByRuta)
         #expect(frames.restoreFrame(for: id, at: rightHalf) == home)
     }
 
     @Test("A move by someone else ends the streak")
     func movedByHand() {
         var frames = RestoreFrames()
-        frames.record([move(from: home, to: leftHalf)])
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
         let dragged = CGRect(x: 300, y: 200, width: 960, height: 1080)
         #expect(frames.restoreFrame(for: id, at: dragged) == nil)
 
-        frames.record([move(from: dragged, to: rightHalf)])
+        frames.record([move(from: dragged, to: rightHalf)], sizing: .chosenByRuta)
         #expect(frames.restoreFrame(for: id, at: rightHalf) == dragged)
     }
 
     @Test("Frames within 2 points continue the streak")
     func tolerance() {
         var frames = RestoreFrames()
-        frames.record([move(from: home, to: leftHalf)])
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
         let nudged = leftHalf.offsetBy(dx: 1, dy: 2)
         #expect(frames.restoreFrame(for: id, at: nudged) == home)
-        frames.record([move(from: nudged, to: rightHalf)])
+        frames.record([move(from: nudged, to: rightHalf)], sizing: .chosenByRuta)
         #expect(frames.restoreFrame(for: id, at: rightHalf) == home)
     }
 
     @Test("Ending the streak forgets the restore frame")
     func endStreak() {
         var frames = RestoreFrames()
-        frames.record([move(from: home, to: leftHalf)])
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
         frames.endStreak(for: id)
         #expect(frames.restoreFrame(for: id, at: leftHalf) == nil)
     }
@@ -229,9 +229,142 @@ struct RestoreFramesTests {
     func capacity() {
         var frames = RestoreFrames()
         for raw in 1...UInt32(RestoreFrames.capacity + 1) {
-            frames.record([WindowMove(window: WindowID(rawValue: raw), owner: 1, before: home, after: leftHalf)])
+            frames.record(
+                [WindowMove(window: WindowID(rawValue: raw), owner: 1, before: home, after: leftHalf)],
+                sizing: .chosenByRuta)
         }
         #expect(frames.restoreFrame(for: WindowID(rawValue: 1), at: leftHalf) == nil)
         #expect(frames.restoreFrame(for: WindowID(rawValue: 2), at: leftHalf) == home)
+    }
+
+    // MARK: Whose size
+
+    /// `home` made larger by a step: Make Larger's move.
+    var larger: CGRect { home.insetBy(dx: -30, dy: -30) }
+    /// The left half's size, centered: Center's move.
+    var centered: CGRect { CGRect(x: 480, y: 0, width: 960, height: 1080) }
+
+    @Test("A snap or tile that fills part of the screen gives the window's own size back")
+    func rutasSize() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        #expect(frames.sizeToRestore(for: id, at: leftHalf) == home.size)
+    }
+
+    @Test("Made larger or smaller after a snap, the size is the user's: none to give back")
+    func snapThenLarger() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        // Pinned to the screen's left edge, it grows to the right only.
+        let largerHalf = CGRect(x: 0, y: 0, width: 990, height: 1080)
+        frames.record([move(from: leftHalf, to: largerHalf)], sizing: .chosenByUser)
+        #expect(frames.sizeToRestore(for: id, at: largerHalf) == nil)
+        // Restore still knows where the user had it.
+        #expect(frames.restoreFrame(for: id, at: largerHalf) == home)
+    }
+
+    @Test("Centered after a snap, it's still a size Ruta chose")
+    func snapThenCenter() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        frames.record([move(from: leftHalf, to: centered)], sizing: .asBefore)
+        #expect(frames.sizeToRestore(for: id, at: centered) == home.size)
+    }
+
+    @Test("Made larger on its own, the size is the user's")
+    func largerAlone() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: larger)], sizing: .chosenByUser)
+        #expect(frames.sizeToRestore(for: id, at: larger) == nil)
+        #expect(frames.restoreFrame(for: id, at: larger) == home)
+    }
+
+    @Test("A streak that starts by keeping the size isn't Ruta's size")
+    func centerAlone() {
+        var frames = RestoreFrames()
+        let movedOver = home.offsetBy(dx: 500, dy: 0)
+        frames.record([move(from: home, to: movedOver)], sizing: .asBefore)
+        #expect(frames.sizeToRestore(for: id, at: movedOver) == nil)
+    }
+
+    @Test("Made larger, then snapped: the size is Ruta's again, and the one given back is from before both")
+    func largerThenSnap() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: larger)], sizing: .chosenByUser)
+        frames.record([move(from: larger, to: leftHalf)], sizing: .chosenByRuta)
+        #expect(frames.sizeToRestore(for: id, at: leftHalf) == home.size)
+    }
+
+    @Test("Keeping the size keeps the mark, whichever it was")
+    func asBeforeKeepsMark() {
+        var rutas = RestoreFrames()
+        rutas.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        rutas.record([move(from: leftHalf, to: rightHalf)], sizing: .asBefore)
+        #expect(rutas.sizeToRestore(for: id, at: rightHalf) == home.size)
+
+        var users = RestoreFrames()
+        let movedOver = larger.offsetBy(dx: 500, dy: 0)
+        users.record([move(from: home, to: larger)], sizing: .chosenByUser)
+        users.record([move(from: larger, to: movedOver)], sizing: .asBefore)
+        #expect(users.sizeToRestore(for: id, at: movedOver) == nil)
+    }
+
+    @Test("A move that can't tell whose size it leaves, as undo's, clears the mark but continues the streak")
+    func unknownClearsMark() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        frames.record([move(from: leftHalf, to: rightHalf)], sizing: .chosenByRuta)
+        // Undo puts the left half back.
+        frames.record([move(from: rightHalf, to: leftHalf)], sizing: .unknown)
+        #expect(frames.sizeToRestore(for: id, at: leftHalf) == nil)
+        #expect(frames.restoreFrame(for: id, at: leftHalf) == home)
+    }
+
+    @Test("A new streak after a move by someone else starts from the user's own size")
+    func newStreakForgetsMark() {
+        var frames = RestoreFrames()
+        frames.record([move(from: home, to: leftHalf)], sizing: .chosenByRuta)
+        let dragged = leftHalf.offsetBy(dx: 300, dy: 0)
+        frames.record([move(from: dragged, to: centered)], sizing: .asBefore)
+        #expect(frames.sizeToRestore(for: id, at: centered) == nil)
+    }
+
+    @Test("No size to give back when it's the size the window has, or it isn't where the streak left it")
+    func noSizeToGiveBack() {
+        var frames = RestoreFrames()
+        let sameSize = CGRect(origin: .zero, size: CGSize(width: home.width + 2, height: home.height))
+        frames.record([move(from: home, to: sameSize)], sizing: .chosenByRuta)
+        #expect(frames.sizeToRestore(for: id, at: sameSize) == nil)
+
+        frames.record([move(from: sameSize, to: leftHalf)], sizing: .chosenByRuta)
+        #expect(frames.sizeToRestore(for: id, at: leftHalf.offsetBy(dx: 40, dy: 0)) == nil)
+    }
+}
+
+@Suite("Move sizing")
+struct MoveSizingTests {
+    @Test("Actions that fill a set part of the screen choose the size; Larger and Smaller are the user's")
+    func actions() {
+        for action in SnapAction.allCases {
+            let expected: MoveSizing =
+                switch action {
+                case .leftHalf, .rightHalf, .topHalf, .bottomHalf, .topLeft, .topRight, .bottomLeft, .bottomRight,
+                    .firstThird, .centerThird, .lastThird, .firstTwoThirds, .lastTwoThirds, .maximize:
+                    .chosenByRuta
+                case .larger, .smaller: .chosenByUser
+                case .center, .nextDisplay, .previousDisplay: .asBefore
+                }
+            #expect(MoveSizing(action) == expected, "\(action)")
+        }
+    }
+
+    @Test("Each kind decides the mark, or keeps the one before; a size no one can vouch for is the user's")
+    func marks() {
+        for wasRutas in [false, true] {
+            #expect(MoveSizing.chosenByRuta.leavesRutasSize(after: wasRutas))
+            #expect(!MoveSizing.chosenByUser.leavesRutasSize(after: wasRutas))
+            #expect(MoveSizing.asBefore.leavesRutasSize(after: wasRutas) == wasRutas)
+            #expect(!MoveSizing.unknown.leavesRutasSize(after: wasRutas))
+        }
     }
 }
