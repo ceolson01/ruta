@@ -21,12 +21,16 @@ import os
 ///   on screen (the user may be halfway through, say after restarting Ruta);
 /// - right after opening the pane, when System Settings is already on
 ///   screen;
-/// - otherwise when System Settings next becomes the active app, an
-///   `.applicationActivated` event from the system event source.
+/// - otherwise whenever System Settings becomes the active app, an
+///   `.applicationActivated` event from the system event source, until its
+///   window is there.
 ///
-/// If its window isn't on screen even then (on a cold launch it can still be
-/// opening), the onboarding window stays where it is. Nothing retries. The
-/// window floats, so the steps are still in view.
+/// ## When System Settings isn't open yet
+/// Then its window appears about a second after it becomes active, and
+/// nothing says when: that takes Accessibility, which is what the user is
+/// here to allow. Left in the middle, the floating onboarding window would
+/// cover the window as it opens. So it moves aside first, to the edge of the
+/// display (``BesidePlacement/originAside(for:within:gap:)``).
 @MainActor
 final class SystemSettingsCompanion {
     private let events: any SystemEventSource
@@ -52,9 +56,10 @@ final class SystemSettingsCompanion {
     /// Opens Accessibility settings and moves `window` beside System
     /// Settings' window once it's on screen.
     ///
-    /// The wait ends at the next time System Settings becomes active, or
-    /// when this is called again. It holds `window` weakly, so a window
-    /// closed in the meantime is simply left alone.
+    /// Until then `window` waits at the edge of its display. The wait ends
+    /// once it stands beside System Settings, when the user moves it
+    /// themselves, or when this is called again. It holds `window` weakly,
+    /// so a window closed in the meantime is simply left alone.
     ///
     /// - Parameter window: The onboarding window. Nil only opens the pane.
     func openSettings(movingBeside window: NSWindow?) {
@@ -67,15 +72,17 @@ final class SystemSettingsCompanion {
         guard let window else { return }
         if Self.move(window) { return }
 
+        Self.moveAside(window)
+        let waitingPlace = window.frame
         pendingPlacement = Task { [weak window, logger] in
             for await event in events {
                 guard case .applicationActivated(let pid) = event, SystemSettingsWindow.isSystemSettings(pid) else {
                     continue
                 }
-                if let window, !Self.move(window) {
-                    logger.debug("System Settings has no window on screen yet; onboarding stays put")
-                }
-                return
+                // Where the user puts it is better than any guess.
+                guard let window, window.frame == waitingPlace else { return }
+                if Self.move(window) { return }
+                logger.debug("System Settings has no window on screen yet; onboarding stays aside")
             }
         }
     }
@@ -92,16 +99,34 @@ final class SystemSettingsCompanion {
     @discardableResult
     private static func move(_ window: NSWindow) -> Bool {
         guard let anchor = SystemSettingsWindow.frame(),
-            let primary = NSScreen.screens.first,
             let screen = ScreenLookup.screen(showingMostOf: anchor)
         else { return false }
+        return move(window, on: screen) { frame, area in
+            BesidePlacement.origin(for: frame.size, beside: anchor, within: area, gap: Theme.Spacing.md)
+        }
+    }
 
-        let primaryHeight = primary.frame.height
+    /// Moves `window` to the edge of the display it's on, animated, out of
+    /// the way of a window about to open in the middle.
+    private static func moveAside(_ window: NSWindow) {
+        guard let screen = window.screen else { return }
+        move(window, on: screen) { frame, area in
+            BesidePlacement.originAside(for: frame, within: area, gap: Theme.Spacing.md)
+        }
+    }
+
+    /// Moves `window`, animated, to the origin `place` picks for it, given
+    /// its frame and the visible area of `screen`, all in global display
+    /// coordinates. Returns false when there's no display to measure from.
+    @discardableResult
+    private static func move(
+        _ window: NSWindow, on screen: NSScreen, to place: (_ frame: CGRect, _ area: CGRect) -> CGPoint
+    ) -> Bool {
+        guard let primaryHeight = NSScreen.screens.first?.frame.height else { return false }
         let area = CoordinateConversion.globalRect(fromAppKit: screen.visibleFrame, primaryDisplayHeight: primaryHeight)
-        let size = window.frame.size
-        let origin = BesidePlacement.origin(for: size, beside: anchor, within: area, gap: Theme.Spacing.md)
+        let current = CoordinateConversion.globalRect(fromAppKit: window.frame, primaryDisplayHeight: primaryHeight)
         let frame = CoordinateConversion.appKitRect(
-            fromGlobal: CGRect(origin: origin, size: size), primaryDisplayHeight: primaryHeight)
+            fromGlobal: CGRect(origin: place(current, area), size: current.size), primaryDisplayHeight: primaryHeight)
         window.setFrame(frame, display: true, animate: true)
         return true
     }

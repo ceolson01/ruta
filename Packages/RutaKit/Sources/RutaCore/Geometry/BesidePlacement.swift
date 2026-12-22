@@ -50,4 +50,20 @@ public enum BesidePlacement {
         // corner inside it rather than being pushed off the top or left.
         return CGPoint(x: max(x, lowestX).rounded(), y: max(y, area.minY + gap).rounded())
     }
+    /// The origin that takes a window at `frame` out of the middle of `area`,
+    /// to its right edge, for when the other window isn't there to measure
+    /// yet. New windows tend to open near the middle.
+    ///
+    /// The window keeps its height on screen, moved only as far as needed to
+    /// stay inside `area`. The result is rounded to whole points.
+    ///
+    /// - Parameters:
+    ///   - frame: Where the window is now.
+    ///   - area: Where the window may go, usually its display's visible frame.
+    ///   - gap: The space kept from the edges of `area`.
+    public static func originAside(for frame: CGRect, within area: CGRect, gap: CGFloat) -> CGPoint {
+        let x = area.maxX - gap - frame.width
+        let y = min(frame.minY, area.maxY - gap - frame.height)
+        return CGPoint(x: max(x, area.minX + gap).rounded(), y: max(y, area.minY + gap).rounded())
+    }
 }

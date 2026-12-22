@@ -88,4 +88,29 @@ struct BesidePlacementTests {
         let origin = BesidePlacement.origin(for: size, beside: anchor, within: wideArea, gap: gap)
         #expect(origin == CGPoint(x: 1556, y: 201))
     }
+    // MARK: Before the anchor is there
+
+    @Test("Moves aside to the right edge, at the same height")
+    func aside() {
+        let frame = CGRect(origin: CGPoint(x: 1020, y: 500), size: size)
+        let origin = BesidePlacement.originAside(for: frame, within: wideArea, gap: gap)
+        #expect(origin == CGPoint(x: 2024, y: 500))
+        // Clear of a System Settings window in the middle.
+        #expect(origin.x > wideArea.midX + 740 / 2)
+    }
+
+    @Test("Moving aside keeps the window inside the area")
+    func asideStaysInside() {
+        let low = CGRect(origin: CGPoint(x: 400, y: 900), size: size)
+        #expect(BesidePlacement.originAside(for: low, within: laptopArea, gap: gap) == CGPoint(x: 976, y: 586))
+        let high = CGRect(origin: CGPoint(x: 400, y: 0), size: size)
+        #expect(BesidePlacement.originAside(for: high, within: laptopArea, gap: gap) == CGPoint(x: 976, y: 53))
+    }
+
+    @Test("Moving aside a window bigger than the area keeps its top-left corner inside it")
+    func asideTooBig() {
+        let tiny = CGRect(x: 100, y: 50, width: 400, height: 300)
+        let frame = CGRect(origin: CGPoint(x: 120, y: 60), size: size)
+        #expect(BesidePlacement.originAside(for: frame, within: tiny, gap: gap) == CGPoint(x: 116, y: 66))
+    }
 }

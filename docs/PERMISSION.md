@@ -13,8 +13,7 @@ narrower permission to give.
 1. Open Ruta. Its welcome window shows the two steps below. If you closed it, choose **Allow
    Accessibility Access…** from the menu bar icon. Click **Open System Settings**. This opens
    Privacy & Security ▸ Accessibility, which macOS 27.3 titles **System & App Protection
-   Override**. Ruta's window stays on top and moves beside System Settings, so the steps stay in
-   view.
+   Override**. Ruta's window stays on top and moves to the side, so the steps stay in view.
 2. Click **+** under the list and choose **Ruta** in Applications. (A copy outside Applications
    isn't listed: its welcome window then offers **Copy Path**, for pasting into the file chooser's
    Go to Folder, ⇧⌘G.)
