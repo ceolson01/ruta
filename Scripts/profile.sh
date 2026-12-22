@@ -1,6 +1,6 @@
 #!/bin/bash
 # Records the running Ruta Dev in Instruments while you use it, then opens the
-# recording. `make profile` calls this. See README.md, "Performance".
+# recording. `make profile` calls this. See docs/PERFORMANCE.md.
 #
 #   Scripts/profile.sh        record for 30 seconds
 #   Scripts/profile.sh 2m     record for another length (ms, s, m)

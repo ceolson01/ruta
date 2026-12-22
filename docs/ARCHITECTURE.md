@@ -257,7 +257,7 @@ waiting behind a slow job too. Drag-to-snap opens one for each drag. Inside them
 marks each app's windows read (`AXWindowReader`) or moved (`AXWindowMover`), each window
 server list, and each Accessibility notification (`ApplicationObserver`), and drag-to-snap
 marks each mouse event. The messages name apps and count windows, never titles. `make profile`
-records them: see the README's "Performance".
+records them: see `docs/PERFORMANCE.md`.
 
 ## End-to-end test
 

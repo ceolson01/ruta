@@ -277,7 +277,7 @@ it. Window titles can be private, so they are logged with `privacy: .private`.
 
 **Read.**
 - `Sources/RutaCore/Support/Logging.swift`: `Logger.ruta(.ax)` and the categories.
-- `README.md`, "If it doesn't work": the commands to read them.
+- `docs/ACCESSIBILITY.md`, "If it doesn't work": the commands to read them.
 
 Read logs with the full path, `/usr/bin/log`, because a shell profile can define its own `log`:
 
@@ -301,7 +301,7 @@ first, and doesn't even format the message otherwise.
 - `Sources/RutaFeatures/Commands/CommandDispatcher.swift`, `enqueue(_:)` and `run(_:)`: an
   interval that spans `await`s. It opens as a job is queued and closes when it's done, so it
   needs an ID of its own (`makeSignpostID()`) to keep overlapping jobs apart.
-- `make profile` records them, and the README's "Performance" says what to look for.
+- `make profile` records them, and `docs/PERFORMANCE.md` says what to look for.
 
 ## 14. Code signing and privacy permissions
 
@@ -323,7 +323,7 @@ them as separate apps and each needs its own permission.
 - `Sources/RutaPlatform/Permissions/AccessibilityTrustAPI.swift` and
   `App/Onboarding/OnboardingPrivacyNote.swift`: asking for the permission and saying what it
   means.
-- `README.md`, "Allowing Accessibility": the steps.
+- `docs/ACCESSIBILITY.md`: the steps.
 
 ## A reading order
 

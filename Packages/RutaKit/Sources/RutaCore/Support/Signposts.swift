@@ -5,8 +5,8 @@ import os
 ///
 /// An interval opens where a piece of work starts and closes where it ends,
 /// with a short message at each end (which command, which app, how it went).
-/// `make profile` records them with a Time Profiler run; see the README's
-/// "Performance" section.
+/// `make profile` records them with a Time Profiler run; see
+/// `docs/PERFORMANCE.md`.
 ///
 /// Two levels:
 /// - ``rutaPointsOfInterest``: the work the user feels. One interval per
