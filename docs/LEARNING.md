@@ -277,7 +277,7 @@ it. Window titles can be private, so they are logged with `privacy: .private`.
 
 **Read.**
 - `Sources/RutaCore/Support/Logging.swift`: `Logger.ruta(.ax)` and the categories.
-- `docs/ACCESSIBILITY.md`, "If it doesn't work": the commands to read them.
+- `docs/PERMISSION.md`, "If it doesn't work": the commands to read them.
 
 Read logs with the full path, `/usr/bin/log`, because a shell profile can define its own `log`:
 
@@ -323,7 +323,7 @@ them as separate apps and each needs its own permission.
 - `Sources/RutaPlatform/Permissions/AccessibilityTrustAPI.swift` and
   `App/Onboarding/OnboardingPrivacyNote.swift`: asking for the permission and saying what it
   means.
-- `docs/ACCESSIBILITY.md`: the steps.
+- `docs/PERMISSION.md`: the steps.
 
 ## A reading order
 

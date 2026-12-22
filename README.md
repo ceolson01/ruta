@@ -23,7 +23,7 @@ Ruta needs macOS 26 or later. To remove it, quit it and drag it to the Trash.
 ## Permission
 
 Ruta moves other apps' windows, so macOS asks you to allow it under Accessibility. The welcome
-window shows you what to click. If it doesn't work, see [Allowing Accessibility](docs/ACCESSIBILITY.md).
+window shows you what to click. If it doesn't work, see [Allowing Accessibility](docs/PERMISSION.md).
 
 Ruta reads the position, size, title and state of your windows, not what's in them. While Snap
 Areas is on, it watches the left mouse button to see a window being dragged. It doesn't see your

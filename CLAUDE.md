@@ -66,7 +66,7 @@ Onboarding tells users, in plain words, what Ruta does with Accessibility access
 - It has no networking code; nothing leaves the Mac.
 
 A change that breaks one of these (reading another AX attribute, a keyboard event tap, any
-network call) must update that copy, the README, `docs/ACCESSIBILITY.md` and `site/index.html` in the same commit.
+network call) must update that copy, the README, `docs/PERMISSION.md` and `site/index.html` in the same commit.
 
 ## Concurrency
 
