@@ -25,9 +25,10 @@
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-behavior: smooth; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 system-ui, sans-serif; overflow-x: clip; }
-.band { padding: clamp(40px, 6vw, 80px) max(5vw, 16px); }
-.band > * { width: 100%; max-width: 1160px; margin-inline: auto; }
-.band > p { padding-right: calc(100% - 66ch); }
+/* A band is a full-width stripe. Its middle column holds the content, so every
+   section starts and ends on the same two lines at any window width. */
+.band { display: grid; grid-template-columns: minmax(max(5vw, 16px), 1fr) minmax(0, 1160px) minmax(max(5vw, 16px), 1fr); padding-block: clamp(40px, 6vw, 80px); }
+.band > * { grid-column: 2; }
 h1, h2, h3 { font-family: var(--round); line-height: 1.1; margin: 0; text-wrap: balance; }
 h1 { font-size: clamp(34px, 4.6vw, 52px); }
 h2 { font-size: clamp(27px, 3.2vw, 36px); }
@@ -45,13 +46,14 @@ kbd { font: 500 0.92em var(--round); background: light-dark(#fff, #3b4046); bord
 nav { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin-bottom: clamp(28px, 4vw, 56px); }
 nav a { text-decoration: none; padding-block: 10px; }
 nav a:hover { text-decoration: underline; }
+nav .name img { margin-left: -4px; }
 nav .name { display: flex; align-items: center; gap: 8px; font: 600 20px var(--round); margin-right: auto; }
 .first { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(28px, 4vw, 60px); align-items: center; }
 .pitch { display: grid; gap: 20px; }
 .fine { font-size: 15px; color: #d5dee6; }
 
-.command { display: flex; align-items: stretch; background: #14212c; color: #fff; border-radius: 10px; overflow: hidden; }
-.command code { flex: 1; padding: 14px 16px; font-size: 14px; line-height: 1.5; }
+.command { display: flex; align-items: stretch; color: #fff; border-radius: 10px; overflow: hidden; }
+.command code { flex: 1; background: #14212c; padding: 14px 16px; font-size: 14px; line-height: 1.5; }
 button { font: 500 15px var(--round); color: inherit; border: 0; min-height: 44px; padding: 8px 14px; border-radius: 10px; cursor: pointer; }
 .command button { background: #e8e2d6; color: #22333f; border-radius: 0; min-width: 84px; }
 .command button:hover { background: #fff; }
@@ -59,20 +61,23 @@ button { font: 500 15px var(--round); color: inherit; border: 0; min-height: 44p
 /* The demo desktop */
 .desk { position: relative; aspect-ratio: 16 / 10; border-radius: 14px; overflow: hidden; border: 8px solid #111a22; background: linear-gradient(#a9bfd0, #dcd3c1); }
 .win { position: absolute; padding: 1px; transition: all .28s cubic-bezier(.3, .8, .3, 1); }
-.win > div { height: 100%; border-radius: 7px; overflow: hidden; background: #f7f5f0; color: #2e2e2e; box-shadow: 0 2px 8px #0004; }
+.win > div { display: flex; flex-direction: column; height: 100%; border-radius: 7px; overflow: hidden; background: #f7f5f0; color: #2e2e2e; box-shadow: 0 2px 8px #0004; }
 .win .bar { display: block; font: 500 13px/24px var(--round); padding-inline: 9px; background: #ddd6c8; white-space: nowrap; overflow: hidden; }
 .win.focused .bar { background: #5b7c99; color: #fff; }
-.win .lines { height: 100%; margin: 10px; background: repeating-linear-gradient(#e3ddd1 0 6px, transparent 6px 15px); }
+.win .lines { flex: 1; margin: 10px 10px 4px; background: linear-gradient(#e3ddd1 6px, transparent 0) 0 0 / 100% 15px no-repeat space; }
 .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .controls button { background: #ffffff24; }
 .controls button:hover { background: #ffffff3d; }
 .controls kbd { background: #14212c; color: #fff; margin-left: 6px; }
 .controls label { display: flex; align-items: center; gap: 8px; margin-left: auto; font-size: 15px; }
-select { font: inherit; font-size: 16px; min-height: 44px; padding-inline: 10px; border-radius: 10px; border: 0; background: #14212c; color: #fff; }
+select { font: inherit; font-size: 16px; min-height: 44px; padding: 0 34px 0 14px; border-radius: 10px; border: 0; appearance: none; color: #fff;
+  background: #14212c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E") no-repeat right 12px center; }
 
 /* The rest */
-.stack { display: grid; gap: 28px; }
-.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 32px clamp(28px, 4vw, 56px); }
+.stack { display: grid; row-gap: 28px; }
+.cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px clamp(28px, 4vw, 56px); }
+.cols .two { grid-column: span 2; }
+.more { margin-top: 20px; }
 .cols > div { display: grid; gap: 10px; align-content: start; }
 ol, ul { margin: 0; padding-left: 1.3em; max-width: 62ch; }
 li { padding-left: 4px; }
@@ -85,7 +90,7 @@ dl div { display: flex; justify-content: space-between; gap: 16px; align-items: 
 dd { margin: 0; text-align: right; }
 footer { background: var(--deep); color: #fff; }
 footer a { color: #fff; }
-@media (max-width: 860px) { .first, .pair { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) { .first, .pair, .cols { grid-template-columns: minmax(0, 1fr); } .cols .two { grid-column: auto; } .more { margin-top: 4px; } }
 @media (max-width: 460px) { .command { flex-direction: column; } .controls label { margin-left: 0; } nav { gap: 0 18px; } nav .name { flex-basis: 100%; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .win { transition: none; } }
 </style>
@@ -127,23 +132,23 @@ footer a { color: #fff; }
 <main>
 <section class="band stack" id="install">
   <h2>Install Ruta in three steps</h2>
+  <div class="command"><code>curl -fsSL https://ceolson01.github.io/<wbr>ruta/install.sh | bash</code><button type="button">Copy</button></div>
   <div class="cols">
     <div>
       <h3>1. Open Terminal</h3>
       <p>Press <kbd>⌘ Space</kbd>, type <b>Terminal</b> and press Return. It comes with every Mac.</p>
     </div>
     <div>
-      <h3>2. Paste the command</h3>
-      <div class="command"><code>curl -fsSL https://ceolson01.github.io/<wbr>ruta/install.sh | bash</code><button type="button">Copy</button></div>
-      <p>Press Return. It puts Ruta in Applications and opens it, without asking for your password. You can <a href="install.sh">read the script</a> first.</p>
+      <h3>2. Paste the command above</h3>
+      <p>Then press Return. It puts Ruta in Applications and opens it, without asking for your password. You can <a href="install.sh">read the script</a> first.</p>
     </div>
     <div>
       <h3>3. Allow it to move windows</h3>
       <p>Ruta's welcome window shows you what to click. macOS asks this for every app that arranges windows.</p>
     </div>
   </div>
-  <div class="cols">
-    <div>
+  <div class="cols more">
+    <div class="two">
       <h3>Without Terminal</h3>
       <p>Ruta isn't notarized by Apple, so macOS blocks a copy downloaded in a browser until you allow it once.</p>
       <ol>
