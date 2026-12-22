@@ -4,8 +4,8 @@
 // into window moves. It depends only on RutaCore: it reads and moves windows
 // through the ports (`WindowProviding`, `WindowMoving`, `ScreenProviding`,
 // `SystemEventSource`, `AccessibilityAuthorizing`, `ConfigStoring`,
-// `LoginItemManaging`, `MouseEventSource`, `WindowHitTesting`), so every use
-// case runs in tests against in-memory fakes.
+// `LoginItemManaging`, `MouseEventSource`, `WindowHitTesting`, `ReleaseProviding`,
+// `UpdateInstalling`), so every use case runs in tests against in-memory fakes.
 //
 //   Commands/     CommandDispatcher, the one entry point for every command;
 //                 the outcomes it reports; CycleTracker for repeat presses;
@@ -27,6 +27,7 @@
 //   Permissions/  AccessibilityStatus, the access level for the UI.
 //   LoginItem/    LaunchAtLogin: the "Open at login" setting, its states, and
 //                 the switch that registers Ruta with the system.
+//   Updates/      SoftwareUpdate: checking for a new version and installing it.
 //   Picker/       AppPickerModel and PickableApp: the app picker's rows, filter,
 //                 checks and keys. The app draws them and does the AppKit work.
 //   Support/      SerialQueue and FrameMatch, shared by the above.

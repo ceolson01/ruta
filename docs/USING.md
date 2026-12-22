@@ -40,6 +40,10 @@ had it before.
 **Open at login** is in Settings ▸ General. If macOS wants your approval, the setting says so
 and has a button to open Login Items & Extensions in System Settings.
 
+**Updates.** **Check for Updates…** in the menu asks GitHub for the newest version. If there is one,
+**Install and Reopen** in Settings ▸ About puts it in place. Your settings and the Accessibility
+permission stay. Ruta never checks on its own.
+
 **Config.** Settings are saved in `~/Library/Application Support/Ruta/config.json`
 (`Ruta Dev` for the development build). Edit it by hand and Ruta reloads it live.
 

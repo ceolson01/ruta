@@ -13,6 +13,8 @@
 //   Workspace/    Running apps from NSWorkspace, copied into one shared value.
 //   Storage/      The config file: loading, saving, and watching for hand edits.
 //   LoginItem/    Launch at login, through SMAppService.mainApp.
+//   Updates/      The newest release on GitHub, and putting it in place of the
+//                 running app. The only networking code in Ruta.
 //
 // Rules for this module:
 // - Convert coordinates at the boundary. Everything returned uses global

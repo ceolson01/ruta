@@ -39,6 +39,9 @@
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2026 Curtis Olson. MIT License.</string>
+	<!-- Where Check for Updates looks for the newest release. -->
+	<key>RutaReleaseFeed</key>
+	<string>https://api.github.com/repos/ceolson01/ruta/releases/latest</string>
 	<key>RutaURLScheme</key>
 	<string>$(RUTA_URL_SCHEME)</string>
 </dict>

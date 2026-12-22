@@ -1,5 +1,6 @@
 import AppKit
 import RutaCore
+import RutaFeatures
 import SwiftUI
 
 /// The menu shown when the menu bar icon is clicked.
@@ -16,6 +17,7 @@ import SwiftUI
 /// doubled or at the top.
 struct MenuBarContent: View {
     @Environment(\.openSettings) private var openSettings
+    @Environment(SoftwareUpdate.self) private var softwareUpdate
 
     var body: some View {
         // Shows its own trailing divider, only when access is missing.
@@ -29,6 +31,11 @@ struct MenuBarContent: View {
             Button("Settings…") { SettingsOpener(openSettings)() }
                 .keyboardShortcut(",")
             Button("About Ruta") { SettingsOpener(openSettings)(tab: .about) }
+            // The About tab shows how the check goes.
+            Button("Check for Updates…") {
+                SettingsOpener(openSettings)(tab: .about)
+                softwareUpdate.check()
+            }
             #if DEBUG
                 DebugMenu()
             #endif

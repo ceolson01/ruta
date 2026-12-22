@@ -8,7 +8,7 @@ A small window tiler for Mac. Snap windows with a shortcut, or tile many of them
 
 ## Install
 
-Paste this into Terminal. Run it again to update.
+Paste this into Terminal.
 
 ```sh
 curl -fsSL https://ceolson01.github.io/ruta/install.sh | bash
@@ -18,7 +18,8 @@ Or [download Ruta](https://github.com/ceolson01/ruta/releases/latest/download/Ru
 to Applications. It isn't notarized, so macOS blocks it the first time you open it. Allow it in
 System Settings ▸ Privacy & Security with **Open Anyway**.
 
-Ruta needs macOS 26 or later. To remove it, quit it and drag it to the Trash.
+Ruta needs macOS 26 or later. To update it, choose **Check for Updates…** from its menu. To remove
+it, quit it and drag it to the Trash.
 
 ## Permission
 
@@ -27,7 +28,7 @@ window shows you what to click. If it doesn't work, see [Allowing Accessibility]
 
 Ruta reads the position, size, title and state of your windows, not what's in them. While Snap
 Areas is on, it watches the left mouse button to see a window being dragged. It doesn't see your
-typing, and it has no networking code.
+typing, and it only goes online when you check for updates.
 
 ## Shortcuts
 

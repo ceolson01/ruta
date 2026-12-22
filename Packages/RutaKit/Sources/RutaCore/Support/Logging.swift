@@ -15,6 +15,8 @@ public enum LogCategory: String, Sendable, CaseIterable {
     case input
     /// Opening at login.
     case loginItem
+    /// Checking for updates and installing them.
+    case updates
 }
 
 extension Logger {

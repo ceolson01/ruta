@@ -10,12 +10,12 @@ Ruta.app (App/)                 SwiftUI + AppKit glue. The composition root (App
  │                              MarkedWindows, ConfigController, AccessibilityStatus,
  │                              GroupShortcutNames, HotkeyClashes, the app picker's
  │                              AppPickerModel, DragToSnap (drag-to-snap and its
- │                              DragSnapTracker, SnapPreview and SystemTilingCheck), and
- │                              LaunchAtLogin.
+ │                              DragSnapTracker, SnapPreview and SystemTilingCheck),
+ │                              LaunchAtLogin and SoftwareUpdate.
  │                              Main actor. Tested with fakes.
  ├──▶ RutaPlatform              Adapters: Accessibility (AX), NSWorkspace, NSScreen,
  │                              an NSEvent mouse monitor and window server hit test,
- │                              SMAppService, config file storage.
+ │                              SMAppService, config file storage, GitHub releases.
  └──▶ RutaCore                  Pure value types and algorithms, plus the ports (protocols)
                                 the other two layers meet at. No AppKit, no AX, no I/O.
 ```
@@ -106,6 +106,8 @@ RutaPlatform adapter, and an in-memory fake in `Tests/RutaFeaturesTests/Support`
 | `AccessibilityAuthorizing` | `AccessibilityPermissionMonitor` | Access level and its changes |
 | `ConfigStoring` | `FileConfigStore` | Loading, saving and watching `config.json` |
 | `LoginItemManaging` | `MainAppLoginItem` | Open at login |
+| `ReleaseProviding` | `GitHubReleases` | The newest version, when the user checks for updates |
+| `UpdateInstalling` | `AppBundleUpdater` | Replacing the app with a new version |
 | `MouseEventSource` | `MouseEventMonitor` | Left button pressed, dragged, released |
 | `WindowHitTesting` | `WindowServerHitTest` | Which window is under a point |
 
@@ -238,6 +240,25 @@ converts with `CoordinateConversion` before anything reaches RutaCore.
 - Open at login → `SMAppService.mainApp`, through `LoginItemManaging`. The system's login-item
   list is the source of truth, so `LaunchAtLogin` reads it back after each change and doesn't
   store its own copy. Ruta and Ruta Dev are separate login items.
+
+## Updates
+
+Nothing checks for updates except the user, from the menu or the About tab. `SoftwareUpdate`
+(RutaFeatures) then takes these steps:
+
+1. `GitHubReleases` asks GitHub's API for the latest release. The address is `RutaReleaseFeed` in
+   Info.plist. A version newer than the running one is offered.
+2. `AppBundleUpdater` downloads its `Ruta.zip` and unpacks it in a temporary folder on the app's
+   volume. The new app has to meet the installed one's designated requirement, which is the question
+   macOS asks before it lets an app keep its Accessibility permission. It also has to be the version
+   offered, so an old release can't be passed off as a new one, and run on this macOS.
+3. It swaps the two apps in one step. Until then nothing has changed, so any failure leaves the
+   installed app as it was.
+4. `AppRelauncher` starts a shell that waits for Ruta to quit and opens the new version. It waits by
+   reading a pipe that closes when Ruta is gone, not by checking.
+
+Only a copy signed with the release certificate can update to a release. Ruta Dev and a copy from
+`make install` have your own signature, so they find the update and refuse to install it.
 
 ## Debugging
 

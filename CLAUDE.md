@@ -33,7 +33,7 @@ over hand-written equivalents. Every change to `App/` must pass `make build`.
 - **Ports and adapters.** RutaFeatures talks to the system only through RutaCore's ports
   (`WindowProviding`, `WindowMoving`, `ScreenProviding`, `SystemEventSource`,
   `AccessibilityAuthorizing`, `ConfigStoring`, `LoginItemManaging`, `MouseEventSource`,
-  `WindowHitTesting`). RutaPlatform implements them.
+  `WindowHitTesting`, `ReleaseProviding`, `UpdateInstalling`). RutaPlatform implements them.
 - **No singletons** outside the composition root. Pass dependencies in through initializers.
 - **One coordinate system.** RutaCore and RutaFeatures only see *global display coordinates*:
   origin at the top-left of the primary display, y grows downward (what Accessibility and
@@ -63,10 +63,12 @@ Onboarding tells users, in plain words, what Ruta does with Accessibility access
   state), never what's inside windows.
 - It never monitors typing: hotkeys are system hotkeys. The only input it watches is the left
   mouse button, while Snap Areas is on, to see a window being dragged.
-- It has no networking code; nothing leaves the Mac.
+- It goes online only when the user checks for updates or installs one, and sends nothing about
+  them or their Mac. The networking code is all in `Sources/RutaPlatform/Updates`.
 
-A change that breaks one of these (reading another AX attribute, a keyboard event tap, any
-network call) must update that copy, the README, `docs/PERMISSION.md` and `site/index.html` in the same commit.
+A change that breaks one of these (reading another AX attribute, a keyboard event tap, any other
+network call) must update that copy, the README, `docs/PERMISSION.md` and `site/index.html` in the
+same commit.
 
 ## Concurrency
 

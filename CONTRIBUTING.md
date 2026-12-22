@@ -36,7 +36,8 @@ has the full rules, for people as well as coding agents.
 These matter most:
 
 - No polling. Ruta reacts to events and does nothing in between.
-- No networking, and nothing read from inside a window. The app promises both.
+- Nothing goes online except a check for updates, and nothing is read from inside a window. The app
+  promises both.
 - Changes to RutaCore or RutaFeatures come with tests.
 
 ## Send a pull request

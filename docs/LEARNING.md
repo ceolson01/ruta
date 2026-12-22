@@ -40,8 +40,9 @@ Dependencies are passed in through initializers, never reached through globals.
 
 **Read.**
 - `Sources/RutaCore/Ports/WindowPorts.swift`, `EventPorts.swift`, `PointerPorts.swift`,
-  `LoginItemPorts.swift`: the ports (`WindowProviding`, `WindowMoving`, `SystemEventSource`,
-  `ConfigStoring`, `LoginItemManaging`, `MouseEventSource`, `WindowHitTesting`).
+  `LoginItemPorts.swift`, `UpdatePorts.swift`: the ports (`WindowProviding`, `WindowMoving`,
+  `SystemEventSource`, `ConfigStoring`, `LoginItemManaging`, `MouseEventSource`,
+  `WindowHitTesting`, `ReleaseProviding`, `UpdateInstalling`).
 - `Sources/RutaPlatform/Windows/AXWindowService.swift`: an adapter for `WindowProviding`.
 - `Sources/RutaPlatform/LoginItem/MainAppLoginItem.swift`: a small adapter for
   `LoginItemManaging`.

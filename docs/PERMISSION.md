@@ -25,8 +25,9 @@ narrower permission to give.
    Accessibility to window positions: the same API can read and operate any app's interface.
    Ruta uses it to read window positions, sizes and titles, and to move and resize windows,
    nothing else. It watches the left mouse button while Snap Areas is on, to see a window
-   dragged to an edge, and never the keyboard. It has no networking code. **Choose Apps** also
-   works, but then Ruta skips the windows of every app you didn't pick.
+   dragged to an edge, and never the keyboard. It only goes online when you check for
+   updates. **Choose Apps** also works, but then Ruta skips the windows of every app you didn't
+   pick.
 4. Confirm with Touch ID or your password. Ruta notices right away and comes forward with "Ruta is
    ready" and a shortcut to try. You don't need to restart it. **Open System Settings** stays in
    that window, for when you want to change the permission later.

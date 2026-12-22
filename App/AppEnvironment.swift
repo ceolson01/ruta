@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import RutaCore
 import RutaFeatures
 import RutaPlatform
@@ -40,6 +40,8 @@ final class AppEnvironment {
     let hotkeys: HotkeyCatalog
     /// Whether Ruta opens at login.
     let launchAtLogin: LaunchAtLogin
+    /// Checks for a new version of Ruta and installs it.
+    let softwareUpdate: SoftwareUpdate
     /// The "pick apps to tile" panel.
     let appPicker: AppPickerController
     /// Opens the Settings and onboarding windows from outside SwiftUI.
@@ -67,8 +69,8 @@ final class AppEnvironment {
     /// Creates every adapter and use case. Nothing starts until ``start()``.
     ///
     /// - Parameter bundle: Supplies the app's name, which keeps the
-    ///   development build's config file apart from the release build's, and
-    ///   the URL scheme.
+    ///   development build's config file apart from the release build's, the
+    ///   URL scheme, and the version and place on disk an update replaces.
     init(bundle: Bundle = .main) {
         let appName = bundle.object(forInfoDictionaryKey: "CFBundleName") as? String ?? "Ruta"
         let windowService = AXWindowService()
@@ -109,6 +111,7 @@ final class AppEnvironment {
         self.dispatcher = dispatcher
         self.hotkeys = hotkeys
         self.launchAtLogin = LaunchAtLogin(loginItem: MainAppLoginItem())
+        self.softwareUpdate = Self.softwareUpdate(for: bundle)
         self.scenes = scenes
         self.appPicker = appPicker
         self.feedback = CommandFeedback(dispatcher: dispatcher, scenes: scenes)
@@ -130,6 +133,29 @@ final class AppEnvironment {
         #else
             self.urls = URLHandler(scheme: scheme, perform: dispatcher.submit, dumpWindows: nil)
         #endif
+    }
+
+    /// The updater for the app in `bundle`.
+    private static func softwareUpdate(for bundle: Bundle) -> SoftwareUpdate {
+        let version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        let feed = bundle.object(forInfoDictionaryKey: "RutaReleaseFeed") as? String
+        let relauncher = AppRelauncher(app: bundle.bundleURL)
+        return SoftwareUpdate(
+            // Every build has a version (Config/Shared.xcconfig). Without
+            // one, any release is newer.
+            currentVersion: version.flatMap(AppVersion.init) ?? AppVersion(0, 0, 0),
+            releases: GitHubReleases(feed: feed.flatMap(URL.init(string:))),
+            installer: AppBundleUpdater(app: bundle.bundleURL),
+            relaunch: {
+                relauncher.openAfterQuit()
+                // From the run loop, not straight from the update's task.
+                // Quitting waits for the config to be saved, in a task on the
+                // main queue, and that queue can't move on while this task,
+                // which is on it too, is the one waiting.
+                RunLoop.main.perform {
+                    MainActor.assumeIsolated { NSApplication.shared.terminate(nil) }
+                }
+            })
     }
 
     /// Carries out `command`: queues it on the dispatcher, which runs

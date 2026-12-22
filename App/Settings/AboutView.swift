@@ -1,8 +1,11 @@
 import AppKit
+import RutaFeatures
 import SwiftUI
 
-/// The About tab: identity, version and the licenses Ruta ships with.
+/// The About tab: identity, version, updates and the licenses Ruta ships with.
 struct AboutView: View {
+    @Environment(SoftwareUpdate.self) private var softwareUpdate
+
     var body: some View {
         ScrollView {
             VStack(spacing: Theme.Spacing.lg) {
@@ -11,6 +14,7 @@ struct AboutView: View {
             }
             .padding(Theme.Spacing.lg)
         }
+        .onDisappear(perform: softwareUpdate.dismissResult)
     }
 
     /// App icon, name, version and tagline.
@@ -31,6 +35,10 @@ struct AboutView: View {
                 .foregroundStyle(Theme.text)
                 .multilineTextAlignment(.center)
                 .padding(.top, Theme.Spacing.xs)
+            UpdateStatusView(
+                state: softwareUpdate.state, onCheck: softwareUpdate.check, onInstall: softwareUpdate.install
+            )
+            .padding(.top, Theme.Spacing.xs)
         }
     }
 
@@ -77,12 +85,14 @@ private struct LicenseDisclosure: View {
 
 #Preview("About, light") {
     AboutView()
+        .previewEnvironment()
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
 }
 
 #Preview("About, dark") {
     AboutView()
+        .previewEnvironment()
         .frame(width: Theme.settingsWidth, height: 460)
         .background(Theme.background)
         .preferredColorScheme(.dark)

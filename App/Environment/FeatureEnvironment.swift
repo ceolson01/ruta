@@ -5,8 +5,8 @@ import SwiftUI
 // How views reach Ruta's live state.
 //
 // The models views observe (`ConfigController`, `MarkedWindows`,
-// `AccessibilityStatus`, `HotkeyCatalog` and `LaunchAtLogin`) are
-// `@Observable` classes, so they travel through SwiftUI's type-keyed
+// `AccessibilityStatus`, `HotkeyCatalog`, `LaunchAtLogin` and
+// `SoftwareUpdate`) are `@Observable` classes, so they travel through SwiftUI's type-keyed
 // environment: `.environment(model)` puts one in,
 // `@Environment(ConfigController.self)` reads it. There is no
 // default value. A view that reads a model nobody injected stops with
@@ -49,6 +49,7 @@ extension View {
             .environment(environment.accessibility)
             .environment(environment.hotkeys)
             .environment(environment.launchAtLogin)
+            .environment(environment.softwareUpdate)
             #if DEBUG
                 .environment(\.dumpWindows, DumpWindowsAction(environment.debugDump.requestDump))
             #endif

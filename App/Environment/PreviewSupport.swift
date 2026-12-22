@@ -1,3 +1,4 @@
+import Foundation
 import RutaCore
 import RutaFeatures
 import SwiftUI
@@ -31,6 +32,7 @@ extension View {
             .environment(MarkedWindows.preview(marked))
             .environment(AccessibilityStatus.preview(access))
             .environment(LaunchAtLogin.preview())
+            .environment(SoftwareUpdate.preview())
     }
 }
 
@@ -59,6 +61,25 @@ extension AccessibilityStatus {
     static func preview(_ access: AccessibilityAccess = .allApps) -> AccessibilityStatus {
         AccessibilityStatus(permissions: PreviewPermissions(access: access))
     }
+}
+
+extension SoftwareUpdate {
+    /// Updates that always find a newer version, for previews. Nothing goes
+    /// online, and installing it changes nothing.
+    static func preview() -> SoftwareUpdate {
+        SoftwareUpdate(
+            currentVersion: AppVersion(0, 0, 0), releases: PreviewUpdates(), installer: PreviewUpdates(), relaunch: {})
+    }
+}
+
+/// A made-up release, always there and never installed.
+nonisolated struct PreviewUpdates: ReleaseProviding, UpdateInstalling {
+    /// The release previews show.
+    static let release = AppRelease(
+        version: AppVersion(1, 2, 0), archiveURL: URL(filePath: "/dev/null"), notesURL: URL(filePath: "/dev/null"))
+
+    func latestRelease() async throws(UpdateError) -> AppRelease { Self.release }
+    func install(_ release: AppRelease) async throws(UpdateError) {}
 }
 
 /// A config store without a file: loads the defaults, forgets every save,
