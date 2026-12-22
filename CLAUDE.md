@@ -16,6 +16,8 @@ take a shortcut silently.
 | Format / lint | `make format`, `make lint` (both must be clean before committing) |
 | Run Ruta Dev | `make run` (installs it as `/Applications/Ruta Dev.app`, where System Settings' + picker lists it) |
 | Regenerate the Xcode project | `make gen` (the `.xcodeproj` is generated and gitignored; edit `project.yml`) |
+| Build the download | `make release` (signs with the release certificate, never your team's; `docs/RELEASING.md`) |
+| Preview the website | `make site`, then open `.build/site/index.html` (source in `site/`, deployed on push to `main`) |
 | Profile Ruta Dev | `make profile` (records 30 s in Instruments while you use it; README, "Performance") |
 
 Xcode 27.3 is installed, so `#Preview`, `@Entry` and other Xcode macros are available. Prefer them
@@ -64,7 +66,7 @@ Onboarding tells users, in plain words, what Ruta does with Accessibility access
 - It has no networking code; nothing leaves the Mac.
 
 A change that breaks one of these (reading another AX attribute, a keyboard event tap, any
-network call) must update that copy and the README in the same commit.
+network call) must update that copy, the README and `site/index.html` in the same commit.
 
 ## Concurrency
 

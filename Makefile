@@ -46,7 +46,7 @@ quit_app = if lsappinfo find bundleid="$(1)" | grep -q ASN; then \
 	fi
 
 .DEFAULT_GOAL := help
-.PHONY: help gen build test run install e2e e2e-test profile format lint clean
+.PHONY: help gen build test run install release site e2e e2e-test profile format lint clean
 
 help: ## List the tasks
 	@grep -E '^[a-z0-9-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -69,6 +69,19 @@ run: build ## Build, install as /Applications/Ruta Dev.app, quit any running Rut
 
 install: ## Build Release and install it as /Applications/Ruta.app
 	$(MAKE) run CONFIG=Release
+
+release: ## Build the Ruta.zip people download, in .build/release (see docs/RELEASING.md)
+	Scripts/release.sh
+
+# The page's images already live elsewhere in the repo, so they're gathered here
+# instead of kept twice. The website's workflow runs this too.
+site: ## Put the website together in .build/site (open index.html to preview it)
+	rm -rf .build/site
+	mkdir -p .build/site
+	cp site/index.html site/install.sh .build/site/
+	cp docs/images/onboarding.png .build/site/
+	cp App/Assets.xcassets/AppIcon.appiconset/icon_256x256@2x.png .build/site/icon.png
+	cp App/Assets.xcassets/AppIcon.appiconset/icon_32x32@2x.png .build/site/favicon.png
 
 e2e: ## Tile a real desktop with Ruta Dev and check the result (takes focus briefly)
 	Scripts/e2e/run.sh
